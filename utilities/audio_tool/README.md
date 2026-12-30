@@ -44,6 +44,16 @@ python -m launcher audio-tool --working-directory . -- --init emitter --referenc
 
 Add the generated entities to a scene with the `audio` subsystem. Edit the templates to set [parameters](../../docs/audio.md#audio-events), [music layers](../../docs/audio.md#adaptive-music) or [acoustic properties](../../docs/audio.md#acoustic-environments). The normal project asset build resolves and checks references.
 
+The `event` template sets `clips` and `ramp_frames`. To use the `speed` preview below, add this binding to `accelerate.nwb` before [cooking the project](../../pipeline/readme.md). The [event schema](../../docs/audio.md#audio-events) lists the supported targets and ranges.
+
+```text
+asset.parameters = [
+    {"name": "speed", "target": "pitch", "low": 0.5, "high": 1.5, "initial": 0.5},
+];
+```
+
+At `--value 0.75` the binding produces a pitch multiplier of `1.25`. To preview the template as generated, omit both `--parameter` and `--value`.
+
 ## Preview a packed asset
 
 Point `--volume` at the project runtime directory containing the gathered `graphics` volume. Select exactly one virtual path with `--clip`, `--event` or `--music`. These examples assume the referenced assets exist in `build/res`.
@@ -75,3 +85,14 @@ Every preview prints a summary. Combine these options as needed.
 Requesting more frames than a one-shot clip supplies pads the output with silence. Choose a shorter interval to inspect a transient. The SVG envelopes show the maximum absolute output per time bin, with up to 960 bins per channel. The numeric meters use the [unclamped bus readings](../../docs/audio.md#reading-a-bus). A peak of 1 is full scale. `over_frames` counts a stereo frame once if either channel exceeds full scale.
 
 To see what a gain increase would clip, run the same preview twice with different `--gain` values and separate output filenames. The original recording stays untouched.
+
+## Verify the tool without a playback device
+
+From the repository root on Linux, build the tool and its integration fixtures, then run the offline check.
+
+```sh
+python3 -m launcher build nwb_pipeline nwb_audio_tool --config dbg
+ctest --preset linux-clang-dbg -R '^nwb_audio_tool_integration$' --output-on-failure
+```
+
+The [integration test](../../tests/integration/audio_pipeline_cli_tests.py) exercises the tool against cooked assets. For endpoint selection and device loss, use the separate [playback checks](../../docs/audio.md#verification).

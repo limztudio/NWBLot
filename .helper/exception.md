@@ -1,6 +1,6 @@
 # Dependency Inversion Exceptions
 
-Architectural dependency-inversion rules and accepted ownership boundaries.
+Follow the dependency from the contract to the implementation. [Core graphics](../core/graphics) defines runtime requirements. The [shader asset module](../impl/assets_shader/README.md) admits compiled stages. The [renderer](../impl/ecs_render/material) consumes the material contract, and [Testbed](../CoolStuff/Testbed/shaders) supplies its own surface and lighting code.
 
 ## Accepted Shape
 
@@ -27,9 +27,9 @@ That shape is allowed because the engine depends on the abstract asset/material 
 
 ## Asset Payload Ownership
 
-Shader asset binary payload helpers, including SPIR-V bytecode payload validation, are owned by the shader asset implementation domain at `impl/assets_shader/types.adhd`.
+Shader asset binary payload helpers, including SPIR-V bytecode payload validation, are owned by the shader asset implementation domain at [`impl/assets_shader/types.adhd`](../impl/assets_shader/types.adhd).
 
-Runtime SPIR-V entry-point parsing is owned by `core/graphics/spirv_entry_point.*` because it maps SPIR-V execution models to engine `ShaderType` values for runtime shader setup. Do not move shader payload helpers into `core/graphics` only because runtime parsing also needs SPIR-V constants, and do not make core graphics depend on `impl/assets_shader` for runtime parsing.
+Runtime SPIR-V entry-point parsing is owned by [`core/graphics/spirv_entry_point.h`](../core/graphics/spirv_entry_point.h) because it maps SPIR-V execution models to engine `ShaderType` values for runtime shader setup. Do not move shader payload helpers into `core/graphics` only because runtime parsing also needs SPIR-V constants, and do not make core graphics depend on `impl/assets_shader` for runtime parsing.
 
 Concrete shader assets reuse that neutral parser at their admission boundary to validate the exact entry point and physical stage. `IShader`, concrete stage types, their codecs, and shared payload encoding remain owned by `impl/assets_shader`; archive roles do not change physical asset types or justify provider-specific consumer includes.
 

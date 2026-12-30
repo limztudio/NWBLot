@@ -142,6 +142,12 @@ The source buffer needs to remain valid only during the synchronous parse. Parse
 
 A `Value` copy constructor uses the source arena. Copy and move assignment retain the destination arena and recursively copy across different arenas; a cross-arena move clears the source after copying. To transfer data into another arena, construct a destination `Value` with that arena and assign into it.
 
+## Choose the parser and handle errors
+
+Use `Document` for asset declarations. For a CPU function or shader, call [`Compiler::Compile`](adhd/compiler.h) with a `MetaArena` and a `CompileResult` constructed in that arena. The result owns the translation unit, symbols, generated text and diagnostics. Check the return value first. On failure inspect `result.errors`. On success read `generatedHeader`, `generatedSource` and, when requested, `generatedSlang`. Keep the result in place because its symbol table refers to its translation unit.
+
+[`LiteralDecoder`](literal_decoder.h) interprets individual tokens. For example, `TryParseBoolLiteral("false")` succeeds with a false payload. An unrecognized token returns an error. See [expected results](../../docs/expected_results.md) and [ADHD conversions](../../docs/adhd_language_design.md#numeric-conversion-and-bit-patterns) for the distinction between parsing a token and converting a typed value.
+
 ## Integration and source layout
 
 MetaScript handles syntax and generic value operations. File access, UTF-8 BOM removal, asset type dispatch, schema validation, dependency expansion, and reference resolution belong to callers. The asset metadata entry point is [cook_metadata.cpp](../assets/cook/cook_metadata.cpp). Bunch expansion is in [core/assets/bunch](../assets/bunch). Concrete schemas belong to their consuming modules.

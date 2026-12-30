@@ -41,6 +41,8 @@ asset.colors = [
 asset.typography = {"default_font_size": 16.0};
 ```
 
+## Validate the authored regions
+
 Authored `.nwb` metadata uses the current skin fields without a version, schema-version, or revision field. Every authored skin requires all 17 `asset.colors` roles shown above, each exactly once, and `asset.typography.default_font_size`. Palette records have a unique `name` and four-element `rgba` array. RGB is linear and finite in `[0, 16]`; alpha is finite in `[0, 1]`. Values above 1 in RGB allow the 1.08 hover tint.
 
 The default font size is in logical UI units and must be finite and within `[1/64, 2048]`, matching text shaping. The builder adopts the selected skin's size when its current font size is still the previous skin default; an application-set `Builder::style().fontSize` value that differs from that default is retained across skin changes. Applications can set that style before declaring individual widgets to override the default.
@@ -55,11 +57,19 @@ Skins require between 1 and 4096 regions, inclusive. The public constant `NWB::I
 
 Cooking rejects unknown fields (including authoring version/revision fields), wrong list lengths, noninteger pixels, invalid bounds, and invalid metrics. The binary codec writes internal payload version 3: a packed header, fixed-size region records, 17 packed linear RGBA records in `UiSkinColorRole` order, and one packed default font size. Typed texture identity uses the existing `NameHash` transport. Loading rejects every other version, checks counts against available bytes before allocating, rejects reserved flags, malformed palette or typography values and trailing bytes, and activates the candidate payload only after complete validation. A failed load preserves an already loaded skin. Unsupported versions, authoring fields, or invalid payloads fail admission directly.
 
+## Check the widget contract
+
 The stock widget toolkit requires these base regions: `panel.normal`; `window.normal`, `window.title`, `window.collapse`; `separator`; `button.normal`; `checkbox.normal`, `checkbox.mark`; `edit.normal`; `list.background`, `list.row.normal`, `list.row.hover`, `list.row.selected`, `list.row.disabled`; `scroll.track`, `scroll.thumb`; `popup.normal`; `tooltip.normal`; `combo.normal`, `combo.arrow`; `radio.normal`, `radio.checked`, `radio.mark`; `slider.track`, `slider.thumb.normal`; `progress.track`, `progress.fill`; and `focus.overlay`. Resizable windows additionally require either `window.resize` or `white`, and stock window chrome uses `window.close`. The engine default and smoke-test alternate atlases satisfy this contract.
 
 The fixed `widgets` state fallbacks are within the selected skin: absent `button.hover/pressed/disabled` use `button.normal`; absent `checkbox.hover/checked/disabled` use `checkbox.normal` (the checked mark remains required); absent `edit.hover/focused/disabled` use `edit.normal`; absent `combo.hover/open/focused/disabled` use `button.normal`; absent `radio.hover/pressed/disabled` use `radio.normal`; and absent `slider.thumb.hover/pressed/disabled` use `slider.thumb.normal`. List and text-area scrollbars both resolve disabled/pressed/hover thumb states to `button.disabled`/`button.pressed`/`button.hover` before `button.normal`, with text-area scrollbars additionally falling back to solid palette `fillRect` colors when regions are unresolved. These are the painter's existing fallbacks, not permission to mix artwork from the engine-default skin. Custom widget style names and arbitrary `Builder::image(regionName)` references are validated when used, outside this stock contract.
 
 Add `asset.toolkit_contract = "widgets";` to a complete skin's metadata to reject missing required parts during cooking with a named-region diagnostic. This optional authoring field does not change the binary payload. Generic partial skins remain valid assets. `UiLayerSystem` checks `ValidateUiSkinToolkitContract` when it binds the scene's requested skin and can switch the request through `setSkin(AssetRef<UiSkin>)`. The request advances the selection generation when its identity changes. If a custom skin cannot bind, the layer tries the configured default. If neither binds, resource validation fails or the layer marks its existing resources unready. `GpuRenderer::setSkin` validates the payload and matching texture before switching its bound resources.
+
+## Bind a texture
+
+The [default atlas](../assets/ui/skins/default/atlas.nwb) names `engine/ui/skins/default/texture`. When copying it into a project, update the virtual texture path and make sure the new [texture metadata](../assets_texture/README.md) has the same width and height as `atlas_extent`. A matching filename alone does not select the replacement.
+
+Follow the [skin cooker](cook/ui_skin.adhd) for metadata checks and [runtime selection](../ecs_ui/skin_selection.adhd) for the selected skin and texture. The [integration cases](../../tests/integration/assets_ui_skin/suite.adhd) cover rejected shapes and texture dependencies.
 
 `UiSkin::validateTexture` checks the resolved texture identity, 2D dimension, depth, and dimensions against the atlas. Call it when resolving a skin and its texture together. The texture codec owns texture payload/color/alpha validation; this CPU asset module has no graphics dependency. Cooking requires asset roots containing both skin metadata and the referenced texture metadata/payload. The texture cooker owns the paired encoded payload. `python -m launcher pipeline` expands selected or scene-reachable skin metadata into its typed texture metadata dependency before cooking; the [pipeline guide](../../pipeline/readme.md) describes that selection.
 

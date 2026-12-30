@@ -4,6 +4,12 @@ The UI input domain owns platform-neutral hit testing and interaction state. It 
 
 `event_types.adhd` defines routing values, `ControlActionKind`, `ControlToken`, `HitTarget`, `WindowPressRecord`, `WindowPromotionRecord`, and bounds, while `input.adhd` and `router.adhd` (plus split domain modules `router_*.adhd` and `*_state.adhd`) own target publication, pointer and command transitions, spatial focus, controls, popups, gestures, and actions (`types.adhd` holds internal state records). `router_spatial_focus.adhd` implements 2D directional focus traversal (`FocusUp`/`FocusDown`/`FocusLeft`/`FocusRight`, explicit neighbor overrides, and directional trapping), and `gamepad.adhd` implements `GamepadNavigationAdapter` / `GamepadNavigationConfig` for controller navigation and 2D scrolling. `context_staging.adhd` and `context_popup_staging.adhd` own context declaration, popup, and frame staging operations. `target_table.adhd` and `target_validation.adhd` own `TargetSpatialIndex`, staged/committed target lookup, validation, and publication. `admission.adhd` owns queued events, binding-profile admission, and held-source validation. `commands.adhd`, `pointer.adhd`, and `popup.adhd` define `InputCommand`, `InputKeyBinding`, and the corresponding input contracts. `bindings.adhd` defines keyboard profiles and their default shortcuts. `InputRouter` owns its internal state in the caller's mother arena (`Core::Alloc::GlobalArena`, propagated automatically by ADHD without an explicit arena parameter in `.adhd`, or passed as the hidden leading `::ArenaBase&` in generated C++); the arena must outlive the router and its consumers.
 
+## Trace a native pointer position
+
+The [Wayland pointer adapter](../../../../core/input/platform/linux/wayland/wayland_pointer.cpp) converts surface coordinates to buffer pixels in `dispatchPosition`. [`InputDispatcher::mousePosUpdate`](../../../../core/input/module.cpp) divides by the configured per-axis position scale before invoking handlers. With both scales set to two, a surface position of `(12, 9)` travels through `(24, 18)` pixels and arrives at the handler as `(12, 9)`.
+
+Compare that logical position with the [arranged box and clip](../layout/README.md) for the committed frame. Applying the buffer scale again in a widget shifts the hit target. For a lost drag, check [the source and capture records](router_pointer.adhd) before inspecting the widget.
+
 ## Events and ownership
 
 The router accepts logical-coordinate pointer movement and wheel deltas, primary/secondary-button down/up, pointer leave/capture loss, physical key down/up, semantic command down/up, and window focus changes. Physical keys use the full `Core::Key` range with Shift/Control/Alt/Super modifiers. Keyboard profiles resolve those events to commands; external adapters supply commands directly. Native character delivery remains separate from command routing, and composition and clipboard protocols stay with the borrowed OS services. The ECS adapter retains native scene/UI key ownership across a held press/repeat/release sequence.
@@ -37,20 +43,24 @@ The default profile retains Tab/Shift+Tab traversal, Enter acceptance, Ctrl+Ente
 `UiLayerSystem::setInputBindings()` exposes the profile boundary at the ECS host. Applications may load profiles from their settings store; the toolkit owns copied bindings and requires no file format.
 
 ```adhd
-Vector<InputKeyBinding> profile;
-InputKeyBinding up();
-up.key = cast<i32>(Key::W);
-up.command = InputCommand::Up;
-profile.push_back(up);
-InputKeyBinding down();
-down.key = cast<i32>(Key::S);
-down.command = InputCommand::Down;
-profile.push_back(down);
-InputKeyBinding next();
-next.key = cast<i32>(Key::F8);
-next.command = InputCommand::FocusNext;
-profile.push_back(next);
-const b8 accepted = uiLayer.setInputBindings(profile);
+#include <impl/ecs_ui/layer_system.adhd>
+
+b8 BindNavigation(mut UiLayerSystem uiLayer){
+    Vector<InputKeyBinding> profile;
+    InputKeyBinding up();
+    up.key = cast<i32>(Key::W);
+    up.command = InputCommand::Up;
+    profile.push_back(up);
+    InputKeyBinding down();
+    down.key = cast<i32>(Key::S);
+    down.command = InputCommand::Down;
+    profile.push_back(down);
+    InputKeyBinding next();
+    next.key = cast<i32>(Key::F8);
+    next.command = InputCommand::FocusNext;
+    profile.push_back(next);
+    return uiLayer.setInputBindings(profile);
+}
 ```
 
 External input uses `InputEventType::CommandDown` and `InputEventType::CommandUp` via `InputRouter::queue(event)`. Supply a stable device identity and nonzero control identity in `InputSource`. The native adapter assigns its own device identity; the router does not infer command behavior from that number. `gamepad.adhd` adapts `core/input` gamepad connection, button, and analog axis updates (`s_MaxGamepadCount = 4`) through `GamepadNavigationAdapter` into spatial and linear focus navigation and right-stick scrolling. A maps to `Activate`, B to `Cancel`, X to `ContextMenu`, and Y or Start to `Submit`. The bumpers move to the previous or next focus target. The adapter handles D-pad and left-stick repeat timing and serializes delivery on the UI thread. `extend` requests selection extension independently of keyboard modifiers.

@@ -9,13 +9,25 @@ The CMake target cooks the engine asset root and this fixture's isolated `assets
 Build and run the UI tests from the repository root, selecting the matching preset for another platform or architecture:
 
 ```powershell
-python -m launcher build nwb_ui_layer_smoke --configure-preset windows-clang-arm64 --config dbg
+python -m launcher build nwb_ui_layer_smoke nwb_logserver --configure-preset windows-clang-arm64 --config dbg
 ctest --preset windows-clang-arm64-dbg -R '^nwb_ui_layer_' --output-on-failure
 ```
 
 All standalone tests hold the shared `nwb_display` lock. Their CTest commands request GPU validation outside `fin`,
 and explicitly disable the request in `fin`. The Python wrappers default validation on for manual captures; pass
 `--no-gpu-validation` with a `fin` executable, which rejects the native `--gpudbg` option. The engine UI subsystem passes the runtime cursor and accessibility services into `UiLayerSystem`. `ConfigureUiLayerSmokeSystem` (`smoke_world.adhd`) runs startup sanity calls on `dispatchPointerInput` (synthetic touch device 77), `cancelPointerDevice(77)`, and `dispatchInputEvent` (`KeyUp` `F12` on device 77); no standalone smoke workflow currently drives gamepad, cursor-shape, accessibility UIA, or multi-pass effect-layer captures.
+
+## Select a widget or a presentation check
+
+CTest generates separate names for the default and alternate skins. List the pair before running it. The following Linux example builds the fixture and log server, lists both popup-tools cases, then runs the pair.
+
+```sh
+python3 -m launcher build nwb_ui_layer_smoke nwb_logserver --config dbg
+ctest --preset linux-clang-dbg -N -R '^nwb_ui_layer_popup_tools(_skin)?_smoke$'
+ctest --preset linux-clang-dbg -R '^nwb_ui_layer_popup_tools(_skin)?_smoke$' --output-on-failure
+```
+
+`popup` exercises the popup and its editors. `popup_tools` covers tooltips and context menus. `nested_popup` covers ancestry and dismissal. For an image mismatch without input, start with `nwb_ui_layer_framebuffer_smoke` and compare [GPU publication](../../../impl/ecs_ui/toolkit/gpu/README.md#check-publication-and-presentation).
 
 ## Additional registered workflows
 
@@ -106,7 +118,7 @@ Fixture-only F8 closes the ancestor. The Win32 driver sets the actual cursor, po
 Run both variants with:
 
 ```powershell
-python -m launcher build nwb_ui_layer_smoke --configure-preset windows-clang-arm64 --config dbg
+python -m launcher build nwb_ui_layer_smoke nwb_logserver --configure-preset windows-clang-arm64 --config dbg
 ctest --preset windows-clang-arm64-dbg -R '^nwb_ui_layer_text_area(_skin)?_smoke$' --output-on-failure
 ```
 

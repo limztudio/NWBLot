@@ -47,6 +47,12 @@ establish complete Arabic, Indic, emoji, or arbitrary-script support. Loading an
 font alone does not establish full Unicode bidirectional or line-breaking conformance,
 arbitrary-script coverage, or native IME support.
 
+## Diagnose a misplaced caret
+
+A UTF-8 byte offset, an editable grapheme and a shaped glyph can each describe a different span. Start with the [edit model](../edit/README.md#check-a-selection-by-byte-offset), then compare the [shaped run](shaper.adhd) with the [layout clusters](layout_clusters.adhd). A ligature may draw several characters as one glyph. Use the line's hit-test result for pointer selection and validate the resulting boundary before updating the model.
+
+If the caret is correct but the glyph image is missing, check [atlas coverage](../../../assets_font_atlas/README.md) and the selected font version. The [font and layout tests](../../../../tests/unit/ui/ui_text_font_and_layout_cases.adhd) separate these cases.
+
 ## Layout, measurement, and hit testing
 
 `TextLayoutBuilder` consumes `ITextShaper` and publishes a move-only `TextLayout`.

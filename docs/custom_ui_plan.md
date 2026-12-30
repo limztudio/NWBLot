@@ -6,6 +6,15 @@ The stock controls include windows, panels, scroll areas, collapsible headers, t
 
 Current domain READMEs define detailed public APIs: [CPU toolkit](../impl/ecs_ui/toolkit/README.md), [ECS UI](../impl/ecs_ui/README.md), [OS services](../core/os/README.md), and [skin assets](../impl/assets_ui_skin/README.md). Recorded measurement and qualification evidence lives in the separate performance workloads under [tests/performance/ui_input](../tests/performance/ui_input/README.md), not in this document.
 
+## Trace an interaction
+
+| Symptom | Inspect | Check |
+| --- | --- | --- |
+| A click lands on the wrong widget | [Native services](../core/os/README.md) and [input routing](../impl/ecs_ui/toolkit/input/README.md) | Compare the logical pointer position to the clipped rectangle in the committed layout. |
+| An edit moves the caret to the wrong place | [Editing](../impl/ecs_ui/toolkit/edit/README.md) and [text layout](../impl/ecs_ui/toolkit/text/README.md) | Compare the UTF-8 byte offset, grapheme boundary and shaped cluster at that position. |
+| A control draws but does not react | [ECS adapter](../impl/ecs_ui/README.md) and [GPU layer](../impl/ecs_ui/toolkit/gpu/README.md) | Match the pending generation to its native presentation receipt. |
+| An interaction fails only with a skin | [Widget parts](../impl/ecs_ui/toolkit/widgets/README.md) and [skin asset](../impl/assets_ui_skin/README.md) | Run the same [capture](../tests/smoke/ui_layer/README.md) with each atlas and compare the resolved region. |
+
 ## Ownership and data flow
 
 ```text

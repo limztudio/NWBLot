@@ -5,6 +5,17 @@ Run `python -m launcher pipeline --list-filesystems` to see the available names.
 with `--filesystem <name>` and link its matching runtime provider into the project executable.
 Testbed and the smoke applications use `volume`.
 
+## Choose the right path and read operation
+
+| Operation | Input | Result |
+| --- | --- | --- |
+| Locate an authored file on the host | Native [`Path`](../global/filesystem) | A host query such as `FileExists` returns `Expected<b8, ErrorCode>`. |
+| Look up an entry in a mounted volume | Virtual `Name` | [`IFilesystem::fileExists`](../core/filesystem/filesystem.h) returns a predicate. |
+| Read part of a mounted entry | Name, offset, capacity and destination | `Expected<usize>` reports the bytes copied. Check the count before decoding a fixed-size record. |
+| Load an engine asset | Typed reference and virtual asset path | The [asset pipeline](../pipeline/readme.md) determines the stored payload. The runtime selects its codec by asset type. |
+
+For a missing asset, first confirm the mount directory in the loader log. A host file can exist without an entry in the mounted volume. Conversely, a virtual entry can name a subasset inside one source file.
+
 ## Implement a project filesystem in ADHD
 
 Create a folder named `fs_<name>` under `CoolStuff/<project>/` or `impl/`. Put a
@@ -70,6 +81,8 @@ mounted asset filesystem available through `RuntimeContext::filesystem` and unmo
 after the scene and its runtime borrowers shut down.
 
 ## Select a gatherer filesystem
+
+The commands below assume a project at `CoolStuff/MyGame` with `patch` and `remote_cache` writers. In a stock checkout, use the [Testbed example](../pipeline/readme.md#cook-testbed) with `volume`. Run the direct `asset_gatherer` examples from a shell that can find the built tool.
 
 List the available writers and pass one name when cooking. The launcher builds the gatherer
 before listing, so this also picks up newly added or removed packages. A direct invocation of

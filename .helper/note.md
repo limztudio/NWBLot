@@ -186,6 +186,10 @@ The CSG shadow tail is conditional on a ready light-space snapshot with CSG enab
 4. Stream transforms in `global/simd/vector_matrix.h` build transposed temporaries for backend efficiency only; those transposes are implementation details, not a different API convention.
 5. Compact affine matrix boundaries are convention-sensitive: `Float34` / `Float34U` are the current 3x4 storage snapshots. Do not add an extra transpose in `LoadFloat` / `StoreFloat` for those types, or translation/basis data will round-trip incorrectly.
 
+## Shared numeric representations
+
+A GPU record can carry a float position and an integer index in the same four lanes. [BVH node decoding](../impl/ecs_render/bvh/bvh_common.adhd) reads two such vectors. It copies the `xyz` bounds and recovers each `w` word with `bit_cast<u32>`. Use `cast<T>` when the receiving code needs the numeric value, such as a pixel coordinate converted to a float. The [shared conversion test](../tests/unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd) checks both meanings with scalar and vector inputs.
+
 ## GPU Timing / Perf Measurement
 
 1. Windows smoke targets use GUI executables. For per-pass timing, `tests/common/timing/gpu_pass_timing_probe.adhd` logs interval results and appends them to the file selected by `NWB_GPU_TIMING_FILE` when set. The smoke project opts in with `PerfCaptureOptionsGpuTimingOnly()` (`tests/smoke/subsystems/gi_test_subsystem.adhd`). The timing probe appends each report interval.

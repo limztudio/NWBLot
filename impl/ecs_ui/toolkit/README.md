@@ -77,6 +77,16 @@ and offscreen/multi-pass `RGBA16_FLOAT` effect rendering in `impl/ecs_ui/toolkit
 and `impl/ecs_render/` owns final composition with the scene. The GPU module consumes frozen snapshots
 without invoking callbacks or accessing live ECS data.
 
+## Follow a control from declaration to pixels
+
+| Stage | Owning code | What to inspect |
+| --- | --- | --- |
+| Declare the control | [Widgets](widgets/README.md) | Stable identity, application-owned state and the selected skin part |
+| Measure and position | [Layout](layout/README.md) | Parent constraints, arranged box and inherited clip |
+| Paint text or edit a value | [Text](text/README.md) and [editing](edit/README.md) | Glyph placements, byte offsets and the current selection |
+| Freeze and draw | [Paint builder](paint.adhd) and [GPU layer](gpu/README.md) | Snapshot generation, draw order and retained texture resources |
+| Deliver the next event | [Input router](input/README.md) and [ECS adapter](../README.md) | Committed hit targets, focus and capture ownership |
+
 ## Declarative controls
 
 `Context` owns retained identity and input. `Builder` borrows that context, the paint builder,

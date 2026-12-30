@@ -4,7 +4,9 @@ This test-owned workflow captures a current renderer image as an immutable refer
 renderer capture against that reference without adding a production feature switch. `current-renderer-v1` is the formal
 forward reference for the graph renderer and protects approved output against regressions.
 
-Capture a reference from the repository root:
+## Capture a reference
+
+Choose a [profile](profiles.py) and run its command from a clean repository root.
 
 ```text
 python -m launcher renderer-baseline transparent-avboit
@@ -34,6 +36,8 @@ Without thresholds the comparison is report-only; `--require-exact` is suitable 
 reference with a different profile, frozen environment, or GPU-validation mode is rejected rather than silently
 compared.
 
+## Choose the GI capture protocol
+
 For surfel-GI A/B work, `surfel-gi-complex` selects the closed black room with a small skylight and twenty seeded
 bodies. After at least 360 successful presentations, it waits at least 30 steady-clock seconds while allowing rendering before selecting an application framebuffer readback.
 The runtime log records the warmup start/end graphics frames, presentation progress, elapsed interval, and authoritative completed readback source frame.
@@ -48,10 +52,8 @@ $env:NWB_GI_SMOKE_MIN_SETTLE_SECONDS = "100"
 python -m launcher renderer-baseline surfel-gi-complex --no-gpu-validation -- --startup-timeout 300
 ```
 
-Run this from a clean source revision to create an immutable reference. Comparison with `--reference-dir` currently
-rejects this profile: its manifest records `settled-readback`, but the reference loader expects `frame-locked` for
-its nonzero freeze-frame value. The formal
-`current-renderer-v1` corpus contains the open-box `surfel-gi` profile; the complex A/B profile is separate.
+Use a clean source revision for a complex-scene capture. The [runner](run.py) records `settled-readback` for this profile. The [reference loader](renderer_baseline_corpus.py) requires `frame-locked` when the freeze-frame field is nonzero, so `--reference-dir` rejects the complex capture. For comparisons against `current-renderer-v1`, select the open-box `surfel-gi` profile.
+
 Its fixture-only GI materials are cooked only into `Testing/gi_smoke_runtime/<config>`, so `surfel-gi-complex` runs from
 that runtime while `surfel-gi` uses the shared `skinning_culling_benchmark_runtime` cook.
 Artifacts captured under `surfel-gi` cannot serve as references for `surfel-gi-complex` because each

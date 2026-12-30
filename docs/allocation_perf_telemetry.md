@@ -1,6 +1,14 @@
 # Allocation ownership in perf telemetry
 
-Enable perf capture on `NWB::Core::Frame`:
+## Follow one allocation
+
+[Global allocation operators](../core/alloc/allocation_operators.cpp) account for allocations backed by the engine heap. The [memory view](../core/perf/memory.h) distinguishes the heap from the named arenas that draw storage from it. When an arena grows, check both sources independently. Adding their totals can count the same storage twice.
+
+For a missing scope, compare the `source` and `identity` fields before comparing display names. The [logger](logger.md#http-behavior) can receive raw telemetry before the human-readable report is available.
+
+## Capture and inspect memory
+
+Enable performance capture on `NWB::Core::Frame` with `setTelemetryCapture`.
 
 ```cpp
 frame.setTelemetryCapture(NWB::Core::Telemetry::CaptureOptions::PerfOnly());
@@ -26,11 +34,21 @@ GlobalArena and heap backing byte counters use the allocator's usable allocation
 
 `heapBacking` is the inclusive CoreAlloc backing total, including arena pool/chunk allocations and global new/delete. Its counters are normally sharded per thread and combined with the shared fallback shard when sampled. `peakBasis: sampledHeap` is the largest aggregate usage observed by those samples; transient peaks between samples can be higher. Heap backing must not be added to arena usage. `explicitScope` preserves manually recorded snapshots, which may alias an automatically collected arena. The JSON `perf.memorySources` summaries keep all three domains separate; memory summaries are reported only within their source domain.
 
+## Compare snapshots and deltas
+
+`ArenaUsageGrew` reports growth only when the snapshot and delta refer to the same current frame. If the distinction between missing samples and zero growth matters, inspect `valid()` on both results before comparing the signed byte difference.
+
 For in-process inspection, enable both `enabled` and `memory` on `NWB::Core::Perf::CaptureOptions` (for example `CaptureOptions::All()`, or `enabled = true` with `memory = true` so `memoryActive()` is true), publish the frame, and use the source-aware view:
 
 ```cpp
-const auto& snapshot = session.memoryView().snapshot(ownerName, NWB::Core::Perf::MemorySource::Arena);
-const auto& delta = session.memoryView().delta(ownerName, NWB::Core::Perf::MemorySource::Arena);
+#include <core/perf/session.h>
+
+[[nodiscard]] b8 ArenaUsageGrew(const NWB::Core::Perf::Session& session, const Name& ownerName)noexcept{
+    const auto view = session.memoryView();
+    const auto& snapshot = view.snapshot(ownerName, NWB::Core::Perf::MemorySource::Arena);
+    const auto& delta = view.delta(ownerName, NWB::Core::Perf::MemorySource::Arena);
+    return snapshot.valid() && delta.valid() && delta.currentFrameIndex == snapshot.frameIndex && delta.usedBytes > 0;
+}
 ```
 
 The registry stores owner identities once. Allocations update the arena's own counters and normally a heap counter shard owned by the current thread; if shard allocation fails, they use a shared fallback shard. Capture-time aggregation and arena registration/teardown handle owner totals; allocation operations do not contend on shared owner totals. There is no text formatting, stack walking, telemetry encoding, or registry lookup per allocation after thread-shard initialization. Counters continue while capture is disabled so later frees and capture re-enablement remain accurate. Disabled memory capture skips owner aggregation and snapshot publication. Concurrent snapshots are samples of atomic counters, not a stop-the-world transaction; exact totals settle after producers finish.
@@ -48,6 +66,8 @@ This collection identifies named allocation owners and their lifetime totals. It
 Frame-graph parsing (`ParseFrameGraphPayload`) returns `Expected<FrameGraphPayload>` in the supplied `TelemetryArena` while borrowing caller operation scratch for temporary statistics validation, and frame-graph encoding borrows that same scratch while retaining the caller-owned reusable destination.
 
 The frame-graph registry retains graph-buffer capacity in its owning arena between captures, clears borrowed labels and descriptors before every capture ends (including unwind), and rejects nested capture of the same registry. Builder identity maps, sorting, string tables, pending-name lookup, and packet validation share one scratch arena supplied by the owning operation; contributors borrow it through the joined builder. Persistent caller-owned descriptor buffers and parsed/recorded payload ownership retain their caller-owned lifetimes.
+
+## Decode a captured payload
 
 The other telemetry payload parsers (`ParsePerfTimingPayload`, `ParsePerfMemoryPayload`, `ParseDiagnosticPayload`, and `ParseTextLogPayload`) are `noexcept` zero-copy parsers that return `Expected<Payload>` whose views borrow the input payload bytes directly without a telemetry arena, and `BuildTelemetryReport(const EventView events)` returns `Expected<TelemetryReport>`. Its ADHD call uses compiler-managed result storage. Check each result before reading or moving it. `DecodeEvent` returns one `DecodedEvent` containing the event and consumed byte count; `DecodeEventStream` returns the consumed count while retaining the caller-owned `Recorder`. Failures retain decoder status and offset. Payload encoders keep reusable destination capacity. See [produced values and expected failures](expected_results.md).
 

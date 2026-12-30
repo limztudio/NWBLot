@@ -30,6 +30,12 @@ The presence of `width` selects the bitmap record shape. The cooker derives glyp
 
 The cooker derives face index, units per em, and glyph count from the paired SFNT, and image dimensions/channel counts from the prepared source directory. The exterior guard is fixed at one texel. Metadata rejects derived fields and unknown fields (including `groups`). Glyph lists use ordinary metascript dictionary syntax. Integrity hashes stay in the prepared source and cooked runtime payload; metadata does not expose hashes, binary source paths, or version/revision fields.
 
+### Check a glyph against the prepared face
+
+In the [Latin atlas](../assets/ui/fonts/default/latin.nwb), the first record has a rectangle and the next record contains only `advance_units`. Both occupy a glyph ID. Dropping the second record would shift every later mapping. [The metadata reader](cook/font_atlas.adhd) distinguishes the two shapes and checks the numeric fields before constructing a glyph.
+
+Compare the selected face and atlas generations when diagnosing a wrong glyph. If the shape is right but the edge is blurred, check the [physical size and sampling path](../ecs_ui/toolkit/text/README.md#glyph-image-selection-and-painting).
+
 ## Compact image groups
 
 `FontImageGroup::width` and `height` are independent dimensions; neither must be square or a power of two. `channelCount` is 1..4, and tightly interleaved rows contain exactly `width * channelCount` bytes. Each group stores exactly `width * height * channelCount` bytes, without row padding or a mip chain.

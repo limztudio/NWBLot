@@ -22,7 +22,20 @@ python -m launcher build nwb_global_tests --configure-preset windows-clang-arm64
 ctest --preset windows-clang-arm64-dbg -R '^nwb_global_tests$' --output-on-failure
 ```
 
-`python -m launcher build all --configure-preset windows-clang-arm64 --config dbg` builds the complete configured tree without launching applications (keeping pipeline and utility tools built as `fin`; reserve `tooldbg` strictly for debugging pipeline/utility tools and do not execute it otherwise). Change the configure preset and configuration for another platform or build variant. The full presets enable tests; with an engine or project preset, add `-D NWB_BUILD_TESTS=ON`. Build-specific options such as `--build-dir`, `--jobs`, and `-D KEY=VALUE` belong before any application separator; the build command accepts no application arguments. CTest execution remains a separate command.
+## Run the configured suites
+
+For a full build with Testbed enabled, prepare the window capture assets explicitly. The [Testbed capture](smoke/CMakeLists.txt) opens `Testing/testbed_runtime/<config>/res` in the build tree. The normal Testbed runtime directory serves a different launch.
+
+```sh
+python3 -m launcher build all nwb_testbed_smoke_assets --arch x64 --config dbg
+ctest --preset linux-clang-dbg --output-on-failure
+```
+
+On Windows use `python`, the target architecture and its matching [test preset](../CMakePresets.json). For a focused capture, build `testbed`, `nwb_testbed_smoke_assets` and `nwb_logserver`, then select `^nwb_testbed_window_capture_smoke$` with `ctest -R`. Reserve `tooldbg` for debugging pipeline and utility tools.
+
+## Interpret a smoke result
+
+The [shared smoke runner](smoke/capture/outcome.py) reports an unmet prerequisite as `SmokePrerequisiteError` and returns 77. A validation failure raises `SmokeTestError`. Check the skip reason before counting coverage. A test that needs a dedicated compute queue can skip on a device that successfully renders using its graphics queue.
 
 Registered captures that request GPU validation enable it outside `fin` (`dbg`, `opt`, and `tooldbg` where registered), and disable that request in `fin`.
 The `fin` loader rejects `--gpudbg` before graphics initialization. Wrappers such as `tests/smoke/ui_layer/`,
@@ -35,6 +48,8 @@ The `fin` loader rejects `--gpudbg` before graphics initialization. Wrappers suc
 capturing an already-running `--window-handle`.
 
 Unit tests cover concrete boundaries and regressions: invalid or unsupported input, exact bounds, overflow, empty or degenerate data, aliasing, stale generations, ownership, cancellation, reentry, concurrency, ordering, and failure recovery. Remove routine defaults, getters/setters, argument forwarding, name mappings, successful round trips, and source-text wiring checks. In mixed cases, keep the boundary and the setup or successful control needed to prove it. This scope also applies to Python parser tests. Actual CLI and runtime workflows remain in integration/smoke coverage; standalone benchmark executables remain explicit performance workloads under `tests/performance/` and `tests/smoke/`.
+
+## Place new tests
 
 Keep test sources focused on one domain within their suite. When a file grows to cover several domains, split its tests into named sources such as resource imports, command validation, presentation, or telemetry codecs, and register each source in the nearest `CMakeLists.txt`. Keep executable and suite names stable where possible, and name cases after their tested boundary. Remove unused fixtures and CMake registrations with their tests.
 

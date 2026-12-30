@@ -12,6 +12,12 @@ The harness excludes a five-second warmup and measures approximately thirty seco
 
 `--timeout` bounds the whole process, including startup and preparation. It defaults to 90 seconds; explicit budgets must be finite, greater than 35 seconds and at most 300 seconds. Use `--timeout 180` for cold CSG acquisitions on both comparison arms. This budget does not extend the five-second warmup or thirty-second measurement window.
 
+### Diagnose a timeout
+
+Check `launch.json` and `runtime.log` before interpreting a missing `result.json`. A timeout during graphics pipeline creation leaves no measured interval. The [harness](../tests/smoke/stress_timing_smoke.py) starts the wall-clock limit at process launch. Its [presentation checks](../tests/smoke/stress/presentation_evidence.py) use only accepted presents in the measured interval.
+
+For a cold run, give both arms the same startup budget and separate output directories. Keep the scene, executable, cooked volume, view, driver and cache conditions comparable. If a warm rerun passes, report the cold startup issue separately from the steady-state presentation rate.
+
 ## Implementation and tradeoffs
 
 The renderer reduces repeated high-detail geometry and optical work across rays and views while retaining GI and explicit fallback paths for unsupported or unresolved cases.
@@ -67,6 +73,12 @@ intersection tests in receiver order. Padded intervals cover floating-point
 roundoff. Larger tolerances, unindexed scenes and invalid data use the
 full search.
 
+### Interpret optional graph work
+
+In a compact reflection frame without opaque specular work or feedback writes, the [reflection graph](../impl/ecs_render/reflection/reflection_graph_tasks.adhd) omits the opaque radiance resource. The [refraction graph](../impl/ecs_render/refraction/rt_refraction_targets_and_tasks.adhd) reads it only if it exists. Verify which surfaces and modes are active before treating an absent scope as lost timing data. An absent optional scope contributes no observation to a timing comparison.
+
+On the software path, the [BVH decoder](../impl/ecs_render/bvh/bvh_common.adhd) supplies the same packed child indices to shadow, CSG and surfel code. Use the [software scene matrix](../tests/smoke/software_raytracing.md) to verify traversal before measuring the stress workload.
+
 ## Defaults and explicit profiles
 
 The direct Stress scene uses the same performance settings during interactive play and measurement. The shared renderer defaults stay unchanged. Explicit smoke environment values override the corresponding base settings. The timing harness supplies explicit map, receiver, photon grid and screen trace settings. Its CLI defaults select `quarter` for `--shadow-receiver-resolution` and `--surfel-gi-resolve-resolution`. Both renderer defaults are `Half`.
@@ -106,7 +118,7 @@ $perfExe = '__exec/windows/arm64/full/opt/stress_test_smoke.exe'
 $perfOutput = '__artifacts/stress_rendering_reproduction'
 & $perfPython -m launcher build nwb_stress_test_smoke nwb_caustic_sphere_smoke nwb_transparent_multi_smoke nwb_transparent_csg_smoke nwb_csg_shadow_smoke nwb_csg_caustic_smoke nwb_skinned_caustic_smoke nwb_gi_test_smoke nwb_ecs_graphics_tests nwb_gpu_task_tests --configure-preset windows-clang-arm64 --build-dir $perfBuild --config opt --jobs 8 --configure always
 ctest --test-dir $perfBuild -C opt -j 1 -R '^(nwb_ecs_graphics_tests|nwb_gpu_task_tests|nwb_stress_presentation_timing_smoke|nwb_csg_shadow_.*_smoke|nwb_csg_caustic_capture_smoke)$' --output-on-failure
-$perfCommon = @('--executable', $perfExe, '--working-directory', $perfRuntime, '--no-logserver',
+$perfCommon = @('--executable', $perfExe, '--working-directory', $perfRuntime, '--no-logserver', '--timeout', '180',
     '--animate', '--characters-per-class', '10', '--software-shadow-backend', 'automatic',
     '--software-shadow-budget-mib', '256', '--software-shadow-directional-resolution', '512',
     '--software-shadow-point-resolution', '256', '--software-shadow-coverage', 'fitted_volume',

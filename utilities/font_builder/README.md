@@ -34,6 +34,19 @@ Defaults are 64 pixels per em, spread 8, a maximum square packing extent of 1024
 
 `--renderer bitmap` is the default. FreeType renders an unhinted grayscale bitmap, then its pinned bitmap-SDF renderer produces the field. `--renderer outline` requests direct outline SDF and fails if the face has an unsupported outline. Both FreeType SDF renderers come from the vendored revision recorded in `3rd_parties/freetype/nwb_update.txt`.
 
+## Reproduce the shipped Latin pair
+
+From the repository root on Linux, choose a fresh output directory. The prepared input already contains the source face.
+
+```sh
+mkdir -p __artifacts/font-check
+python3 -m launcher font-builder --config opt --working-directory . -- --font impl/assets/ui/fonts/default/latin.font --output __artifacts/font-check/latin.nwb --ppem 32 --spread 8 --extent 1024
+cmp impl/assets/ui/fonts/default/latin.nwb __artifacts/font-check/latin.nwb
+cmp impl/assets/ui/fonts/default/latin.font __artifacts/font-check/latin.font
+```
+
+A comparison of the metadata alone misses changes to the image planes. Compare both files on the same platform with matching settings. [The shipped font guide](../../impl/assets/ui/fonts/default/README.md) gives the Korean extent and published face and atlas names.
+
 ## Compact images and rendering
 
 All source glyph IDs, including nondrawable whitespace and shaped ligatures, have atlas records. Packing uses four independent signed-distance planes in R, G, B, A; alpha is a fourth distance field. Every final group stores the channels through its last occupied plane as lossless linear R8, RG8, RGB8 or RGBA8 bytes with no color conversion or mip generation. The crop preserves the original SDF values and every guard texel. Packing is deterministic: descending glyph height and width, then ascending ID, on guarded shelves in R/G/B/A order, followed by exact rectangular/channel compaction.

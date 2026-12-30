@@ -5,7 +5,11 @@ The launcher selects the matching configuration preset, configures when necessar
 All configuration and compilation commands can use this entry point. Use CTest to execute the registered suites after building;
 [the test guide](../tests/README.md) describes test selection and execution.
 
-Build Testbed without starting it:
+## Choose a command
+
+Use `python -m launcher profiles` to list the commands discovered in this checkout. `python -m launcher smoke --profiles` lists the scenes exposed by the smoke launcher. CTest has its own registrations. Use `ctest --list-presets` and `ctest --preset linux-clang-dbg -N` to inspect a configured Linux debug tree.
+
+To prepare Testbed without opening a window, run the following command.
 
 ```powershell
 python -m launcher testbed --build-only --config opt
@@ -30,7 +34,7 @@ Project and native utility shortcuts retain their own `launch.py` files. Their `
 it does not resolve an executable, start the application, or start a profiling server.
 With `--with-profile`, a build-only project invocation also prepares the profiling dependencies for a later run.
 
-Common build controls:
+## Select the build tree
 
 - `--config dbg`, `opt`, `fin`, or `tooldbg` selects the build configuration. With the checked-in `Ninja Multi-Config` presets and launcher, pipeline and utility tools build and run as `fin` under `dbg`, `opt`, and `fin`. `tooldbg` compiles everything with `dbg` options strictly for debugging pipeline/utility tools and should not be used otherwise.
 - `--arch arm64` or `x64` selects the target architecture; Windows defaults to the native host architecture.
@@ -58,7 +62,9 @@ python -m launcher build testbed --config opt --build-dir "__cmake/build/custom 
 ```
 
 Use `--repo-root` to build another checkout with the same project/preset structure. Installation of the toolchain dependencies
-listed in the root README is still required; the launcher invokes those tools internally.
+listed in the [root README](../readme.md#requirements) is still required; the launcher invokes those tools internally.
+
+## Pass paths and application options
 
 Native applications start from their runtime output domain directory unless `--working-directory` is supplied.
 For utility examples with repository-relative input or output paths, use `--working-directory .` before the application
@@ -80,6 +86,8 @@ Build-only commands reject application arguments and contradictory `--skip-build
 selected build and configuration's CMake File API reply, unless `--executable` supplies the path explicitly. Missing target
 metadata or artifacts fail before launch. Dry runs can preview the repository naming convention; `--executable-name` and
 `--profile-logserver-name` only change that preview. `python -m launcher profiles` lists the discovered project and utility commands.
+
+## Profiling and specialized workflows
 
 A custom `--profile-logserver-executable` accepts `--readiness-token <token>` and `--readiness-notify-port <port>`.
 After binding its HTTP listener, the server sends `<bound-port> <token>\n` to the launcher's loopback notification port.

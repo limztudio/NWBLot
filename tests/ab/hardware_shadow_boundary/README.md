@@ -11,7 +11,9 @@ The baseline intentionally removes transparent materials. Its capture is therefo
 visual-parity input. The runner verifies RayQuery and natural route markers, checks for GPU validation/runtime failures, and
 compares GPU timestamp medians without manufacturing a renderer failure.
 
-From the repository root:
+## Run the comparison
+
+Launch from the repository root.
 
 ```bash
 python -m launcher hardware-shadow-boundary
@@ -47,6 +49,10 @@ comparisons need more than ten positive intervals in each of those scopes; with 
 pass is `inconclusive`. The opaque baseline must publish no positive transparent timing. Expected arm markers, clean
 runtime/validation logs, and nonblank native-window captures remain mandatory. A machine without RayQuery-capable
 hardware returns the standard skip code `77`; a missing route marker or runtime error is still a failure.
+
+## Read the decision
+
+Check the route markers in each log before reading the timing medians. The [scene runner](run.py) establishes the hardware route and the [report logic](hardware_shadow_report.py) evaluates the evidence. A capability skip, an inconclusive sample set and a measured regression have different meanings. For a same-scene visual comparison, use [renderer baselines](../renderer_baseline/README.md).
 
 The report records hardware transparent-shadow overhead relative to the opaque baseline but does not classify it by default
 because the scene changes material classes. If a target has an agreed maximum transparent-shadow overhead, make it explicit:

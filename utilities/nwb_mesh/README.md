@@ -164,6 +164,17 @@ polygon faces and discards degenerate triangles. Increase
 `--triangle-area-length-squared-epsilon` above its `1e-20` default to discard
 triangles with larger squared cross-product lengths.
 
+### Check normals on a small input
+
+The [wedge fixture](../../tests/integration/nwb_mesh/assets/wedge_hard_edge.fbx) has two faces meeting at a right angle. From the repository root, write both variants to fresh paths.
+
+```sh
+python3 -m launcher nwb-mesh --working-directory . -- tests/integration/nwb_mesh/assets/wedge_hard_edge.fbx --asset-type mesh --normal-mode regenerate --output wedge_flat.nwb --yes
+python3 -m launcher nwb-mesh --working-directory . -- tests/integration/nwb_mesh/assets/wedge_hard_edge.fbx --asset-type mesh --normal-mode smooth --output wedge_smooth.nwb --yes
+```
+
+Compare `normals` and `vertex_refs`. The flat result uses the two face normals. The smooth result also contains a shared direction near `(0, 0.7071, 0.7071)`. A shared position can still have different texture coordinates or tangents.
+
 ## FBX coordinate, vertex, and tangent handling
 
 By default, the importer converts the scene to NWB space with `+X` right,
@@ -223,6 +234,10 @@ assets/characters/hero/skin.nwb      # skinned sources only
 For `bunch`, `model`, `skeleton`, and `skin` output, a source selection cannot
 mix static and skinned meshes. `skeleton` and `skin` specifically require a
 skinned selection.
+
+### Check the model after export
+
+For a static model, follow the `mesh` field to its geometry. For a skinned model, follow `skin` to the geometry and resolve the object's `skeleton` against the local skeleton names. See [model metadata](../../impl/assets_model/README.md#follow-a-reference) for a worked reference and [FBX conversion](https://github.com/limztudio/NWBLot/wiki/FBX-to-NWB-Conversion#link-the-exported-model) for the paths produced by each layout.
 
 ## Refreshing an NWB mesh asset
 

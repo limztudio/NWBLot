@@ -4,7 +4,7 @@ Authoritative guide for structuring and writing `.adhd` files in NWBLot. Every `
 
 A file containing only literal `Name` constants uses a minimal global header. A file with only numeric, boolean, or `StringView` constants may use a minimal global header. This applies when the values are literals or simple arithmetic using earlier numeric constants. Casts, built-in limits, mixed `Name` and scalar constants, and other declarations keep the standard generated dependencies.
 
-When using `--depfile`, paths must be safe for both Ninja and Make depfiles. The compiler rejects tabs, line breaks, and unsupported punctuation. It also rejects paths starting with `~` or ending in `:` or `\`. It also rejects a backslash immediately before `#`, `:`, or `$`. It preserves ordinary backslashes and backslashes before spaces. Rejection leaves existing outputs unchanged.
+Paths supplied to `--depfile` must work in Ninja and Make. The compiler rejects tabs, line breaks, unsupported punctuation, an initial `~` and a trailing colon or backslash. A backslash immediately before `#`, `:` or `$` also fails validation. Ordinary backslashes and backslashes before spaces are preserved. Rejection leaves existing outputs unchanged.
 
 ---
 
@@ -73,7 +73,7 @@ class ElementBox{
     public f32 height = 0.0f;
     public AlignmentMode mode = AlignmentMode::Leading;
 
-    public ElementBox() = default;
+    public ElementBox(){}
 
     public f32 area()const{
         return this.width * this.height;
@@ -117,6 +117,7 @@ f32 ComputePaddedWidth(const ElementBox box){
    - The compiler may emit `Move(...)` at last use when its analysis permits it.
    - Use `if`/`else` instead of `? :`.
    - Use `cast<T>(x)` for numeric value conversions and `bit_cast<T>(x)` to reinterpret equal-sized bit patterns on both CPU and GPU. For example, `bit_cast<f32>(0x3f800000u)` yields `1.0f` and `cast<f32>(0x3f800000u)` yields `1065353216.0f`. Use the full destination type for vectors, such as `bit_cast<u32x4u>(packedFloats)`.
+   - A cast produces a value. Bind it to a local before passing it to a `mut` parameter. When a buffer stores integer flags in a float lane, recover the flags with `bit_cast<u32>` before masking. See the [BVH node decoder](../impl/ecs_render/bvh/bvh_common.adhd) and [CPU/GPU parity cases](../tests/unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd).
    - Use `Array<T, N>`, `FixedVector<T, N>`, or `Vector<T>` instead of `T[N]`.
    - Use `flag<SizeType>` instead of C bitfields.
 9. **No Explicit `*Arena` Types (`ArenaBase`, `AssetArena`, `CookArena`, `GlobalArena`, `GraphicsArena`, `MetaArena`, `PersistentArena`, `ScratchArena`, `TelemetryArena`)**:
@@ -236,12 +237,14 @@ f32 ComputePaddedWidth(const ElementBox box){
   - Built-in diagnostics: `assert(cond, "msg", ...)`, `info("msg", ...)`, `warning("msg", ...)`, `error("msg", ...)`, optionally prefixed with `[essential]`.
   - When a diagnostic call with formatting arguments spans multiple lines, place each formatting argument after the message on its own continuation line with a leading comma (never trailing commas):
     ```cpp
-    error(
-        "MaterialInstanceComponent: parameter '{}' targets interface '{}' but component expects '{}'"
-        , parameterNameText
-        , materialInterface.resolvedText()
-        , component.materialInterface.resolvedText()
-    );
+    void ReportInterfaceMismatch(const StringView parameterName, const StringView supplied, const StringView expected){
+        error(
+            "Parameter '{}' targets interface '{}' but the component expects '{}'"
+            , parameterName
+            , supplied
+            , expected
+        );
+    }
     ```
 
 ---

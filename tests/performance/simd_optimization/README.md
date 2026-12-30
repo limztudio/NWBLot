@@ -8,7 +8,7 @@ Run the following from the repository root on Linux x64, with the normal project
 
 ```bash
 set -euo pipefail
-python -m launcher build nwb_math_tests nwb_simd_vector_benchmark nwb_simd_geometry_benchmark nwb_simd_memory_storage_benchmark nwb_simd_replicated_benchmark \
+python3 -m launcher build nwb_math_tests nwb_simd_vector_benchmark nwb_simd_geometry_benchmark nwb_simd_memory_storage_benchmark nwb_simd_replicated_benchmark \
     nwb_simd_mask_benchmark nwb_simd_box_normal_benchmark nwb_simd_pow_qualification \
     --configure-preset linux-clang-x64 --config opt -D NWB_BUILD_SIMD_BENCHMARKS=ON
 
@@ -30,6 +30,12 @@ taskset -c "$simd_cpu" "$simd_bin_dir/simd_pow_qualification" production > "$sim
 Choose an allowed logical CPU and keep it fixed for the whole comparison. The x64 preset enables AVX2, FMA, F16C and SSE4.2; run its binaries on a CPU supporting those features. Benchmarks remain disabled when `NWB_BUILD_SIMD_BENCHMARKS` is omitted or `OFF`.
 
 The math suite covers ordered cancellation, distinct NaN payloads, inactive signaling lanes and rounding modes. The Linux AVX2 cases also check packed Dot3 exception priority. Vector verification compares result bits, floating-point flags and `errno` over exceptional and random inputs in all four standard rounding modes. Geometry validation checks containment, winding, degenerate hulls, inactive W, nonfinite/overflow cases and enabled exception categories. Memory qualification checks exact byte tails, adjacent ranges, every integer bit and preserved floating-point flags. Linux also checks that invalid alignment and capacity are rejected before accessing protected pages.
+
+## Check numerical behavior first
+
+The benchmark executables exercise native helpers. For a change shared with ADHD, also check the [CPU and GPU conversion cases](../../unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd). Use `bit_cast<T>` to compare stored sign bits or NaN payloads. Use `cast<T>` when the expected value is a numeric conversion. For example, `+0.0f` and `-0.0f` compare equal as numbers but have different 32-bit representations.
+
+Keep conformance and benchmark output in separate files. A timing summary cannot establish that a candidate preserved inactive lanes, masked exceptions or the sign of zero. The [language guide](../../../docs/adhd_language_design.md#numeric-conversion-and-bit-patterns) explains which comparison applies.
 
 ## Reference and candidate meanings
 

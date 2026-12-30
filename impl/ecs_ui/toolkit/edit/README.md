@@ -1,4 +1,4 @@
-# Editable UTF8 model
+# Editable UTF-8 model
 
 `EditModel` owns committed UTF8 text, byte selections, copied undo/redo records, grapheme boundaries, and transient composition text in the caller's mother arena (`Core::Alloc::GlobalArena`, propagated automatically by ADHD without an explicit arena parameter in `.adhd`, or passed as the hidden leading `::ArenaBase&` in generated C++). The owning arena must outlive the model and every view borrowed from it. The edit model does not own native window, OS service, ECS, shaping, or GPU resources; callers handle input delivery and rendering. The edit domain uses toolkit input and text-layout types for navigation. `nwb_ui_edit` links `nwb_ui`, which also carries input, skin, font, and image asset dependencies.
 
@@ -15,6 +15,12 @@ Default limits allow 4096 committed bytes, 64 copied history records, and 131072
 `beginComposition()` captures the current replacement selection once. `updateComposition(value, anchor, caret, clauses)` updates owned preedit text, native preedit selection offsets and styled clauses while preserving committed text and selection. Pass a `Span<EditPreeditClause>` with `Raw`, `Converted`, `Target`, or `Selected` ranges on scalar boundaries, or an empty span when there are no clauses. Native preedit offsets must lie on UTF8 scalar boundaries and may lie inside an extended grapheme, as IMEs can select a combining component. An empty preedit update preserves the replacement baseline, allowing platforms that clear the preedit before sending the commit. `commitComposition()` replaces that captured range once under the ordinary history limits. `cancelComposition()` discards transient state. Accepted ordinary edits, navigation, and selections also cancel preedit; rejected operations preserve it. Callers cancel the native session when their ownership/focus changes and avoid sending a stale native commit to a new model.
 
 `eraseAroundSelection(beforeBytes, afterBytes)` implements selection-excluded native deletion. It deletes before the earlier selection endpoint and after the later endpoint, preserving selected bytes and direction. Both outer intervals become one validated candidate and one history operation. Original cuts and both translated selection endpoints must remain grapheme boundaries; a newly joined seam rejects the operation instead of snapping the selection. Zero counts preserve every model epoch, history and preedit value. The OS event explicitly chooses this basis; caret-based surrounding deletion remains available separately.
+
+## Check a selection by byte offset
+
+In the UTF-8 string `AéB` with a precomposed `é`, valid caret offsets are `0`, `1`, `3` and `4`. Selecting `[1, 3)` covers one grapheme. Offset `2` lands inside its encoding. A decomposed `e` followed by a combining acute accent occupies more bytes but still moves as one grapheme.
+
+Use the [model's boundaries](model.adhd) for editing and the [text layout](../text/README.md) for mapping a pointer position to a caret. The [selection cases](../../../../tests/unit/ui/ui_edit_model_and_selection_cases.adhd) exercise the model independently of the native input method.
 
 ## Commands and external text
 
@@ -44,7 +50,7 @@ The ECS host rejects reentrant mutation or reset while a model/action transactio
 
 `setValue()` is authoritative even outside current widget bounds, rejects nonfinite doubles, canonicalizes the draft and fences prior input even for the same value. `setDraft()` explicitly replaces a bounded draft without changing the typed value. `revision()` tracks model actions and external changes; draft revisions, external revisions, selections and composition epochs independently track borrowed editing. Dirty compares the current draft bytes with the last accepted draft baseline. `lendDraft()` is a synchronous editing loan and must not escape into asynchronous or GPU work.
 
-# Unicode data and conformance
+## Unicode data and conformance
 
 `GraphemeBoundaryState` (`global/unicode/grapheme.{h,adhd}`) implements the default extended grapheme rules from [Unicode 17.0.0 UAX #29 revision 47](https://www.unicode.org/reports/tr29/tr29-47.html), including GB9c Indic conjuncts, GB11 extended-pictographic ZWJ sequences, and GB12/13 regional-indicator pairing. General segmentation accepts controls, including CR/LF, for conformance testing. Single-line validation is an explicit editing policy applied on top of the unchanged Unicode boundaries.
 

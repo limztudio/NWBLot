@@ -6,6 +6,17 @@ Widget, list, combo, popup, edit, tooltip, scrollbar, tab bar, splitter, tree, t
 
 Controls consume semantic command intentions and spatial contacts addressed by a stable source identity. Keyboard shortcuts are default command bindings; gamepads and other adapters can supply the same intentions. Mouse, pen and touch contacts share press, movement, release and cancellation behavior. One spatial source owns the active gesture at a time; competing press sequences remain inert until their own release, even if the active gesture ends first. Matching release submits only the originally armed accepted declaration, and logical Escape cancellation retains release ownership without submission. Touch contacts hit-test their own positions without replacing cursor hover or qualifying tooltips; only hover-capable cursor events publish hover geometry.
 
+## Pick the implementation to inspect
+
+| Interaction | Builder code | Related state |
+| --- | --- | --- |
+| A window or combo changes size | [Windows and combos](builder_window_and_combo.adhd) | [Arranged boxes](../layout/README.md) |
+| A list scrolls or a numeric draft changes | [Lists and numeric edits](builder_lists_and_numeric_edits.adhd) | [Draft and committed values](../edit/README.md#numeric-drafts-and-typed-values) |
+| A text area moves the caret vertically | [Text areas and tooltips](builder_text_area_and_tooltips.adhd) | [Line navigation](../edit/vertical_navigation.adhd) |
+| A nested popup dismisses its parent | [Popup declarations](builder_popups_and_ranges.adhd) | [Popup ancestry](../input/README.md#popup-ancestry-and-activation) |
+
+For a visual regression, compare the default and alternate skins with the [same interaction sequence](../../../../tests/smoke/ui_layer/README.md).
+
 ## Windows
 
 Keep a `WindowState` in the host component or application model. Its bounds, initialized flag, collapsed flag, and pointer gesture baselines persist across callbacks. The builder borrows this object only until the matching `endWindow()`; the object must remain alive throughout that scope. Frozen draw snapshots do not borrow it.

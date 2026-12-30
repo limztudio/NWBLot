@@ -13,6 +13,17 @@ Each stored channel is an independent scalar signed-distance page, including alp
 
 Each image group is cropped to the occupied bounds across its used channels, including every glyph's exterior guard, and omits unused trailing channels. Cropping rebases glyph rectangles without resampling SDF pixels or changing shaping data. The group dimensions and channel counts determine the texture payload; device allocation size can also include driver tiling and alignment.
 
+## Resolve the runtime names
+
+| Face | Font | Atlas |
+| --- | --- | --- |
+| [Latin](latin.nwb) | `engine/ui/fonts/default/latin/face` | `engine/ui/fonts/default/latin/atlas` |
+| [Korean](korean.nwb) | `engine/ui/fonts/default/korean/face` | `engine/ui/fonts/default/korean/atlas` |
+
+Use the face identity for shaping and its matching atlas for baked glyphs. Both paths include the member name from the metadata bunch. See [font authoring](../../../../assets_font/README.md#two-file-authoring) and [glyph selection](../../../../ecs_ui/toolkit/text/README.md#glyph-image-selection-and-painting).
+
+## Inspect or reproduce the pairs
+
 The original `.ttf` and `.otf` files are not retained beside the pairs. Their exact SFNT bytes remain in `.font`, so font rendering and repeat atlas generation require no external download. The pinned source revisions are:
 
 | Face | Pinned upstream source | SFNT bytes |
@@ -20,7 +31,7 @@ The original `.ttf` and `.otf` files are not retained beside the pairs. Their ex
 | Latin | [Noto Sans at ffebf8c1ee449e544955a7e813c54f9b73848eac](https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf) | 569,208 |
 | Korean | [Noto Sans CJK KR subset at Sans2.004 / 523d033d6cb47f4a80c58a35753646f5c3608a78](https://github.com/notofonts/noto-cjk/blob/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/KR/NotoSansKR-Regular.otf) | 4,644,748 |
 
-Both fonts use the SIL Open Font License 1.1. The source notices and terms remain in `LICENSE-NotoSans.txt` and `LICENSE-NotoSansKR.txt`. To inspect the original SFNT, use the FON2 reader or skip its 56-byte header and 48-byte entry for each image group, then read the declared SFNT length. The builder also accepts `.font` directly:
+Both fonts use the SIL Open Font License 1.1. The source notices and terms remain in [`LICENSE-NotoSans.txt`](LICENSE-NotoSans.txt) and [`LICENSE-NotoSansKR.txt`](LICENSE-NotoSansKR.txt). To inspect the original SFNT, use the FON2 reader or skip its 56-byte header and 48-byte entry for each image group, then read the declared SFNT length. The builder also accepts `.font` directly:
 
 ```text
 python -m launcher font-builder --config opt -- --font "/absolute/path/impl/assets/ui/fonts/default/latin.font" --output "/absolute/path/output/latin.nwb" --ppem 32 --spread 8 --extent 1024

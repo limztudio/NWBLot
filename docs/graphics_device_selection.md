@@ -10,6 +10,14 @@ Every candidate must satisfy the same required extensions, mandatory features, a
 
 Selecting a CPU device emits an informational startup message identifying it and explaining that rendering runs on the CPU. Missing or incompatible drivers fail initialization with diagnostics. Software rendering can be substantially slower. Optional capabilities depend on device support and backend policy. The backend disables `VK_EXT_mesh_shader` on CPU devices.
 
+## Trace the selection decision
+
+1. [Adapter discovery](../core/graphics/vulkan/context/backend_context_adapter.cpp) enumerates candidates. Record the adapter name and driver chosen at startup.
+2. [Capability checks](../core/graphics/vulkan/context/backend_context_capabilities.cpp) determine which features the device can provide. Check presentation support against the actual window surface.
+3. [Optional feature policy](../core/graphics/vulkan/device/optional_device_feature_policy.cpp) and runtime options determine the usable rendering paths. Software ray traversal can run on a hardware GPU. Selecting a CPU Vulkan device changes the device that runs the entire workload.
+
+For a capture failure, also check [swap-chain and readback support](../core/graphics/vulkan/context/backend_context_surface.cpp). A device that can present an image may still be unable to copy the backbuffer for a test.
+
 ## Descriptor storage
 
 Resource and sampler descriptor buffers start with bounded working-size reservations. Before the first heap allocation, the backend checks the actual descriptor-set sizes returned by the driver, including alignment and the binding for the acceleration-structure address table. A larger driver representation can increase the initial reservation without reducing the configured descriptor capacity.
@@ -25,7 +33,7 @@ Reservations obey checked 32-bit offsets, per-type descriptor ranges and address
 Build and run the ordinary selected-backend UI smoke tests:
 
 ```sh
-python -m launcher build nwb_ui_layer_smoke --arch x64 --config dbg
+python3 -m launcher build nwb_ui_layer_smoke nwb_logserver --arch x64 --config dbg
 ctest --test-dir __cmake/build/linux-clang-x64 -C dbg \
   -R '^nwb_ui_layer_(framebuffer|window)_smoke$' --output-on-failure
 ```

@@ -9,7 +9,9 @@ The launcher requires Python 3.10 or newer. Pass multiple paths after `--asset-r
 `adhd_compiler` when the pipeline is disabled. The build uses a private bootstrap executable to
 compile the [standalone logger](../docs/logger.md#compiler-startup) that the public compiler uses.
 
-Run the complete pipeline through the repository launcher:
+## Cook Testbed
+
+Run the pipeline from the repository root. The launcher passes each stage's output to the next stage.
 
 ```console
 python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output runtime/res
@@ -28,6 +30,18 @@ The root discovers `pipeline/launch.py` as a normal runnable directory. Build
 and asset options use one argument list. The pipeline launcher configures when
 needed with `NWB_BUILD_PIPELINE=ON`, builds `nwb_pipeline` (`fin` under `dbg`/`opt`/`fin`, or `tooldbg` when debugging tools), and resolves all three
 tools from the matching configuration while cooking assets for the selected `--config`. A configure, build, or pipeline stage failure stops the workflow and returns exit code 1.
+
+## Follow one asset
+
+| Stage | Input | Output and owner |
+| --- | --- | --- |
+| Discover | Project roots or explicit seeds | [`ComputeAssetDependencies`](dependency_computer/dependencies.adhd) returns the transitive input paths. |
+| Build | Selected documents, their dependencies and the shader list | [`BuildAssets`](asset_builder/build.adhd) cooks artifacts and publishes `assets.list`. |
+| Gather | Built artifacts or their manifest | [`GatherAssets`](asset_gatherer/gather.adhd) checks duplicate identities and writes through the selected [filesystem](../docs/filesystem.md). |
+
+For a concrete trace, [Testbed's ground entity](../CoolStuff/Testbed/assets/entities/ground_plane.nwb) selects `project/meshes/ground_plane/model`. The [source document](../CoolStuff/Testbed/assets/meshes/ground_plane.nwb) declares both `plane` and `model`. The dependency list names the document once. The cooked entries have separate identities.
+
+## Discover inputs
 
 `dependency_computer` computes transitive `.nwb` asset dependencies. When no explicit
 `--input` or `--input-list` is provided, it automatically discovers `project.nwb` in
@@ -49,6 +63,8 @@ Scenes select startup entities through `asset.entities` and subsystem nicknames 
 python -m launcher run nwb_dependency_computer --config dbg --working-directory . -- --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output dependencies.list
 ```
 
+## Build the selected documents and shaders
+
 `asset_builder` compiles selected `.nwb` assets and code-owned ADHD shaders into standalone runtime binary
 artifacts. It accepts `.nwb` files or directories as `--input`/`--input-list` inputs alongside code-owned shader `.adhd` sources supplied via newline-separated `--shader-list` (can be used even when no `.nwb` inputs are provided). `--asset-root` supplies
 the roots used to resolve references and shader includes. A root whose immediate
@@ -64,13 +80,21 @@ Related assets required by metadata validation must be included in the inputs.
 python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets CoolStuff/Testbed/assets --logic-root CoolStuff/Testbed/logics --subsystem-root impl/subsystems CoolStuff/Testbed/subsystems --shader-root impl/shaders CoolStuff/Testbed/shaders --output built --configuration dbg
 ```
 
+### Locate artifacts and check cache validity
+
 Cacheable standalone `.nwb` cooked assets are published under `__asset_cache/` as `<sha1(canonical absolute path)>.nwba`. The canonical path is lexically normalized before text canonicalization. When a payload cannot use the standalone cache, the builder writes it to the project output directory. Its `assets.list` references the shared cache paths alongside relative filenames for project-scoped `.nwba` files. `asset_builder` reports cache-hit totals via `[essential] info(...)` (`AssetBuilder: built <N> assets (<M> cached) ...`), while verbose per-asset and per-variant cache-hit notifications are emitted via `info(...)` in non-`fin` diagnostic builds (such as `tooldbg` or `dbg` library tests).
+
+The filename locates a cache entry. To decide whether it is reusable, the builder checks the authored inputs, the producer executable's SHA-256, registered sidecars and files collected by `CookExternalSourceCollector` hooks. If the builder cannot read its own executable it reports the problem and bypasses this cache. Shader compilation also fingerprints the compiler and its options.
+
+A missing dependency belongs in discovery or the owning [cook registration](../core/assets/cook). A malformed built file belongs at the [artifact reader](../core/assets/volume/built_asset.h). Preserve the first diagnostic from the failing stage.
 
 Cook entries store a typed `Name` for their virtual path. Material cooking also retains the full spelling when generating shader names and diagnostics. Document-only registrations provide a document reader. Registrations that accept individual values use the same value reader for documents and asset bunches. Dynamic registrations also receive the declared asset type.
 
 Each `.nwba` file uses the version-2 binary format (`NWBA`). A 64-byte `BuiltAssetFileHeader` (`magic = 0x4142574e`, `version = 2`, `headerSize = 64`, flags, entry count, SHA-256 input fingerprint, payload section byte size, and 64-bit FNV payload-section checksum) is followed by the source path string and `entryCount` validated asset entries. Standalone cache files set the standalone flag and include a nonempty source path. Project output files have zero flags and an empty source path. Each entry includes its virtual path identity and either the matching path spelling or its exact name token. The gatherer checks those fields, the section checksum and per-entry payload FNV-64 checksums before packaging any payloads.
 
 Project-scoped artifact names combine a compact hexadecimal slot with payload and cook hashes. The builder reuses byte-identical artifacts and advances past occupied slots with different contents, preserving artifacts referenced by an earlier manifest. `assets.list` references only the artifacts for the current successful build. It is published after all artifacts have been written, so failed builds leave the previous manifest intact and removed inputs do not return through stale files.
+
+## Gather and publish a volume
 
 `asset_gatherer` accepts `.nwba` files, build output directories, or an `--input-list`. Relative paths in a gather input list resolve against that list's directory, while absolute paths resolve directly.
 Directories with `assets.list` use that manifest; other directories are scanned
@@ -96,6 +120,8 @@ custom factories, project-owned publication and matching runtime readers.
 python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --filesystem volume --input built-a built-b --output runtime/res
 python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- --filesystem volume --input-list built/assets.list --output runtime/res
 ```
+
+## Launcher options and manifests
 
 `pipeline/launch.py` is discovered by the root launcher as the `pipeline` command,
 using the same convention as the repository's other runnable directories. It validates
@@ -144,12 +170,7 @@ root discovery with an explicit seed list while still expanding transitive depen
 `--build-directory` chooses where to write `assets.list` and project-scoped `.nwba` artifacts; otherwise
 they use an ephemeral workspace cleaned up after gathering while standalone cooked `.nwba` assets remain shared in `__asset_cache/`.
 
-The standalone asset cache keys cooked entries by their lowercase canonical absolute path (`__asset_cache/<sha1(lower(absolute path))>.nwba`), authored inputs, the
-running producer executable's SHA-256, all registered paired sidecars present
-beside the metadata, and external source files collected by registered `CookExternalSourceCollector` hooks. Rebuilding the producer or changing a sidecar or external source therefore
-invalidates entries made by older inputs. When the executable cannot be
-read, the builder reports the problem and cooks without reading or writing that
-cache. Shader compilation also fingerprints its configured compiler and options.
+## Call the libraries directly
 
 The C++ dependency entry point is `NWB::Pipeline::DependencyComputer::ComputeAssetDependencies`
 (and `WriteAssetDependencies`), declared with `AssetDependencyOptions` in
@@ -169,7 +190,7 @@ entries and manifest writers. The gatherer uses a [built-asset reader](asset_gat
 and [merge callbacks](asset_gatherer/merge.adhd). Both use the [volume manifest](volume_workspace.adhd).
 The dependency computer has its own [discovery workspace](dependency_computer/dependency_workspace.adhd).
 Shared artifact, cache and manifest validation lives
-in `core/assets/volume`. Each filesystem owns publication of its storage format. Asset codecs,
+in [`core/assets/volume`](../core/assets/volume). Each filesystem owns publication of its storage format. Asset codecs,
 metadata parsers and build registrations remain in their owning asset modules.
 
 For independently built graphics assets, configure
@@ -184,6 +205,8 @@ to update (`(virtualPath, incomingPayload, scratchArena, existingPayload)`). Ret
 and preserves the published volume. Callbacks must leave the existing payload
 unchanged when they fail.
 
-## Library result contracts
+### Library result contracts
+
+`ComputeAssetDependencies` produces an `Expected<Vector<String>>`. A caller checks it before consuming the path list. `BuildAssets` and `GatherAssets` orchestrate writes and return `b8`. Check that status before using any files left in a persistent build directory. See [expected results](../docs/expected_results.md).
 
 Fallible path, metadata, dependency-selection and volume-write producers return values through global `Expected<T, E>`. `DependencyProviderCatalog::selectInputs` and `resolve` return the selection and provider index after admission, while document reading is owned by `NWB::Pipeline::CookDependencyAccess::read` (`pipeline/dependency_computer/dependency_workspace.{h,adhd}`, exposed through `DependencyProviderCatalog::access`). `WriteAssetVolume` returns `AssetVolumeWriteResult`, and `ReadBuiltAsset` returns entry identity and payload range data while retaining its caller-owned byte buffer. Build/gather orchestration, registered metadata accumulation and conflict callbacks keep their actual mutation or callback contracts. Check results before consuming them, preserve supplied arenas, and propagate failure before manifest or volume publication. See [produced values and expected failures](../docs/expected_results.md).

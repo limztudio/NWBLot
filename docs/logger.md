@@ -31,6 +31,12 @@ The server loads `.namesym` sidecars beside its executable at startup. Restart i
 updating those files. [Allocation and telemetry](allocation_perf_telemetry.md) describes how
 to collect them.
 
+## Check startup and delivery separately
+
+The [launcher](../launcher/README.md#profiling-and-specialized-workflows) passes a readiness token and a loopback notification port to the profiling server. It checks the token returned by `GET /ready` on the reported port before starting the application. A port that accepts connections may belong to another process.
+
+For a missing report, follow the [HTTP client](../logger/client/http_log_transport.adhd) to the server's upload response, then check the report directory. A telemetry upload can succeed before decoding finishes. For an allocation report, match the binary identity and source using the [memory guide](allocation_perf_telemetry.md).
+
 ## HTTP behavior
 
 | Endpoint | Input and limit |

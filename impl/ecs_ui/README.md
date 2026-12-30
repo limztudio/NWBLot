@@ -16,6 +16,14 @@ Win32, X11 and Wayland deliver native pointer leave and capture-loss boundaries.
 
 Applications use this adapter for movable/resizable/collapsible windows, skin galleries, popup menus and editable/read-only text fields. Application scene input registers behind UI priority, uses authoritative UI capture queries, and cancels held state on native focus loss. Clipboard/native selection exchange, cursor shapes, accessibility tree reporting, and IME remain OS-owned and borrowed. `UiPaintContext.clipboard`, `textInput`, `cursor`, and `accessibility` expose Frame-owned services; `UiLayerSystem` installs the visual edit-box host automatically. Joined world/GPU teardown releases adapter subscriptions before native services disappear.
 
+## Trace a frame through the adapter
+
+1. The project declares controls through [`UiPaintContext`](paint_context.adhd). The [toolkit](toolkit/README.md) measures their boxes and records paint for the same generation.
+2. The [GPU layer](toolkit/gpu/README.md) consumes the frozen draw data. A pending layout waits for the receipt associated with that generation.
+3. In [`UiLayerSystem::commitAcceptedFrameIfReady`](layer_system.adhd), acceptance commits the context and editor host, then synchronizes focus, cursor and accessibility. Rejection abandons the pending frame. A receipt for a different generation cannot publish the new hit targets.
+
+For a control that appears one frame ahead of its input, compare `readyGeneration()` with `lastAcceptedGeneration()` and inspect `lastAcceptedPresentationStatus()`. The [standalone tests](../../tests/smoke/ui_layer/README.md) cover resizing, persistent state and native interactions.
+
 ## Popup input and presentation
 
 Popup state and behavior live in the CPU toolkit. ECS callbacks borrow application-owned `Ui::PopupState` through `Builder::beginPopup()`/`endPopup()` after panel/window scopes have ended or inside another user popup. Child state and control/source loans remain borrowed through the outermost popup end. Only a visible `true` begin requires end. The adapter retains no popup-state pointer across callbacks or GPU work. The state exposes prepared placement; `Context` separately retains copied candidate scopes and publishes their geometry only for the exact accepted paint/presentation generation.

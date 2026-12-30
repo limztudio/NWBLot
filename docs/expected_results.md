@@ -1,6 +1,6 @@
 # Produced values and expected failures
 
-First-party C++ uses `Expected<T, E>`, `Unexpected<E>` and `MakeUnexpected(error)` from `global/expected.h`. The aliases wrap the C++23 standard-library types at global scope. `Expected<T>` defaults its error type to empty `Failure`; use that default only when the contract has no richer failure detail. Domain error enums, `ErrorCode`, diagnostic aggregates and safely borrowed static error text remain preserved on their typed error contracts.
+First-party C++ uses `Expected<T, E>`, `Unexpected<E>` and `MakeUnexpected(error)` from [`global/expected.h`](../global/expected.h). The aliases wrap the C++23 standard-library types at global scope. `Expected<T>` defaults its error type to empty `Failure`; use that default only when the contract has no richer failure detail. Domain error enums, `ErrorCode`, diagnostic aggregates and safely borrowed static error text remain preserved on their typed error contracts.
 
 Configuration compiles a real `std::expected` success/error probe and requires `__cpp_lib_expected >= 202202L`. GNU-style Clang/AppleClang selects a supported C++23-or-newer mode; clang-cl uses its matching frontend mode and target standard library. A compiler accepting a language flag without the required library support is insufficient. The header enforces the same availability requirement.
 
@@ -31,6 +31,8 @@ Use `.error()` only after a failure. Log diagnostics at the failure boundary. Fo
 
 | Operation | Returned result | Meaningful successful boundary |
 | --- | --- | --- |
+| [`LiteralDecoder::TryParseBoolLiteral(text)`](../core/metascript/literal_decoder.h) | `Expected<b8>` | The token `false` produces a successful false value. An unrecognized token fails. |
+| [`GpuAcceptedQueueFrontierValidator::Validate`](../core/task/gpu/compiler/accepted_queue_frontier_validator.h) | `Expected<void, GpuTaskGraphAnalysisDiagnostic>` | A valid graph needs no payload. On failure the diagnostic identifies the graph error. |
 | `FileExists(path)` and host-file type queries | `Expected<b8, ErrorCode>` | A missing path answers false; a filesystem error is unexpected. |
 | `FileSize(path)` | `Expected<u64, ErrorCode>` | An empty file has size zero. |
 | `ReadPOD<T>(binary, cursor)` | `Expected<T>` | The cursor remains caller-owned parsing state. |
@@ -44,6 +46,8 @@ Use `.error()` only after a failure. Log diagnostics at the failure boundary. Fo
 Host filesystem operations belong to `global/filesystem`; mounted runtime storage belongs to `Core::Filesystem::IFilesystem`. Their error types and interfaces are distinct. `IFilesystem::fileExists` remains a direct predicate, while byte count, file size and cursor producers return expected values.
 
 ## Mutation, storage and lifetime
+
+Keep a result in place when one member holds a reference to another. [`Compiler::Compile`](../core/metascript/adhd/compiler.h) fills a nonmovable `CompileResult`. Its symbol table refers to its translation unit, and its error list must remain available when compilation fails. Construct it with the compilation arena and inspect `errors` before releasing the arena.
 
 Retain genuine in/out state and reusable caller-owned buffers when an operation intentionally appends, refills retained capacity, updates an existing resource lifecycle or obeys an external SDK/callback signature. A fallible mutator can return `Expected<void, E>`. An independently produced count, offset, handle, lookup answer or report still belongs in the expected value.
 

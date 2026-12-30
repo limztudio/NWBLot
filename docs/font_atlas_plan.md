@@ -21,6 +21,17 @@ Every source glyph has one record in source order. Empty glyphs contain exactly 
 
 The current runtime codecs are FON1 version 1 for `Font` and FTA1 version 3 for `FontAtlas`. The FTA1 reader accepts only version 3. A prepared `.font` stores the same SFNT bytes used by FreeType and HarfBuzz, so later atlas regeneration and native-coverage fallback do not require the original external file. The original font notices live next to the defaults; see the [default-font README](../impl/assets/ui/fonts/default/README.md).
 
+## Follow one glyph
+
+| Step | Inspect |
+| --- | --- |
+| Select the source face | The [font asset](../impl/assets_font/README.md) supplies the SFNT used for shaping. |
+| Find the glyph record | The glyph ID indexes the ordered [atlas metadata](../impl/assets_font_atlas/README.md). Even a space with no ink needs an advance. |
+| Locate the pixels | For a drawable glyph, use its group, channel and rectangle. The channel holds one distance field. |
+| Draw the glyph | The [text service](../impl/ecs_ui/toolkit/text/README.md) chooses an image for the requested physical size. [GPU sampling](../impl/ecs_ui/toolkit/gpu/glyph_sdf.adhd) reconstructs coverage. |
+
+This separates a shaping problem, which can change advances or glyph IDs, from a sampling problem, which can leave placement intact but change the visible edge.
+
 ## Builder and publication
 
 Build the utility with `python -m launcher build nwb_font_builder`, or build and run it with `python -m launcher font-builder`; see the [utility README](../utilities/font_builder/README.md) for executable examples. The utility admits a readable static SFNT face of at most 32 MiB, using face index zero, and retains every source glyph ID, including glyph zero and nondrawable whitespace. It refuses unsupported fonts, truncation, invalid bake options, and capacity exhaustion rather than silently dropping glyphs or changing settings.

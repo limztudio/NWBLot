@@ -14,6 +14,12 @@ The default output directory is `impl/assets/ui/skins/default`. Use `--directory
 python -m launcher ui-skin -- --directory "path/to/skin"
 ```
 
+## Check a replacement directory
+
+`--directory` chooses where the generator writes files. The [generator](generate_default.py) writes `engine/ui/skins/default/texture` into `atlas.nwb` even when the destination changes. For a project skin at `assets/ui/skins/blue/`, set `asset.texture` to `"project/ui/skins/blue/texture"` after generation. Keep `texture.nwb` and `texture.tex` together. Check the [skin contract](../../impl/assets_ui_skin/README.md) before selecting `project/ui/skins/blue/atlas`.
+
+## Convert the artwork
+
 This Python generator writes `source.png` and `atlas.nwb`. The atlas uses current versionless `ui_skin` metadata
 and `asset.toolkit_contract = "widgets";` to validate the complete stock widget region set. Authors do not maintain
 schema or revision numbers. To convert the generated artwork into the runtime texture
@@ -37,7 +43,12 @@ python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/fin/tex_conv.
 Native utility tools execute from `fin` (`dbg`/`opt`/`fin` build utilities as `fin`); select the matching path for another
 platform, architecture, or domain. The generator's options are shown by `python -m launcher ui-skin --help`.
 Native build options belong to `tex-conv`; the Python generator accepts `--directory` and `--tex-conv`.
+
+## Publish the files
+
 The generator stages its outputs and restores earlier files if publication fails. It reports the recovery directory if
 rollback cannot complete. Publication across multiple files is not atomic against process crashes or concurrent readers
 or writers. On POSIX, existing owner, group, and mode bits are copied to replacements; publication fails if they cannot
 be set. ACLs and extended attributes are not preserved by this generator.
+
+To exercise the publication and rollback paths without replacing the shipped files, run `ctest --preset linux-clang-dbg -R '^nwb_ui_skin_publication_unit$' --output-on-failure` in a configured Linux test build.

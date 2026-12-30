@@ -1,4 +1,4 @@
-# Automatic queue placement
+# GPU task graphs and queue placement
 
 Task declarations describe work, resources, dependencies, and scheduling cost. The compiler chooses a legal physical Graphics, Compute, or Transfer queue before command recording, using command capabilities, resource sharing and ownership, dependency crossings, and opportunities for overlap. Tiny tasks favor locality, and compatible tasks that explicitly merge with their predecessor are placed together.
 
@@ -18,11 +18,9 @@ Built-in copies, uploads, clears, and resolves supply command requirements. A bu
 struct ExampleComputeTask{
     static constexpr GpuTaskCommandRequirements s_CommandRequirements{ GpuQueueCapability::Compute };
 
-    struct Payload{
-        // Task-specific data.
-    };
+    struct Payload{};
 
-    static bool Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList);
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList);
 };
 
 const Expected<GpuTaskId> task = graph.addTask<ExampleComputeTask>(taskDesc, Move(payload));
@@ -42,7 +40,13 @@ Submission retains the complete dependency token array for validation and lifecy
 
 Compile options carry no per-task queue choice. Placement follows only declared commands, resource ownership and sharing, scheduling hints, scheduler queue loads, and timing history. Optional same-class and timing-history routing require their explicit scheduling opt-ins.
 
-# Shared read state sources
+## Inspect a failed graph or capture
+
+Start with the [declarations](graph/task_graph.h) and the [compiler](compiler/compiler.h). A graph validator such as [`GpuAcceptedQueueFrontierValidator::Validate`](compiler/accepted_queue_frontier_validator.h) returns `Expected<void, GpuTaskGraphAnalysisDiagnostic>`. Preserve the diagnostic when the validation fails. Check the declared resource and dependency before changing a queue preference.
+
+For a recorded command stream, [`GpuCommandIrStreamReader::next`](capture/command_ir.h) returns a decoded record or a read status. `End` means iteration is complete. `Error` means the reader rejected the stream. Inspect `validation()` for the reason. The [command stream tests](../../../tests/unit/task/gpu/gpu_task_command_ir_cases.adhd) cover malformed data and the [queue tests](../../../tests/unit/task/gpu/gpu_task_external_and_frontier_cases.adhd) exercise dependency handoffs.
+
+## Shared read state sources
 
 Concurrently shared resources may fan out compatible reads from one immutable packet-final state snapshot. The source must cover the complete consumer range, admit every participating queue, and preserve its full anchor range through the rest of the source packet. An overlapping write, overlapping use of a different state in the remainder of the source packet, or outgoing ownership barrier prevents reuse. Each consumer retains its exact declared state and the execution dependency on that source packet. A consumer that later writes or changes to an incompatible read state on an overlapping range inside the same task joins outstanding readers at task entry instead of borrowing an earlier shared-read anchor.
 
@@ -52,13 +56,13 @@ Reader joins may stop at a covering writer that already ordered the older reader
 
 Native barrier lowering normalizes queue-supported stage/access scopes in private caller-owned arrays consumed by the recording call. It does not copy those arrays into temporary containers or change layouts, ranges, ownership, or rendering-scope handling.
 
-# Initial-state handoffs
+## Initial-state handoffs
 
 Initial-state handoffs batch at most eight consecutive subsets from one immutable packet source. Every original range is validated independently and source order is preserved between batches. Pending buffer releases on either the current base or source use a sequential fold: merging valid halves together must not hide an earlier prefix failure that would split a pending ownership-release interval. Temporary snapshot containers use caller scratch, while the handoff API owns copied snapshot contents in the graphics arena.
 
 `GpuTaskScheduler` retains cross-frame resource state and ownership from accepted native submissions, keyed by monotonic backend resource instance IDs. The destruction observer removes retired entries. Packet seeding queries only the compiled graph-entry uses. A write whose imported initial state is `Unknown` uses a tracked seed only if ownership is compatible with its destination queue. Buffer seeds preserve the original intervals of pending releases. Acceleration structures use their whole backing allocation.
 
-# Buffer byte ranges
+## Buffer byte ranges
 
 GPU tasks synchronize the byte intervals declared in `GpuTaskResourceUse::range.bufferRange`:
 
@@ -79,7 +83,7 @@ The declaration must cover every byte touched by the task's commands and interna
 
 A pending queue-family release must be acquired with its original byte interval. Handoff subset selection rejects clipping a pending release. Release separate intervals on the producer when consumers need independent ownership ranges.
 
-# CPU scaling coverage
+## CPU scaling coverage
 
 CPU scaling behavior is covered by ordinary enabled unit tests in `tests/unit/task/gpu/` (no `DISABLED_*` cases): queue placement and scoring, timing-history routing, resource-version analysis, dependency inference, resource-state fragments and epilogue grouping, terminal dependencies, ownership statistics, initial-state handoff validation, replay preflight, submission bindings and validation, resource/pipeline/completion imports, telemetry export, and compiled packet queries. Those tests carry correctness assertions and no wall-clock thresholds; they exercise the CPU pipeline, while native GPU frame performance requires a representative rendering workload. Run them with an optimized build:
 

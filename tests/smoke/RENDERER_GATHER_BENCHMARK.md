@@ -23,6 +23,12 @@ Use `--config dbg` for a debug launcher build. The fixture is opt-in and no acqu
 
 For this preset, the executable is `__exec/windows/arm64/full/opt/renderer_gather_benchmark.exe`; the private runtime is `__cmake/build/windows-clang-arm64/Testing/gather_benchmark_runtime/opt`. Generated input identity is recorded in the adjacent `gather_benchmark_generated/opt/generation_identity.json`.
 
+## Check the inputs before a trial
+
+Use [the runner](renderer_gather_benchmark.py) with `--plan-only` and the same two arms you intend to measure. Verify each executable, runtime directory and source manifest. The [workload contract](benchmark/gather_contract.py) fixes what the scene must contain. The [measurement code](benchmark/gather_measurement.py) checks the measured frames and the [comparison code](benchmark/gather_comparison.py) evaluates the paired results.
+
+For a material cache investigation, compare `shared` and `unique` separately. They keep the same geometry and material payloads while changing identity reuse. Use `overrides` to isolate mutable tint variation. Keep the workload identical within an A/B pair.
+
 ## Measurement and comparison
 
 Every launch completes 96 successful warm-up frames, exactly 256 measured frames, and 32 drain frames. CPU scopes must describe the same contiguous successful frames and publication indices. `graphics.prepare_resources` sums successful preparation callbacks; `graphics.render_passes` sums their render callbacks. The parent `graphics.render` includes both and their scheduling. Do not add nested scopes. Failed preparation has its own marker and invalidates the fixture result.

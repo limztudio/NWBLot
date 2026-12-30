@@ -61,6 +61,10 @@ than working around it elsewhere.
   verification in `nwb_update.txt`, including when the existing bridge still matches the new version.
   Remove a bridge and its build rules when its last ADHD consumer goes away.
 
+### Check the boundary
+
+Start with the [vendor target list](../3rd_parties/CMakeLists.txt). For a library used from ADHD, follow the matching bridge target to a consumer. The [UFBX bridge](../3rd_parties/ufbx/adhd/CMakeLists.txt) exposes [typed declarations](../3rd_parties/ufbx/adhd/ufbx.adhd) for the [mesh importer](../utilities/nwb_mesh/source). The importer owns the conversion to NWB assets. Keep package-specific declarations with the bridge and conversion policy in the tool.
+
 ## 2. Watch the official upstream — never a nested snapshot
 
 Flattening (section 1) does not change **who we watch**. After a nested copy is lifted to `3rd_parties/<name>/`,

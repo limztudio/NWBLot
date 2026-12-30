@@ -289,7 +289,8 @@ Engineering standard for first-party source files, modules, shaders, assets, and
 - Prefer project scalar aliases (`u32`, `u64`, `usize`, `f32`, etc.) from `global/type.h`.
 - If a helper needs `Core::Alloc::ScratchArena`, take the scratch arena from the caller instead of constructing a local arena inside the helper.
   Put the actual scratch arena at the first owning caller for that operation and thread it through lower helpers so repeated helper calls reuse the same arena allocation.
-- Prefer explicit casts (`static_cast`) over C-style casts.
+- Prefer explicit casts (`static_cast`) over C-style casts in C++.
+- In ADHD, use `cast<T>(value)` for numeric conversion and `bit_cast<T>(value)` to preserve an equal-sized bit pattern. Spell out the destination vector type. The [language guide](../docs/adhd_language_design.md#numeric-conversion-and-bit-patterns) shows both operations on the same input.
 - Use `checked_cast` for pointer downcasts in internal engine code.
 - `[[nodiscard]]` is used on important query/accessor return values.
 - Const correctness is expected, though both `const T&` and `T const&` forms appear.

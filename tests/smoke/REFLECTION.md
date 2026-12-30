@@ -14,6 +14,19 @@ comparisons. The diagnostics mode records completed-frame statistics and
 exercises bounded hybrid budgets without claiming a GPU speedup from counter
 ratios alone.
 
+## Choose a check
+
+| Question | Test or guide |
+| --- | --- |
+| Does the selected route find the expected marker? | [Fixture cases](#fixture-and-marker-cases) and [registered captures](#build-and-run) |
+| Does a hardware queue respect its budget? | [Dispatch evidence](#hardware-queue-and-dispatch-evidence) |
+| Does the image change when the view or surface changes? | [Roughness and temporal checks](#roughness-and-temporal-checks) |
+| What happens behind a glass or cut surface? | [Optical transport](#optical-transport) and [refraction checks](REFRACTION.md) |
+| Can a stable view skip a screen search? | [Accepted screen-trace feedback](#accepted-screen-trace-feedback) |
+| Is a pass actually cheaper? | [Timing evidence](#timing-evidence) |
+
+## Surface and route selection
+
 The public `ReflectionSettings` contract is declared in
 `impl/ecs_render/reflection/settings.adhd` and applied through
 `RendererSystem::setReflectionSettings`. Material surface hooks explicitly supply
@@ -33,6 +46,8 @@ to black, preventing environment color from passing as a reflected marker.
 Its ray budget is 1,382,400, enough for both
 960x720 layers; default budget quality is not established by this test.
 
+### Screen depth hierarchy
+
 The depth hierarchy stores conservative bounds in inverted normalized depth
 (`1 - depth`). Resource setup prefers `RG16_FLOAT`, then tries `RG32_FLOAT`
 and `RGBA32_FLOAT` when texture and UAV-store support require a fallback.
@@ -48,9 +63,11 @@ uses 3,686,268 bytes (about 3.52 MiB) in RG16, 7,372,536 bytes (about 7.03 MiB)
 in RG32, or 14,745,072 bytes (about 14.06 MiB) in RGBA32, excluding driver
 alignment and metadata. The traversal remains bounded by its screen-step cap.
 
-The dedicated `nwb_reflection_smoke` target compiles `reflection_optical_scenes.adhd`,
-`reflection_suite_scenes.adhd`, `reflection_probes_and_runtime.adhd`, and `subsystems/reflection_smoke_subsystem.adhd`. It links
-`nwb_smoke_runtime_helpers` (including `framebuffer_capture.adhd`). It reads back
+## Fixture and marker cases
+
+The dedicated `nwb_reflection_smoke` target compiles [`reflection_optical_scenes.adhd`](reflection/reflection_optical_scenes.adhd),
+[`reflection_suite_scenes.adhd`](reflection/reflection_suite_scenes.adhd), [`reflection_probes_and_runtime.adhd`](reflection/reflection_probes_and_runtime.adhd), and `subsystems/reflection_smoke_subsystem.adhd`. It links
+`nwb_smoke_runtime_helpers` (including [`framebuffer_capture.adhd`](capture/framebuffer_capture.adhd)). It reads back
 the actual 960x720 framebuffer after 16 graphics presentation frames, then exits
 through normal application shutdown. Run from `Testing/smoke_runtime/<configuration>`
 so `cwd/res` selects the matching packed smoke assets. The shared
@@ -117,6 +134,8 @@ The application must self-exit within each capture timeout. The outer runner
 allows an additional 90 seconds for bounded child startup and process/logserver
 cleanup, rather than interrupting that cleanup at the capture deadline.
 
+### Check counters against the capture
+
 The fixture enables `ReflectionDebugOptions::diagnosticsEnabled` and polls
 `RendererSystem::tryGetLatestReflectionStatistics` without waiting. It logs each
 new completed sequence once as `ReflectionSmokeStatistics: key=value ...`.
@@ -175,6 +194,16 @@ screen traces show black missing-background patches just above reflected panels 
 the primary camera image lacks the occluded backdrop; hardware and hybrid modes
 restore those regions through hardware continuation.
 
+## Build and run
+
+To inspect the registered cases in a Linux debug build, use the following commands from the repository root.
+
+```sh
+python3 -m launcher build nwb_reflection_smoke --config dbg
+ctest --preset linux-clang-dbg -N -R '^nwb_(csg_)?reflection_'
+ctest --preset linux-clang-dbg -R '^nwb_reflection_capture_smoke$' --output-on-failure
+```
+
 Build and run on the Windows ARM64 debug preset:
 
 ```powershell
@@ -182,7 +211,7 @@ python -m launcher build nwb_reflection_smoke --configure-preset windows-clang-a
 python tests/smoke/reflection_smoke.py --executable __exec/windows/arm64/full/dbg/reflection_smoke.exe --working-directory __cmake/build/windows-clang-arm64/Testing/smoke_runtime/dbg --output-directory __cmake/build/windows-clang-arm64/Testing/smoke/dbg/reflection_statistics_gpudbg --logserver-executable __exec/windows/arm64/full/dbg/logserver.exe --require-hardware --application-arg=--gpudbg
 ```
 
-Registered reflection capture CTests in `tests/smoke/reflection_smoke.cmake` are:
+Registered reflection capture CTests in [`reflection_smoke.cmake`](reflection_smoke.cmake) are:
 
 - `nwb_reflection_capture_smoke` (`reflection_smoke.py --suite all`)
 - `nwb_reflection_temporal_omission_smoke` (`reflection_temporal_omission_smoke.py`, registered when `nwb_logserver` is built)
@@ -200,6 +229,8 @@ alongside the caustic smokes in `tests/smoke/CMakeLists.txt`. Helper scripts
 `reflection_cpu_timing_smoke.py` and `reflection_csg_context_smoke.py`
 exercise CPU/GPU diagnostic publications and live CSG context transitions
 respectively.
+
+## Hardware queue and dispatch evidence
 
 Use `opt` with matching cooked assets for optical counter and frame-graph
 checks. A split CSG optical resolve dispatches five stages in order.
@@ -230,6 +261,8 @@ for conservative box intersections so the displaced exit ray clears the
 closed slab. With a limit of eight, only the entry is checked before
 termination. The open-tail control needs ten physical queries because it
 cannot reuse the closed crossings.
+
+## Interactive selection and artifacts
 
 The interactive launcher scene is
 `reflection`, with `--reflection-case
@@ -269,6 +302,10 @@ Current scope and limits are explicit:
   evidence when diagnostics are enabled in the fixture. Evaluate end-to-end timing
   benchmarks and diagnostic overhead separately before making a performance claim.
 
+## Timing evidence
+
+Check the [graph declarations](../../impl/ecs_render/reflection/reflection_graph_tasks.adhd) against the scene before reading per-pass timings. A compact frame with no opaque specular work and no feedback writes can omit opaque radiance. The [postprocessing graph](../../impl/ecs_render/reflection/reflection_postprocess_graph_tasks.adhd) then bypasses the opaque branch. Glass work can still have a valid completion. Record an omitted pass as absent, and compare timings only for matching work.
+
 For timing runs, enable `NWB_REFLECTION_SMOKE_TIMING=1` and use
 `NWB_GPU_TIMING_FILE`. The fixture forwards real frame delta to `FpsProbe` and
 `GpuPassTimingProbe`, while fixed simulation delta remains separate. The reflection fixture measures
@@ -307,6 +344,8 @@ caustic scopes; do not sum overlapping packet envelopes. CPU-visible counters
 must retain their originating frame/route and come only from completed accepted
 submissions. Ray savings require actual ray-count evidence, and timing changes
 that also appear in unaffected controls indicate system variance.
+
+## Roughness and temporal checks
 
 Alongside the default 22-capture suite, `--suite rough` adds 14 captures:
 opaque roughness 0, 0.2, 0.4 and 0.6, a second independent seed at roughness 0.4,
@@ -370,6 +409,8 @@ raw writer establishes nonnegative radiance, finite inputs are checked, and the
 validated 256-sample maximum bounds the integer rounding implementation. The
 sample index continues beyond the bounded history count. The spatial result is
 stored separately and cannot feed future temporal samples.
+
+## Optical transport
 
 `--suite optical` runs 46 bounded captures. The
 camera and a smooth opaque mirror face forward; all transport-test glass and

@@ -18,6 +18,18 @@ Link `nwb_audio` for the C++ APIs in `core/audio/`. The core ADHD prelude expose
 | `AudioStream` | Runs the renderer on an NWBLot thread and feeds one output consumer from a ring buffer. |
 | `AudioRuntime` | Owns the playback device. `Frame::audio()` and `RuntimeContext::audio` refer to the same instance. |
 
+## Choose a playback path
+
+| Goal | Entry point | What to check first |
+| --- | --- | --- |
+| Validate an imported recording | [Offline preview](../utilities/audio_tool/README.md#check-a-source-and-create-its-clip) | Check the rendered frame count, channel levels and clipping report before cooking. |
+| Play a sound from a scene | [Audio emitter](#author-an-entity) | The scene enables `"audio"` and the emitter selects one clip or event. |
+| Reuse a short effect | [Resident clip](#play-a-clip-from-memory) or [event](#audio-events) | A resident clip shares PCM storage. Each play has its own cursor. |
+| Play long material | [Streaming](#stream-cooked-audio) or [adaptive music](#adaptive-music) | Check decoder capacity, lead time and refill diagnostics. |
+| Debug silence after an output change | [Device recovery](#output-devices-and-recovery) | Check `active()` and `running()` separately. |
+
+The [clip cooker](../impl/assets_audio/cook/clip.adhd) validates the source. The [ECS system](../impl/ecs_audio/system.adhd) sends controls to the [mixer](../core/audio/mixer.h), and the [runtime](../core/audio/runtime.h) owns the playback device.
+
 ## Authoring and preview
 
 The [audio tool](../utilities/audio_tool/README.md) creates metadata templates, checks source recordings and previews clips, events and music from packed volumes. It uses the engine decoders and offline mixer. No output device is required for preview.
@@ -956,10 +968,10 @@ Call `runtime.audio.stop()` to close the device. Repeated stops are safe. Use th
 
 ## Verification
 
-On Linux x64, run the focused tests from the repository root.
+On Linux x64, run the focused tests from the repository root. The [integration registrations](../tests/integration/assets_audio/CMakeLists.txt) select the pipeline binaries and volume probe for the active build.
 
 ```bash
-python -m launcher build nwb_pipeline nwb_audio_tool nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
+python3 -m launcher build nwb_pipeline nwb_audio_tool nwb_audio_tests nwb_ecs_audio_tests nwb_assets_audio_tests nwb_audio_volume_probe nwb_audio_device_smoke --config dbg
 ctest --preset linux-clang-dbg -R '^nwb_(audio_(tests|device_smoke|device_recovery|pipeline_integration|tool_integration)|(ecs|assets)_audio_tests)$' --output-on-failure
 ```
 

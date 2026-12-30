@@ -132,6 +132,12 @@ without source decoding, color conversion, filtering, or re-encoding. The cooked
 runtime asset carries its internal header and mip records; the authored `.tex`
 file remains the raw block stream. Runtime sampling always uses linear formats.
 
+## Check the result before cooking
+
+Keep the `.nwb` and `.tex` files together with the same base name. Compare the dimensions, format and alpha mode in the metadata with the [raw byte count](../../impl/assets_texture/README.md#verify-the-raw-byte-count). A 7 × 5 LDR image needs 96 bytes including the last two mip levels. A 64-byte file holds only the base level.
+
+If the size is right but the rendered result differs, check the input color interpretation first. Then check the [runtime upload format](../../impl/assets_texture/README.md#verify-the-cooked-payload-and-upload) and the material's sampler. Mip filtering belongs to the sampler.
+
 ## Publication and result contracts
 
 Publication stages both files before moving existing regular outputs to sibling

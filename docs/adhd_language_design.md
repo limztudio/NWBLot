@@ -1,4 +1,4 @@
-# `adhd` (`.adhd`) Language Design Note
+# ADHD language and compiler contracts
 
 > [!NOTE]
 > Living specification for the `adhd` language (`.adhd`). `.adhd` sources compile through a unified single-file CPU/GPU pipeline into C++ headers/translation units (`.adhd.h` / `.adhd.cpp`) and Slang shader includes (`.adhd.slangi` when Slang output is enabled for GPU code), with automatic arena management, per-partition member layout optimization, reflection, asset registration, parallel CPU task lowering, GPU compute/graphics/raytracing dispatch, and typed C++ and Slang SDK interop.
@@ -44,11 +44,24 @@
     2. **Template constraints**: `<T : Base>` and `<T : IFirst + ISecond>`.
     3. **Rebindable non-null local references**:
        ```cpp
-       Impl b = Impl();
-       Impl c = Impl();
-       mut Base a = b;
-       a = c;
-       const Base ro = b;
+       interface ICounter{
+           u32 count()const;
+       }
+
+       class Counter : ICounter{
+           public u32 value = 0u;
+           public u32 count()const override{ return this.value; }
+       }
+
+       u32 ReadSecond(){
+           Counter first = Counter();
+           Counter second = Counter();
+           second.value = 2u;
+           mut ICounter selected = first;
+           selected = second;
+           const ICounter view = selected;
+           return view.count();
+       }
        ```
 - **`enum<SizeType> Name` & `flag<SizeType> Name` (Mandatory Sized Type, Direct Scoped Access)**:
   - Every `enum` and `flag` must specify an underlying integer size via `<SizeType>`:
@@ -70,7 +83,7 @@
 - **`type` (Type Alias)**:
   - Declares a type alias or generic type alias (lowers to C++ `using` / `template<...> using`):
     ```cpp
-    type EntityId = u64;
+    type RecordKey = u64;
     type CompareFn = Func<b8(const i32, const i32)>;
     type NameMap<V> = HashMap<Name, V>;
     ```
@@ -95,13 +108,14 @@
 - **Mandatory Access Specifiers**:
   - Every field, constructor, destructor, operator, and method inside an authored `class` must begin with `public`, `private`, or `protected` (C++ `public:` section labels are prohibited). Members of an `extern class` default to `public` when no access specifier is written:
     ```cpp
-    class TransformComponent : IComponent{
-        public f32x4 position;
-        public f32x4 rotation;
-        private u32 dirtyFlags = 0u;
-        private b8 active = true;
+    [component("transform")]
+    class TransformComponent{
+        public f32x4 position(0.0f, 0.0f, 0.0f, 0.0f);
+        public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
+        public f32x4 scale(1.0f, 1.0f, 1.0f, 0.0f);
     }
     ```
+  - This [runtime transform](../impl/ecs_scene/component_types.adhd) uses the `component` role. The [scene asset](../impl/assets_scene/component_binary.adhd) implements [`IComponent`](../impl/assets_scene/components.adhd) to read and apply the stored data. Keep the two declarations in their owning modules.
 - **Class Layout Modes**:
   - **Default `class`**: Automatically reorders independent fields by descending alignment and size (`32B -> 16B -> 8B -> 4B -> 2B -> 1B`) to minimize padding. Because emitted C++ member order may differ from authored order, do not construct non-`[serialize]` classes with C++ positional aggregate initialization (`Foo{ a, b }`).
   - **Automatic Declaration-Order Preservation**: `[ordered]` is prohibited; the compiler automatically preserves declaration order (constructing in authored order and destructing in reverse order) whenever a class defines a destructor or an out-of-line constructor, is `[extensible]`/polymorphic/role-attributed, has side-effecting field initializers or user-constructed/non-trivial/`NoCopy` members, or references `this` or a sibling field in a field initializer or constructor. Declare an owner before its borrowers; in the leading field assignments of the constructor, a field constructor can borrow an earlier initialized sibling.
@@ -113,7 +127,7 @@
   - **`[owner_result]`**: Marks an instance method on a mother-arena class whose return value is independently allocated from the receiver's mother arena rather than caller scratch. A local initialized directly from such a call on `this` or an owned field retains that owner arena for its scope; assignment into an existing variable keeps the destination arena.
   - **`[friend(PeerA, PeerB)]`**: Grants one-way access to `private` and `protected` members to named non-template peer classes in the same namespace (even if defined in separate `.adhd` sources).
 - **Constructors, Destructors & Initialization**:
-  - Classes support overloaded constructors (`public ClassName(...)`, `public ClassName() = default;`) and destructors (`public ~ClassName()`).
+  - A class can overload constructors and declare a destructor. Write `public ClassName(){}` for an explicit no-argument constructor with an empty body. For a split implementation, declare the constructor in the class and provide its out-of-line definition.
   - Inline field defaults (`public f32 speed = 1.0f;`) are supported. Initializing the same member both inline and in a constructor is a compile-time error, as is leaving a field uninitialized in a constructor when the compiler cannot default its type.
   - C++ constructor initializer lists (`: m_x(x)`) are prohibited in `.adhd` syntax; assign `this.field = ...;` inside the constructor body (the compiler automatically lifts qualifying leading `this.field = ...;` assignments into C++ member initializers).
 - **Operator Overloading & C++ Operator Exports**:
@@ -146,7 +160,7 @@
 - **Control Flow & Casting**:
   - Supports `if` / `else if` / `else`, `for`, range-based `for(const auto item : list)` / `for(mut T item : list)`, `while`, `do ... while`, `break;`, `continue;`, and `switch`.
   - Ternary `? :` and `goto` are prohibited.
-  - Casting uses `cast<T>(x)` (`static_cast`) and `bit_cast<T>(x)` (`BitCast`); C-style casts, `as`, and `dynamic_cast` are prohibited.
+  - Use [`cast<T>` and `bit_cast<T>`](#numeric-conversion-and-bit-patterns) for explicit conversions. ADHD rejects C-style casts, `as` and `dynamic_cast`.
   - Multiple `switch` labels may share a body. Each body must terminate with `break;`, `return;`, or `continue;` in an enclosing loop. `switch` accepts integers, `enum`s, strings (`String`, `StringView`, `CompactString`, `Name`), and equality-comparable classes.
 - **Exception Model (Automatic `noexcept` & Conditional `noexcept`)**:
   - `try`, `catch`, and `throw` statements are prohibited in `.adhd`.
@@ -160,23 +174,28 @@
   - `error("msg", ...);` / `[essential] error("msg", ...);` -> `NWB_LOGGER_ERROR` / `NWB_LOGGER_FATAL`
   - Multiline diagnostic calls with format arguments put the message on its own indented line and each format argument on its own continuation line with a leading comma:
     ```cpp
-    error(
-        "Shader '{}': missing stage '{}'"
-        , shaderName
-        , stageName
-    );
+    void ReportMissingStage(const StringView shaderName, const StringView stageName){
+        error(
+            "Shader '{}': missing stage '{}'"
+            , shaderName
+            , stageName
+        );
+    }
     ```
 - **Callables (`Func<...>`) & Lambdas**:
   - `Func<Ret(const A, mut B)>` represents a non-null zero-capture callable (`Func<Bytes, Ret(Args...)>` adds inline capture storage; wrap in `Optional<Func<...>>` when nullable).
   - Lambdas require explicit capture and parameter modes:
     ```cpp
-    auto filter = lambda[const threshold, mut hitCount](const f32 distance) -> b8{
-        if(distance < threshold){
-            ++hitCount;
-            return true;
-        }
-        return false;
-    };
+    b8 CountIfCloser(const f32 threshold, const f32 distance, mut u32 hitCount){
+        auto filter = lambda[const threshold, mut hitCount](const f32 sample) -> b8{
+            if(sample < threshold){
+                ++hitCount;
+                return true;
+            }
+            return false;
+        };
+        return filter(distance);
+    }
     ```
   - Capture-flow analysis lowers stateless callables `Func<Ret(Args...)>` to `::InplaceFunction<0u, Ret(Args...)>` (`8` bytes, implicitly convertible to `Ret(*)(Args...)`) and capturing callables `Func<Bytes, Ret(Args...)>` (such as `Func<64u, Ret(Args...)>`) to `::InplaceFunction<Bytes, Ret(Args...)>`. Statically zero-capture `Func<Ret(Args...)>` rejects capturing lambdas.
   - `MetascriptDocument.visitVariable`, `MetascriptValue.visitField`, and `forEachMapEntry` accept lambdas, `Func<...>`, unambiguous non-template free functions, or local aliases whose return type does not need a caller arena.
@@ -187,6 +206,20 @@
   - Cross-file `.adhd` dependencies use `#include <...>` / `#include "..."`.
 
 ---
+
+### Numeric conversion and bit patterns
+
+Choose the operation by asking what the receiver needs to preserve.
+
+| Expression | Result | Use |
+| --- | --- | --- |
+| `cast<f32>(0x3f800000u)` | `1065353216.0f` | Convert the unsigned integer to its floating-point value. |
+| `bit_cast<f32>(0x3f800000u)` | `1.0f` | Interpret the same 32 bits as an IEEE 754 single. |
+| `bit_cast<u32>(-0.0f)` | `0x80000000u` | Preserve the sign bit even though the value compares equal to zero. |
+
+`bit_cast` requires equal byte sizes. For vectors, name the complete destination, for example `bit_cast<f32x4u>(words)` for a `u32x4u` input. Both casts produce a temporary. A `mut` argument needs writable storage.
+
+The [type checker](../core/metascript/adhd/sema/type_checker_expr.cpp) checks size when it knows both layouts. The [BVH reader](../impl/ecs_render/bvh/bvh_common.adhd) uses `bit_cast<u32>` on each fourth lane because it carries an index and flags. [`EcsGraphics.SharedNumericCpuGpuParity`](../tests/unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd) compares the CPU and GPU results, including signed zero and a NaN payload.
 
 ## 5. Built-In Types & Library Contracts
 

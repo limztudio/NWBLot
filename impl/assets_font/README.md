@@ -6,17 +6,13 @@
 
 Offline preparation produces exactly two same-stem files. `name.nwb` contains readable Font and FontAtlas metadata, including every glyph mapping. `name.font` is a `FON2` source container holding the prepared SFNT and compact atlas image pixels. The original `.ttf` or `.otf` is an external preparation input and is not a checked-in runtime asset.
 
-The metadata declares independent assets and gathers them through the ordinary asset bunch:
+A complete face-only document needs one declaration.
 
 ```text
-font face;
-
-font_atlas atlas;
-atlas.font = face;
-// Preparation writes atlas bake settings, layout metrics, and all glyph records here.
-
-asset_bunch bunch = [face, atlas];
+font asset;
 ```
+
+For a face with an atlas, use the [font builder](../../utilities/font_builder/README.md) to generate the full pair. The [Latin metadata](../assets/ui/fonts/default/latin.nwb) shows how `font face;` and `font_atlas atlas;` share the same document. `atlas.font = face;` links the declarations. The builder includes the [required atlas fields](../assets_font_atlas/README.md#readable-metadata-contract) and glyph records before collecting both declarations in `asset_bunch bunch = [face, atlas];`.
 
 The Font declaration has no authored fields. The cooker derives its face index and metrics from the paired prepared SFNT; copied face facts, source filenames, and version/revision fields are rejected. Bake settings, editable layout metrics, and glyph mappings belong to the separate FontAtlas declaration. Image dimensions and channel counts come from the prepared source directory.
 
@@ -31,6 +27,10 @@ The FON2 authoring container retains exact shaping SFNT bytes and compact image 
 SFNT bytes must be nonempty and at most 32 MiB. Directories must have 1..256 distinct tables whose ranges stay inside the source buffer. Required outline and metrics tables are checked before FreeType opens the face. `FontSourceValidator::validate(const Span<u8> bytes, const u32 faceIndex)` (`runtime.adhd`) validates the face using a local `FreeTypeLibrary` whose internal `Core::Alloc::GlobalArena` handles FreeType temporary allocations ([FreeType adapter](../../3rd_parties/freetype/adhd/freetype.h)).
 
 The cooked Font runtime payload is a packed 24-byte `FON1` header followed by exactly its declared SFNT bytes. Runtime loading (`Font::loadBinary`) accepts only the single payload version and checks reserved flags, face index, byte count, SFNT structure, and native face admission before replacing existing state. FON2 authoring files are consumed by the source cooker rather than the runtime asset loader. Glyph rasterization belongs to the UI text service.
+
+### Trace a missing glyph
+
+The [prepared source reader](prepared_source.adhd) opens the pair. The [font cooker](cook/font.adhd) prepares the face used for shaping, while the [atlas cooker](../assets_font_atlas/cook/font_atlas.adhd) validates glyph records against that face. If text has the right advances but missing pixels, check the atlas group, channel and rectangle before changing the font metrics.
 
 ## Dependencies
 

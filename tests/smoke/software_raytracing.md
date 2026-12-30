@@ -25,6 +25,12 @@ registrations also require software caustic, surfel tracing or screen-space
 optical evidence. These checks exercise the selected software route on a
 hardware ray tracing capable adapter.
 
+## Trace a software hit
+
+Start with the [scene and mesh node loads](../../impl/ecs_render/bvh/bvh_common.adhd). Each node occupies 32 bytes. The reader takes the three coordinates from each vector and preserves the child word in the fourth lane with `bit_cast<u32>`. If bounds look correct but the traversal selects an impossible child, check offsets 12 and 28 and the [leaf and subtree masks](../../impl/ecs_render/bvh/constants.adhd).
+
+For a cut surface, follow [the streamed triangle query](../../impl/ecs_render/csg/ray_streaming_sw.adhd) into the [index and position view](../../impl/ecs_render/bvh/triangle_geometry.adhd). For indirect light, check [the surfel tracer](../../impl/ecs_render/gi/gi_sw_trace.adhd). Compare the selected scene instance, mesh primitive and accepted hit distance before comparing the final colors.
+
 ## Expected fallback behavior
 
 | Effect | No-RT implementation |
@@ -56,7 +62,7 @@ ctest --test-dir <build-directory> -C opt -L software_raytracing --output-on-fai
 
 The `software_raytracing` label covers 13 CTests across two registrations:
 
-- Five explicit-policy tests in `software_raytracing_smokes.cmake`:
+- Five explicit-policy tests in [`software_raytracing_smokes.cmake`](software_raytracing_smokes.cmake):
   `nwb_software_raytracing_overlap_smoke` (`nwb_transparent_multi_smoke`),
   `nwb_software_raytracing_csg_early_smoke` and `nwb_software_raytracing_csg_late_smoke` (`nwb_transparent_csg_smoke`),
   `nwb_software_raytracing_optical_smoke` (`nwb_caustic_sphere_smoke`), and
@@ -66,7 +72,7 @@ The `software_raytracing` label covers 13 CTests across two registrations:
   outside the Final configuration; stress/optical cases also require the software
   photon producer. Warnings, errors, assertions, and validation diagnostics fail
   the capture harness.
-- Eight CSG tests in `csg_shadow_capture.cmake`: the seven
+- Eight CSG tests in [`csg_shadow_capture.cmake`](csg_shadow_capture.cmake): the seven
   `nwb_csg_shadow_software_*_smoke` tests (`directional`,
   `directional_center_blocker`, `point`, `point_center_blocker`, `analytic`,
   `open`, and `approximate`) plus `nwb_csg_caustic_capture_smoke`.

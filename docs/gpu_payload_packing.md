@@ -8,6 +8,7 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 | Payload | Bytes | Preserved data |
 | --- | ---: | --- |
+| [Software BVH node](../impl/ecs_render/bvh/constants.adhd) | 32 | Three FP32 minimum coordinates and the left child word, then three FP32 maximum coordinates and the right child word |
 | `NwbSurfelConstants` | 80 | 20 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `traceIndex`, `traceScheduled`, `touchedClearSlot`, `touchedWriteSlot`, `touchedPad0`, `touchedPad1`) |
 | Reflection temporal push constants | 48 | 3 bindless texture handles, 2 classification buffer handles, and 7 `u32` scalars |
 | Main skinning push constants (`SkinningDeformPipeline`) | 64 | 12 bindless buffer handles and 4 `u32` counts/mode (`meshletCount`, `skinCount`, `jointCount`, `skinningMode`) |
@@ -22,6 +23,19 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 The skinning and runtime-mesh shaders take bindless handles and live attribute counts in their pipeline `Params`. The skinning upload preserves the FP32 weight bits. The shader converts each loaded weight to `f16` for influence filtering and the weight sum, and accumulates the weighted transforms in FP32.
 
 Meshlet bounds use typed structured buffers `GpuBuffer<MeshletBounds>` with a 20-byte `MeshletBounds` stride. CPU types, cooker serialization, static and posed buffer uploads, culling readers, and the posed bounds writer share `size_of<MeshletBounds>()`. The mesh payload admits `MSH8` at its existing header boundary. Skin payloads reference the separate mesh asset cleanly.
+
+## Read a packed word or convert a number
+
+First check how the writer populated the lane. Two `f32` lanes can require different readers even when the physical formats match.
+
+| Writer and consumer | Contents | ADHD operation |
+| --- | --- | --- |
+| [BVH vector loads](../impl/ecs_render/bvh/bvh_common.adhd) | The two `w` lanes preserve 32-bit child words, including flag bits. | `bit_cast<u32>(lo.w)` and `bit_cast<u32>(hi.w)` |
+| [Refraction capture](../impl/ecs_render/avboit/refraction_identity.adhd) | Two `RG32_FLOAT` channels store numeric chunks of an entity ID. The first also holds boundary flags. | `cast<f32>` on write and `cast<u32>` before unpacking |
+
+For node `i`, the mesh pointer and scene buffer readers fetch vector elements `2 * i` and `2 * i + 1`. The packed words begin at byte offsets 12 and 28 within the node. [`NwbBvhDecodeNodeVectors`](../impl/ecs_render/bvh/bvh_common.adhd) reconstructs both words before traversal tests their flags. A numeric cast there would interpret their contents as floating-point values.
+
+To check both operations on the same inputs, run [`EcsGraphics.SharedNumericCpuGpuParity`](../tests/unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd). See [ADHD conversions](adhd_language_design.md#numeric-conversion-and-bit-patterns) for the equal-size rule.
 
 ## Verification and measurement
 

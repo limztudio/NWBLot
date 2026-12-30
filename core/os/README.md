@@ -2,6 +2,14 @@
 
 `core/os/` is organized by domain: `window/` (native surface descriptors and Win32/X11/Wayland window lifecycle and event loops), `clipboard/`, `cursor/`, and `accessibility/`. Text-input/IME services (`ITextInputService` and Win32 IMM32, X11 XIM, Wayland text-input-v3 backends), gamepad polling, and platform key/pointer translators live under `core/input/` (`text/`, `gamepad/`, and `platform/`).
 
+## Identify the active window and input services
+
+On Linux, [`NativeWindow`](window/linux/linux_window.cpp) tries the backends compiled into the target. `NWB_LINUX_BACKEND=x11` prefers X11. A Wayland-enabled build also accepts `NWB_LINUX_BACKEND=wayland`. If the preferred backend cannot initialize, the window can try the other compiled backend. Check the startup log to see which one opened the window.
+
+[`TextInputNativeTargetKind::Enum`](../input/text/text_input.h) identifies the native target supplied to the [service factory](../input/text/text_input_factory.cpp). X11 needs the display and window ID. Wayland needs the display and surface. Win32 uses the native window handle. Check `capabilities().backend` and the individual capabilities before requesting composition or surrounding-text operations.
+
+## Clipboard and native selection
+
 `Frame` owns `IClipboardService`; UI/ECS clients borrow it after startup and keep only request tokens. Clipboard requests copy their input, start native operations in FIFO order, complete through `poll`, and can be cancelled without borrowing client buffers. Polling uses the requested token, so already completed requests can be collected independently. Invalid or oversized write text completes with a status without starting a native operation. All native work and completion polling belong to the Frame event thread. Up to 32 requests are outstanding; valid text is limited to 16 MiB. Text contains no embedded NUL and must be valid UTF-8; an empty string is supported. Clipboard and text-input validation share `IsValidUtf8TextWithoutNul` from `global/utf8_text.h`, which rejects NUL, overlong forms, surrogates, and out-of-range scalars before either queue copies its bytes.
 
 Clipboard admission can fail with `WrongThread` or `QueueFull`. Completion reports a `ClipboardStatus`. Text-input admission reports `TextInputAdmission`, including wrong-thread, invalid-input, queue, and native failure states.
@@ -19,8 +27,8 @@ The common async queue and UTF-8 tests run on Windows and Linux. Linux pipe test
 On a Linux host with the repository toolchain and native X11 development packages installed, run:
 
 ```sh
-python3 -m launcher build nwb_os_tests --configure-preset linux-clang-x64 --config dbg --configure always
-ctest --preset linux-clang-dbg -R '^nwb_os_tests$' --output-on-failure
+python3 -m launcher build nwb_os_tests nwb_input_tests --configure-preset linux-clang-x64 --config dbg --configure always
+ctest --preset linux-clang-dbg -R '^nwb_(os|input)_tests$' --output-on-failure
 ```
 
 Install `xvfb-run`/Xvfb before configuring to enable the isolated selection integration entry, then run:

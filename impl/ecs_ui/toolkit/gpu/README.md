@@ -94,3 +94,9 @@ task timing are available to graph capture and telemetry. Standalone presentatio
 also records the `render.frame` timing scope around its graph work.
 Widgets, retained interaction state, text shaping/fonts, focus/navigation, and OS
 IME/clipboard borrowing live in separate domains above this renderer.
+
+## Check publication and presentation
+
+Start at [task declaration](renderer_state_and_tasks.adhd) and follow the sampled image to its [output pass](output_pipeline.adhd). A completed paint task makes the color available to the consumer. The [ECS adapter](../../README.md#trace-a-frame-through-the-adapter) publishes input geometry when the corresponding native presentation is accepted.
+
+Use the [standalone capture](../../../../tests/smoke/ui_layer/README.md) to check cleared startup frames, then `nwb_ui_layer_raster_ir_parity_smoke` to compare direct recording with replay. Compare the same scene, client size and skin on both paths.

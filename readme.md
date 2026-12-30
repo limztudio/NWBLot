@@ -2,6 +2,8 @@
 
 NWBLot is a C++ engine with a Vulkan graphics backend, an asset cooker, runtime loader, ECS renderer, developer tools, automated tests, and a runnable Testbed. CMake, Ninja, and LLVM/Clang are the supported build stack.
 
+[Run Testbed](#run-the-testbed-and-tools) · [Browse the guides](docs/README.md) · [Trace a frame](https://github.com/limztudio/NWBLot/wiki/Renderer-Frame-Flow) · [Find a test](tests/README.md)
+
 ## Supported targets
 
 - Windows x64
@@ -120,6 +122,12 @@ GPU payload packing preserves live numerical values and uses actual compiled siz
 String pooling applies to C/C++ literals on every target through Clang's normal literal pooling; clang-cl also receives `/GF`. `NWB_OBFUSCATE_STRING_LITERALS=ON` is the default. The native C++ LLVM pass plugin (`nwb_string_literal_pass` via `-fpass-plugin`) pools and encodes eligible literals that survive optimization, then one decoder per executable or shared library restores their bytes before application static initialization. `constexpr StringView` declarations retain compile-time evaluation and direct pointer/length access, with no per-access decode checks or string allocations.
 
 Obfuscation requires host LLVM development headers and CMake package files matching both C and C++ Clang versions. Configuration searches beside the compiler and on Windows under `__cmake/toolchains`. You can also set `-D LLVM_DIR=<path>`. A missing or mismatched package fails configuration. Set `-D NWB_OBFUSCATE_STRING_LITERALS=OFF` to retain ordinary pooling without encoding. Encoded records add startup work, headers, alignment, and writable memory; pooling savings depend on the workload. Decoded text remains readable in memory, and named arrays, identity-sensitive objects, optimized immediates, debug data, and name-symbol data are outside the transformation's coverage. See [the launcher guide](launcher/README.md#string-literal-pooling-and-obfuscation) for configuration examples and limitations.
+
+## Write shared CPU and GPU code
+
+Register `.adhd` files with `nwb_target_adhd_sources` in the owning target. The compiler generates C++ for host code and lowers GPU entry points to Slang. The [shader cooker](impl/assets_shader/README.md) builds the Vulkan payloads.
+
+Use `cast<T>(value)` to convert a number and `bit_cast<T>(value)` to preserve an equal-sized bit pattern. For instance, the [BVH reader](impl/ecs_render/bvh/bvh_common.adhd) decodes a child index from a float lane. See the [worked example](docs/adhd_language_design.md#numeric-conversion-and-bit-patterns) and [CPU/GPU comparison](tests/unit/ecs_graphics/dispatch/gpu_numeric_parity_cases.adhd).
 
 ## Audio
 
@@ -253,4 +261,11 @@ Third-party packages are vendored as flat top-level directories under `3rd_parti
 
 ## Documentation
 
-Start with the [NWBLot Wiki](https://github.com/limztudio/NWBLot/wiki), then use [Architecture](https://github.com/limztudio/NWBLot/wiki/Architecture), [Asset Flow](https://github.com/limztudio/NWBLot/wiki/Asset-Flow), [Runtime and ECS](https://github.com/limztudio/NWBLot/wiki/Runtime-and-ECS), and [Build and Verification](https://github.com/limztudio/NWBLot/wiki/Build-and-Verification) for the corresponding subsystem.
+The [source guides](docs/README.md) group implementation details and test commands by task. The [wiki](https://github.com/limztudio/NWBLot/wiki) walks through the same systems from a running scene.
+
+| Goal | Start here |
+| --- | --- |
+| Follow an object from its asset to a frame | [Testbed walkthrough](https://github.com/limztudio/NWBLot/wiki/Start-Here) and [asset pipeline](pipeline/readme.md) |
+| Add a subsystem or a component | [Project API](https://github.com/limztudio/NWBLot/wiki/Project-API) and [runtime and ECS](https://github.com/limztudio/NWBLot/wiki/Runtime-and-ECS) |
+| Change the UI or audio | [UI subsystem](impl/ecs_ui/README.md) and [audio guide](docs/audio.md) |
+| Check a change | [Build and verification](https://github.com/limztudio/NWBLot/wiki/Build-and-Verification), [test layout](tests/README.md) and [coding standard](.helper/standard.md) |

@@ -1,9 +1,24 @@
 # Refraction smoke and validation
 
+## Choose a check
+
+| Symptom | Start with |
+| --- | --- |
+| The background fails to bend through the primary glass | [Capture and resolve](#capture-and-resolve) and [the basic comparison](#build-and-run) |
+| A moved or removed refractor leaves pixels behind | [Lifecycle](#lifecycle-and-edges) |
+| Sparse and dense paths disagree | [GPU dispatch](#gpu-dispatch) and [coverage fixtures](#density-and-coverage) |
+| Query counts differ for the same view | [Query diagnostics](#query-diagnostics) and [matched timing](#profile-query-cost) |
+| Coincident or overlapping objects look wrong | [Gallery](#gallery) and [duplicate identity](#duplicate-identity) |
+| A change affects both glass and light on the floor | [Caustic and software checks](#caustic-and-software-checks) |
+
+## Capture and resolve
+
 The refraction smoke renders a clear IOR 1.5 sphere with zero AVBOIT color coverage in
 front of an opaque stripe wall. A red transparent panel sits in front of the glass;
 a blue transparent panel sits behind it. The fixed camera and unlit authored BXDF
 make the image comparison independent of lighting histories.
+
+For a wrong primary object, inspect [the captured identity](../../impl/ecs_render/avboit/refraction_identity.adhd) and the current glass depth first. The two identity channels hold numeric integer pieces. Read them with `cast<u32>`, extract the boundary flags, then compare the reconstructed entity. [The target layout](../../docs/refraction.md#size-the-images-and-queues) lists the capture formats and queue sizes.
 
 The fixture's ordinary tile classifier uses the current full-resolution capture depth. An
 8x8 tile is active when any in-bounds pixel has depth below one. This preserves
@@ -28,7 +43,16 @@ Both screen-space and hardware tracing prepare both kernels, including the
 screen fallback pair for unavailable hardware preparation.
 The split hardware CSG resolve uses [per-pixel classification](../../docs/refraction.md).
 
-Build the scene and its cooked runtime assets through the repository launcher:
+## Build and run
+
+On Linux, build the fixture and select the basic comparison from the repository root.
+
+```sh
+python3 -m launcher build nwb_refraction_smoke --config dbg
+ctest --preset linux-clang-dbg -R '^nwb_refraction_capture_smoke$' --output-on-failure
+```
+
+For Windows ARM64, use the matching configure preset.
 
 ```powershell
 python -m launcher build nwb_refraction_smoke --configure-preset windows-clang-arm64 --config dbg
@@ -62,6 +86,8 @@ Interactive fixture controls are `NWB_REFRACTION_SMOKE_ENABLED=0` for the baseli
 and `NWB_REFRACTION_SMOKE_HARDWARE=0` for screen-space tracing. They call public
 renderer settings and exist only in the smoke project.
 
+## Lifecycle and edges
+
 The lifecycle smoke runs seven completed application framebuffer captures in one
 process: refraction disabled, active centered glass, glass moved to other tiles,
 glass intersecting the right framebuffer edge, glass moved offscreen, refraction
@@ -94,6 +120,8 @@ the source graphics-frame identity for each phase and are retained under
 `NWB_REFRACTION_SMOKE_LIFECYCLE=1` and the loader options `--width 967 --height 727` for the NPOT run.
 `refraction_lifecycle_smoke.py --require-hardware` additionally requires a hardware
 resolve in its automatic run.
+
+## GPU dispatch
 
 For direct GPU scheduling coverage, build `nwb_avboit_depth_warp_probe_smoke`
 and `nwb_logserver` in the same configuration, then run:
@@ -129,6 +157,8 @@ lifecycle captures and compare classification plus resolve and whole-frame cost
 with matched binaries, packed assets, extent, trace route, and acquisition
 conditions. The normal fixture uses 960x720. Pass the loader options `--width 967 --height 727`
 for manual NPOT capture or timing.
+
+## Density and coverage
 
 The density fixture is opt-in through `NWB_REFRACTION_SMOKE_DENSITY`, which accepts
 exactly `0`, `1`, `10`, `50`, or `100`. It requires an explicit
@@ -230,6 +260,10 @@ acceptance counts. The capture oracle rejects absent or partial glass, one missi
 tile, output outside the mask, a wrong-pitch footprint, black/tinted/excessively
 attenuated output, and a corrupted zero reference.
 
+### Inspect the declared inputs
+
+In [the resolve graph](../../impl/ecs_render/refraction/rt_refraction_targets_and_tasks.adhd), opaque reflection radiance is an optional read. Compare the graph with [the active reflection branch](REFLECTION.md#timing-evidence). A missing opaque image is expected when compact work contains only glass and feedback is inactive.
+
 For a separate frame-graph diagnostic, set
 `NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH` to a nonempty output JSON path whose
 parent directory already exists. This mode rejects simultaneous timing, lifecycle,
@@ -243,7 +277,9 @@ target extent and completed-frame interval; `StressFrameGraphSnapshot:` records
 the captured source-frame identity and graph counts. Acquire this diagnostic
 separately from image qualification and measured timing.
 
-Use `refraction_density_benchmark.py` for matched continuous timing after the
+## Measure density cost
+
+Use [`refraction_density_benchmark.py`](refraction_density_benchmark.py) for matched continuous timing after the
 independent image and GPU-validation gates pass. Prepare two frozen arms from
 the same fixture and toolchain before launching either arm:
 
@@ -325,7 +361,9 @@ cadence. GPU acquisition success, clean wall acquisition, and a performance
 conclusion are separate decisions. Retain `plan.json`, all per-trial logs and GPU
 reports, summaries, and failures when reporting the result.
 
-`refraction_query_profile_benchmark.py` profiles one frozen renderer at hardware
+## Profile query cost
+
+[`refraction_query_profile_benchmark.py`](refraction_query_profile_benchmark.py) profiles one frozen renderer at hardware
 refraction coverage 50% and 100%, each at 960x720 and 1600x900. Its default eight
 blocks comprise two complete four-treatment Williams cycles. Every treatment
 appears twice at each position and follows each other treatment twice within
@@ -376,6 +414,8 @@ diagnostic attribution and do not establish an optimization speedup. Keep shader
 query/fallback counts in a separate diagnostic acquisition against the same
 scene and route, and measure timing with the uninstrumented frozen arm.
 
+### Supervise a long acquisition
+
 When the calling terminal has a shorter lifetime than a complete campaign, use
 `run_refraction_profile_supervised.ps1` from PowerShell 7 in a detached hidden
 process. First save a separate `--plan-only` output for the original eight-block,
@@ -407,6 +447,8 @@ with a separate output name verifies that the hidden supervisor survives its
 originating command, without starting Python or GPU rendering. An interrupted
 campaign remains incomplete; a new complete schedule uses a new output directory
 and does not combine selectively replayed trials with partial data.
+
+## Query diagnostics
 
 The public renderer diagnostic opt-in is
 `RendererSystem::setRefractionDiagnosticsEnabled(true)`. It selects separately
@@ -462,6 +504,8 @@ extent and requires a statistics source after that boundary. Its later image
 source follows statistics publication. Both describe the same static scene;
 they are not claimed to be the same GPU frame. The JSON retains both identities,
 raw counters, token/readiness metadata, extent evidence and optical checks.
+
+## Gallery
 
 The complex-case gallery is an additional visual inspection fixture. It covers
 `single`, `separate`, `stacked`, `intersecting`, `nested`, `coincident`,
@@ -519,6 +563,8 @@ hardware resolve was dispatched; it does not imply every pixel stayed on that
 path. The original single-sphere smoke remains the stricter regression test for
 stripe displacement and foreground transparency preservation.
 
+## Duplicate identity
+
 The default `RendererComponent::opticalVolumeCoincidence` policy is `Independent`,
 which preserves authored surfaces. `IdenticalMaterial` opts into grouping exact
 static duplicates with the same mesh, material, effective surface inputs, and
@@ -566,6 +612,8 @@ CTests in `refraction_smoke.cmake` are `nwb_refraction_density_capture_smoke`,
 `nwb_csg_refraction_capture_smoke`, and `nwb_refraction_identity_capture_smoke`
 (`refraction_identity_smoke.py`, checking refractor identity distinction,
 CSG crossing-capacity failure isolation, and near-air measured thickness).
+
+## Caustic and software checks
 
 The caustic-sphere fixture also explicitly enables camera refraction while keeping
 its original glass material, light, receiver, and photon caustics. Launch it with:

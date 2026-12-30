@@ -9,6 +9,14 @@ Atlas rectangles use top-left pixel coordinates. The reference density is one ar
 Panels and control backgrounds use six-pixel nine-slice borders, with separate content padding. Icons are sprites.
 Each 24 x 24 region occupies a 32 x 32 tile with four transparent gutter pixels on every side. The UI paint shader samples the base mip via `sampleLevelUniform(..., 0.0f)`.
 
+## Check the three files together
+
+[`atlas.nwb`](atlas.nwb) sets `atlas_extent` to `[256, 256]` and selects the `widgets` contract. [`texture.nwb`](texture.nwb) describes a 2D LDR texture of the same dimensions with embedded alpha. The complete [mip chain](../../../../assets_texture/README.md#verify-the-raw-byte-count) occupies 87,408 bytes in `texture.tex`. The paint shader samples the base level, but the texture cooker validates the complete chain.
+
+For a bad button edge, compare `button.normal` and `button.hover` in the atlas first. Then check the nine-slice borders and padding against [the widget's skin parts](../../../../ecs_ui/toolkit/widgets/README.md#skin-parts-and-separators).
+
+## Regenerate the default skin
+
 The utility owns `utilities/ui_skin/launch.py` and is discovered as `ui-skin` by the repository launcher.
 Regenerate the artwork and atlas from the repository root:
 
@@ -24,6 +32,8 @@ python -m launcher ui-skin -- --tex-conv __exec/windows/arm64/full/fin/tex_conv.
 ```
 
 See [the skin generator guide](../../../../../utilities/ui_skin/README.md) for generation and conversion options.
+
+## Select a project skin
 
 To make a replacement skin, author a texture with the existing `tex_conv` workflow and a `ui_skin` `.nwb` using
 the same named regions. Set its typed texture reference, atlas extent, density, rectangles, draw modes, slice

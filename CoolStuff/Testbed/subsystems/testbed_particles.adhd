@@ -315,6 +315,7 @@ b8 StartTestbedParticles(mut World world){
         || !particles.value().setSmoke(s_ExplosionSmokeProgram, 0.9f)
         || !RegisterPhysicsParticles<SmokeState, NoParticleEvent, SmokePlume, SmokeResponse>(s_SmokePlumeProgram, smoke, world)
         || !particles.value().setSmoke(s_SmokePlumeProgram, 1.0f)
+        || !particles.value().setSmokeTurbulence(0.92f, 0.48f, VectorSingle(-0.12f, 0.65f, 0.16f, 0.0f))
         || !particles.value().registerMotion<ExplosionSparkState, ExplosionTrail>(s_ExplosionTrailProgram)
         || !particles.value().setTrail(s_ExplosionTrailProgram, 7u))
         return false;

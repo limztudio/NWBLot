@@ -132,6 +132,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
             }
         }
     }
+    if(this.m_smokeField.strength > 0.0f && this.hasActiveSmoke())
+        this.m_smokeField.advance(delta);
     return Expected<void, CpuTaskAdmissionError>();
 }
 

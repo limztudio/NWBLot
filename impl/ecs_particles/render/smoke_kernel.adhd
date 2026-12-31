@@ -266,6 +266,65 @@ void NwbSmokeDensity(const u32 blocks, const GpuSpan<NwbSmokePuff> puffs, const 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+f32 NwbSmokeNoiseValue(const u32 x, const u32 y, const u32 z){
+    const u32 hash = NwbHashU32((x & 255u) | ((y & 255u) << 8u) | ((z & 255u) << 16u));
+    return cast<f32>(hash >> 8u) * (2.0f / 16777216.0f) - 1.0f;
+}
+
+f32 NwbSmokeNoisePlane(const u32 x, const u32 y, const u32 z, const VectorSingle t){
+    const f32 a = Lerp(NwbSmokeNoiseValue(x, y, z), NwbSmokeNoiseValue(x + 1u, y, z), t.x);
+    const f32 b = Lerp(NwbSmokeNoiseValue(x, y + 1u, z), NwbSmokeNoiseValue(x + 1u, y + 1u, z), t.x);
+    return Lerp(a, b, t.y);
+}
+
+f32 NwbSmokeNoise(const VectorSingle position){
+    const VectorSingle wrapped = position - Floor(position * (1.0f / 256.0f)) * 256.0f;
+    const VectorSingle cell = Floor(wrapped);
+    const VectorSingle f = wrapped - cell;
+    const VectorSingle t = f * f * (VectorSingle(3.0f) - f * 2.0f);
+    const u32 x = cast<u32>(cell.x);
+    const u32 y = cast<u32>(cell.y);
+    const u32 z = cast<u32>(cell.z);
+    return Lerp(NwbSmokeNoisePlane(x, y, z, t), NwbSmokeNoisePlane(x, y, z + 1u, t), t.z);
+}
+
+VectorSingle NwbSmokeWorldPosition(const NwbSmokeDomain volume, const VectorSingle grid){
+    const VectorSingle offset = (grid - VectorSingle(0.5f * cast<f32>(s_SmokeWidth))) / volume.centerScale.w;
+    return VectorSingle(VectorSingle(volume.centerScale).xyz, 0.0f) + VectorSingle(volume.right) * offset.x + VectorSingle(volume.up) * offset.y + VectorSingle(volume.forward) * offset.z;
+}
+
+[gpu_kernel]
+void NwbSmokeTurbulence(const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, mut GpuSpan<f32x4> cells){
+    const u32 index = GpuIndex();
+    const VectorSingle density(cells[index]);
+    if(density.w <= 0.0f || strength <= 0.0f)
+        return;
+    const NwbSmokeDomain volume = domains[0u];
+    if(volume.centerScale.w <= 0.0f)
+        return;
+    const f32 rate = phaseFrequency.w / volume.centerScale.w;
+    const f32 weight = Saturate(2.0f - 4.0f * rate);
+    if(weight <= 0.0f)
+        return;
+    const VectorSingle center = NwbSmokeCell(index, s_SmokeWidth) + VectorSingle(0.5f);
+    const VectorSingle coordinate = NwbSmokeWorldPosition(volume, center) * phaseFrequency.w - phaseFrequency;
+    if(!IsFinite(coordinate))
+        return;
+    const f32 coarse = NwbSmokeNoise(coordinate);
+    const f32 fineWeight = Saturate(2.0f - 8.0f * rate);
+    f32 noise = coarse;
+    if(fineWeight > 0.0f){
+        const VectorSingle fine = coordinate * 2.0f + VectorSingle(17.0f, 27.0f, 39.0f, 0.0f) + VectorSingle(coarse * 0.65f);
+        noise += 0.56f * fineWeight * NwbSmokeNoise(fine);
+    }
+    const f32 multiplier = Lerp(1.0f, Clamp(1.0f + 2.15f * noise, 0.0f, 3.0f), strength * weight);
+    cells[index] = f32x4(density * multiplier);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [gpu_kernel]
 void NwbSmokeClearBlockers(out GpuSpan<u32> blockers){
     blockers[GpuIndex()] = bit_cast<u32>(cast<f32>(s_SmokeWidth));
@@ -330,8 +389,7 @@ b8 NwbSmokeLightRay(const NwbSmokeDomain volume, const NwbSceneLight light, cons
 }
 
 VectorSingle NwbSmokeLocalLighting(const NwbSmokeDomain volume, const VectorSingle grid, const GpuSpan<f32x4> cells, const GpuBuffer<NwbSceneLight> lights){
-    const VectorSingle offset = (grid - VectorSingle(0.5f * cast<f32>(s_SmokeWidth))) / volume.centerScale.w;
-    const VectorSingle world = VectorSingle(VectorSingle(volume.centerScale).xyz, 0.0f) + VectorSingle(volume.right) * offset.x + VectorSingle(volume.up) * offset.y + VectorSingle(volume.forward) * offset.z;
+    const VectorSingle world = NwbSmokeWorldPosition(volume, grid);
     VectorSingle sum(0.0f);
     u32x2u mask(volume.additional.x, volume.additional.y);
     while((mask.x | mask.y) != 0u){

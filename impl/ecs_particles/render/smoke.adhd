@@ -77,6 +77,8 @@ class ParticleSmokeFrame : NoCopy{
     public ParticleSmokeTexture<f32x4> medium;
     public ParticleSmokeTexture<f32> sunlight;
     public ParticleDrawReaders readers;
+    public f32x4 phaseFrequency = f32x4(0.0f);
+    public f32 turbulence = 0.0f;
     public u32 blocks = 0u;
     public u64 frameIndex = 0u;
     public b8 prepared = false;
@@ -147,8 +149,11 @@ Expected<GpuTaskId> BuildParticleSmoke(
         if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, frame.blocks, frame.puffs.span(), frame.masks.span()))
             return MakeUnexpected(Failure());
     }
-    if(!GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, frame.blocks, frame.puffs.span(), frame.masks.span(), frame.density.span())
-        || !GpuGraphDispatch(batch, NwbSmokeClearBlockers, s_SmokeColumns, frame.blockers.span()))
+    if(!GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, frame.blocks, frame.puffs.span(), frame.masks.span(), frame.density.span()))
+        return MakeUnexpected(Failure());
+    if(frame.turbulence > 0.0f && !GpuGraphDispatch(batch, NwbSmokeTurbulence, s_SmokeCells, VectorSingle(frame.phaseFrequency), frame.turbulence, frame.volume.span(), frame.density.span()))
+        return MakeUnexpected(Failure());
+    if(!GpuGraphDispatch(batch, NwbSmokeClearBlockers, s_SmokeColumns, frame.blockers.span()))
         return MakeUnexpected(Failure());
     const u32 pixels = resources.width * resources.height;
     u32 firstPixel = 0u;

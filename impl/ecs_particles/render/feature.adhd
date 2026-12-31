@@ -44,6 +44,9 @@ class ParticleSmokeShadows : IRendererFeature{
         if(!this.m_frames[slot].valid())
             return MakeUnexpected(Failure());
         mut ParticleSmokeFrame frame = this.m_frames[slot].deref();
+        const ParticleSmokeField field = this.m_system.smokeField();
+        frame.phaseFrequency = field.phaseFrequency;
+        frame.turbulence = field.strength;
         Vector<ParticleDrawStream> streams;
         this.m_system.collectDrawStreams(streams);
         const auto built = BuildParticleSmoke(Span<ParticleDrawStream>(streams), dependency, resources, frame, graph, graphics, this.m_kernels);

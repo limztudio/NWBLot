@@ -11,6 +11,40 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ParticleSmokeField{
+    public b8 configure(const f32 strength, const f32 wavelength, const VectorSingle drift){
+        if(!IsFinite(VectorSingle(strength, wavelength, 0.0f, 0.0f)) || !IsFinite(drift.xyz) || strength < 0.0f || strength > 1.0f || wavelength <= 0.0f)
+            return false;
+        const f32 frequency = 1.0f / wavelength;
+        const VectorSingle velocity = VectorSingle(drift.xyz, 0.0f) * frequency;
+        if(!IsFinite(frequency) || !IsFinite(velocity))
+            return false;
+        this.strength = strength;
+        this.phaseFrequency = f32x4(0.0f, 0.0f, 0.0f, frequency);
+        this.m_velocity = f32x4(velocity);
+        return true;
+    }
+
+    public void advance(const f32 dt){
+        const VectorSingle phase = VectorSingle(this.phaseFrequency) + VectorSingle(this.m_velocity) * dt;
+        if(IsFinite(phase)){
+            const VectorSingle wrapped = phase - Floor(phase * (1.0f / 256.0f)) * 256.0f;
+            this.phaseFrequency = f32x4(VectorSingle(wrapped.xyz, this.phaseFrequency.w));
+        }
+    }
+
+
+    public f32x4 phaseFrequency = f32x4(0.0f);
+    public f32 strength = 0.0f;
+
+
+    private f32x4 m_velocity = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [system("particles")]
 class ParticleSystem{
     public ParticleSystem(mut World world){
@@ -103,6 +137,12 @@ class ParticleSystem{
             return false;
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
+
+    public b8 setSmokeTurbulence(const f32 strength, const f32 wavelength, const VectorSingle drift){
+        return this.m_smokeField.configure(strength, wavelength, drift);
+    }
+
+    public const ParticleSmokeField smokeField()const{ return this.m_smokeField; }
 
     public b8 setSmoke(const Name program, const f32 density){
         const auto found = this.m_indices.find(program);
@@ -218,6 +258,7 @@ class ParticleSystem{
     private HashMap<Name, usize> m_indices;
     private Vector<ParticleBinding> m_bindings;
     private ParticleStatistics m_statistics;
+    private ParticleSmokeField m_smokeField;
     private UniquePtr<ParticleCompute> m_compute;
     private b8 m_prepared = false;
     private b8 m_drawRequested = false;

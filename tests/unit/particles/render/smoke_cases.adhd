@@ -186,6 +186,32 @@ void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 read
     ASSERT_TRUE(volume.readers.retire());
 }
 
+void VerifySmokeNoiseUsesWorldSpaceAndPreservesColor(){
+    NwbSmokeBounds limits;
+    limits.low = f32x4(-11.5f);
+    limits.high = f32x4(11.5f);
+    Array<NwbSmokeDomain, 1u> domains;
+    domains[0u] = NwbSmokeGrid(limits, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), VectorSingle(1.0f));
+    Array<f32x4, 4u> cells;
+    for(mut f32x4 cell : cells)
+        cell = f32x4(0.1f, 0.2f, 0.4f, 0.5f);
+    cells[3u] = f32x4(0.0f);
+    Array<f32x4, 4u> shifted = cells;
+    Array<f32x4, 4u> unresolved = cells;
+    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(0.0f, 0.0f, 0.0f, 0.25f), 0.9f, domains, cells);
+    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(256.0f, -256.0f, 0.0f, 0.25f), 0.9f, domains, shifted);
+    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(0.0f, 0.0f, 0.0f, 2.0f), 0.9f, domains, unresolved);
+    EXPECT_GT(Abs(cells[0u].w - cells[2u].w), 0.005f);
+    for(u32 i = 0u; i < 3u; ++i){
+        EXPECT_GT(cells[i].w, 0.0f);
+        EXPECT_NEAR(cells[i].x, 0.2f * cells[i].w, 0.0001f);
+        EXPECT_NEAR(cells[i].z, 0.8f * cells[i].w, 0.0001f);
+        EXPECT_NEAR(cells[i].w, shifted[i].w, 0.0001f);
+        EXPECT_EQ(unresolved[i].w, 0.5f);
+    }
+    EXPECT_EQ(cells[3u].w, 0.0f);
+}
+
 void VerifySmokeBinsRetainPartialMasks(){
     Array<Particle, 65u> particles;
     for(mut Particle p : particles)
@@ -338,6 +364,17 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
         EXPECT_LT(pixels[s_SmokeTestCenter].x, center.x);
         CheckSmokeFrame(0.05f, key, false, 0u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.0f);
+        volume.turbulence = 0.9f;
+        volume.phaseFrequency = f32x4(0.27f, 0.49f, 0.16f, 3.5f);
+        CheckSmokeFrame(0.8f, key, true, 1u, true, fixture.graphics(), cache, volume, pixels);
+        const f32 firstShadow = pixels[s_SmokeTestCenter].x;
+        CheckSmokeFrame(0.8f, key, false, 0u, false, fixture.graphics(), cache, volume, pixels);
+        const f32 firstColor = pixels[s_SmokeTestCenter].x;
+        volume.phaseFrequency.y += 0.63f;
+        CheckSmokeFrame(0.8f, key, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_GT(Abs(pixels[s_SmokeTestCenter].x - firstShadow), 0.005f);
+        CheckSmokeFrame(0.8f, key, false, 0u, true, fixture.graphics(), cache, volume, pixels);
+        EXPECT_GT(Abs(pixels[s_SmokeTestCenter].x - firstColor), 0.005f);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }
@@ -346,6 +383,7 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(ParticleDraw, SmokeNoiseUsesWorldSpaceAndPreservesColor, VerifySmokeNoiseUsesWorldSpaceAndPreservesColor)
 NWB_ADHD_GTEST(ParticleDraw, SmokeBinsRetainPartialMasks, VerifySmokeBinsRetainPartialMasks)
 NWB_ADHD_GTEST(ParticleDraw, SmokeLimitsShadowRaysToEachLight, VerifySmokeLimitsShadowRaysToEachLight)
 NWB_ADHD_GTEST(ParticleDraw, SmokeTransmitsLightAndStopsAtOpaqueDepth, VerifySmokeTransmitsLightAndStopsAtOpaqueDepth)

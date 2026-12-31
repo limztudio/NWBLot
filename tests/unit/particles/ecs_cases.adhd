@@ -287,6 +287,9 @@ void VerifySmokeCanChangeAppearanceWithoutReset(){
     ASSERT_TRUE(system.registerMotion<f32, Drift>(s_Drift));
     EXPECT_FALSE(system.setSmoke(s_Impact, 1.0f));
     ASSERT_TRUE(system.setSmoke(s_Drift, 0.7f));
+    ASSERT_TRUE(system.setSmokeTurbulence(0.75f, 0.5f, VectorSingle(-1.0f, 2.0f, 0.0f, 0.0f)));
+    EXPECT_FALSE(system.setSmokeTurbulence(1.5f, 0.5f, VectorSingle(0.0f)));
+    EXPECT_FALSE(system.setSmokeTurbulence(1.0f, 0.0f, VectorSingle(0.0f)));
     EXPECT_FALSE(system.hasActiveSmoke());
     Entity entity = test.world.createEntity();
     const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
@@ -296,6 +299,12 @@ void VerifySmokeCanChangeAppearanceWithoutReset(){
     ASSERT_TRUE(system.burst(emitter, 3u, Shake()));
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
     EXPECT_TRUE(system.hasActiveSmoke());
+    EXPECT_EQ(system.smokeField().strength, 0.75f);
+    EXPECT_EQ(system.smokeField().phaseFrequency.x, 255.5f);
+    EXPECT_EQ(system.smokeField().phaseFrequency.y, 1.0f);
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    EXPECT_EQ(system.smokeField().phaseFrequency.y, 1.0f);
     EXPECT_FALSE(system.setSmoke(s_Drift, bit_cast<f32>(0x7fc00000u)));
     EXPECT_FALSE(system.setSmoke(s_Drift, 0.0f));
     EXPECT_FALSE(system.setSmoke(s_Drift, 32.0f));
@@ -308,12 +317,14 @@ void VerifySmokeCanChangeAppearanceWithoutReset(){
     ASSERT_TRUE(system.setTrail(s_Drift, 2u));
     EXPECT_FALSE(system.hasActiveSmoke());
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
-    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(system.smokeField().phaseFrequency.y, 1.0f);
     ASSERT_TRUE(system.setSmoke(s_Drift, 1.0f));
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
     system.collectDrawStreams(streams);
     ASSERT_EQ(streams.size(), 1u);
     EXPECT_EQ(streams[0u].trailSegments, 0u);
+    EXPECT_EQ(system.smokeField().phaseFrequency.y, 2.0f);
     EXPECT_EQ(streams[0u].host[2u].step, 3u);
     EXPECT_EQ(streams[0u].host[2u].id, 2u);
     EXPECT_TRUE(system.hasActiveSmoke());

@@ -9,6 +9,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_SmokePuffsPerBatch = 65536u;
+static_assert(s_SmokePuffsPerBatch % s_SmokeMaskWidth == 0u && (s_SmokePuffsPerBatch / s_SmokeMaskWidth) * s_SmokeTiles <= s_ParticleMaxBatchWork, "Smoke masks must fit in a single clear dispatch");
+static_assert(s_ParticleMaxBatchWork <= s_SmokeColumns * s_SmokeColumns, "The smoke preparation dispatch must cover all bounds");
+
 const Name s_SmokePuffs = "particles.smoke.puffs";
 const Name s_SmokeBounds = "particles.smoke.bounds";
 const Name s_SmokeDomain = "particles.smoke.domain";
@@ -55,12 +59,13 @@ class ParticleSmokeTexture<T> : NoCopy{
 class ParticleSmokeFrame : NoCopy{
     public b8 prepare(const u32 count, mut Device device, mut GpuTaskGraph graph){
         this.prepared = false;
-        this.blocks = DivideUp(count, s_SmokeMaskWidth);
+        const u32 blocks = DivideUp(Min(count, s_SmokePuffsPerBatch), s_SmokeMaskWidth);
+        const u32 ranges = Max(1u, cast<u32>(Sqrt(cast<f32>(count))));
         return this.readers.retire()
             && this.puffs.prepare(count, s_SmokePuffs, device, graph)
-            && this.bounds.prepare(DivideUp(count, s_SmokeReductionWidth), s_SmokeBounds, device, graph)
+            && this.bounds.prepare(ranges, s_SmokeBounds, device, graph)
             && this.volume.prepare(1u, s_SmokeDomain, device, graph)
-            && this.masks.prepare(this.blocks * s_SmokeTiles, s_SmokeMasks, device, graph)
+            && this.masks.prepare(blocks * s_SmokeTiles, s_SmokeMasks, device, graph)
             && this.density.prepare(s_SmokeCells, s_SmokeDensity, device, graph)
             && this.blockers.prepare(s_SmokeColumns, s_SmokeBlockers, device, graph)
             && this.medium.prepare(s_SmokeMedium, Format::RGBA16_FLOAT, device, graph)
@@ -79,7 +84,6 @@ class ParticleSmokeFrame : NoCopy{
     public ParticleDrawReaders readers;
     public f32x4 phaseFrequency = f32x4(0.0f);
     public f32 turbulence = 0.0f;
-    public u32 blocks = 0u;
     public u64 frameIndex = 0u;
     public b8 prepared = false;
 }
@@ -139,22 +143,21 @@ Expected<GpuTaskId> BuildParticleSmoke(
             return MakeUnexpected(Failure());
         offset += stream.count;
     }
-    if(!GpuGraphDispatch(batch, NwbSmokeReduce, DivideUp(count, s_SmokeReductionWidth), frame.puffs.span(), frame.bounds.span())
-        || !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span())
-        || !GpuGraphDispatch(batch, NwbSmokeLocalize, count, frame.volume.span(), frame.puffs.span()))
-        return MakeUnexpected(Failure());
-    const u32 bins = s_SmokeTiles * frame.blocks;
-    for(u32 first = 0u; first < bins; first += s_ParticleMaxBatchWork){
-        const u32 work = Min(bins - first, s_ParticleMaxBatchWork);
-        if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, frame.blocks, frame.puffs.span(), frame.masks.span()))
+    for(u32 first = 0u; first < count; first += s_SmokePuffsPerBatch){
+        const u32 work = Min(count - first, s_SmokePuffsPerBatch);
+        const u32 blocks = DivideUp(work, s_SmokeMaskWidth);
+        f32 strength = 0.0f;
+        if(first + work == count)
+            strength = frame.turbulence;
+        const u32 jobs = Max(blocks * s_SmokeTiles, s_SmokeColumns);
+        if(!GpuGraphDispatch(batch, NwbSmokePrepare, jobs, first, frame.puffs.span(), frame.bounds.span(), frame.masks.span(), frame.blockers.span()))
+            return MakeUnexpected(Failure());
+        if(first == 0u && !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span()))
+            return MakeUnexpected(Failure());
+        if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, blocks, frame.volume.span(), frame.puffs.span(), frame.masks.span())
+            || !GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, first, blocks, VectorSingle(frame.phaseFrequency), strength, frame.volume.span(), frame.puffs.span(), frame.masks.span(), frame.density.span()))
             return MakeUnexpected(Failure());
     }
-    if(!GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, frame.blocks, frame.puffs.span(), frame.masks.span(), frame.density.span()))
-        return MakeUnexpected(Failure());
-    if(frame.turbulence > 0.0f && !GpuGraphDispatch(batch, NwbSmokeTurbulence, s_SmokeCells, VectorSingle(frame.phaseFrequency), frame.turbulence, frame.volume.span(), frame.density.span()))
-        return MakeUnexpected(Failure());
-    if(!GpuGraphDispatch(batch, NwbSmokeClearBlockers, s_SmokeColumns, frame.blockers.span()))
-        return MakeUnexpected(Failure());
     const u32 pixels = resources.width * resources.height;
     u32 firstPixel = 0u;
     while(firstPixel < pixels){

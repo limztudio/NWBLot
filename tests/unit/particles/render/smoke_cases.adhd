@@ -18,14 +18,15 @@ const u32 s_SmokeTestCenter = s_SmokeTestWidth * (s_SmokeTestWidth / 2u) + s_Smo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SmokeTestLights{
-    public SmokeTestLights(){
+class SmokeTestRig{
+    public SmokeTestRig(){
         for(usize i = 1u; i < this.sources.size(); ++i)
             this.sources[i].colorIntensity = f32x4(0.0f);
     }
 
 
     public Array<NwbSceneLight, 34u> sources;
+    public u32 inactivePuffs = 0u;
 }
 
 class ParticleSmokeScene : NoCopy{
@@ -38,7 +39,7 @@ class ParticleSmokeScene : NoCopy{
     }
 
 
-    public b8 begin(const f32 surface, const SmokeTestLights key, mut ParticleTestFrame frame, mut GraphicsRuntime graphics){
+    public b8 begin(const f32 surface, const SmokeTestRig key, mut ParticleTestFrame frame, mut GraphicsRuntime graphics){
         if(!frame.begin(s_SmokeTestWidth, s_SmokeTestWidth, graphics))
             return false;
         mut Device device = graphics.getDevice();
@@ -139,7 +140,7 @@ class ParticleSmokeScene : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 readShadow, const u32 layer, const b8 resident, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut ParticleSmokeFrame volume, mut Vector<f32x4> result){
+void CheckSmokeFrame(const f32 surface, const SmokeTestRig key, const b8 readShadow, const u32 layer, const b8 resident, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut ParticleSmokeFrame volume, mut Vector<f32x4> result){
     mut Device device = graphics.getDevice();
     ParticleTestFrame frame;
     ParticleSmokeScene scene(device);
@@ -153,10 +154,12 @@ void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 read
     if(resident)
         count = 513u;
     puff.color = f32x4(0.8f, 0.4f, 0.2f, 0.5f / cast<f32>(count));
+    Particle inactive;
+    inactive.size = 0.0f;
     Vector<Particle> cloud;
-    cloud.resize(count);
-    for(mut Particle member : cloud)
-        member = puff;
+    cloud.resize(count + key.inactivePuffs, inactive);
+    for(u32 i = 0u; i < count; ++i)
+        cloud[i] = puff;
     GpuOwnedDualBuffer<Particle> buffer;
     ParticleDrawReaders readers;
     const auto prepared = TestParticleStream(Span<Particle>(cloud), resident, device, buffer, readers);
@@ -167,7 +170,7 @@ void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 read
     streams.push_back(first);
     ParticleDrawStream second;
     second.count = count;
-    second.host = Span<Particle>(cloud);
+    second.host = Span<Particle>(cloud.data(), count);
     second.blend = ParticleBlend::Smoke;
     streams.push_back(second);
     const auto built = BuildParticleSmoke(Span<ParticleDrawStream>(streams), frame.cleared, frame.resources, volume, frame.graph, graphics, cache);
@@ -190,17 +193,19 @@ void VerifySmokeNoiseUsesWorldSpaceAndPreservesColor(){
     NwbSmokeBounds limits;
     limits.low = f32x4(-11.5f);
     limits.high = f32x4(11.5f);
-    Array<NwbSmokeDomain, 1u> domains;
-    domains[0u] = NwbSmokeGrid(limits, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), VectorSingle(1.0f));
+    const NwbSmokeDomain volume = NwbSmokeGrid(limits, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), VectorSingle(1.0f));
     Array<f32x4, 4u> cells;
-    for(mut f32x4 cell : cells)
-        cell = f32x4(0.1f, 0.2f, 0.4f, 0.5f);
-    cells[3u] = f32x4(0.0f);
-    Array<f32x4, 4u> shifted = cells;
-    Array<f32x4, 4u> unresolved = cells;
-    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(0.0f, 0.0f, 0.0f, 0.25f), 0.9f, domains, cells);
-    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(256.0f, -256.0f, 0.0f, 0.25f), 0.9f, domains, shifted);
-    GpuRunCpu(NwbSmokeTurbulence, 4u, VectorSingle(0.0f, 0.0f, 0.0f, 2.0f), 0.9f, domains, unresolved);
+    Array<f32x4, 4u> shifted;
+    Array<f32x4, 4u> unresolved;
+    for(u32 i = 0u; i < 4u; ++i){
+        const VectorSingle center(cast<f32>(i) + 0.5f, 0.5f, 0.5f, 0.0f);
+        VectorSingle density(0.1f, 0.2f, 0.4f, 0.5f);
+        if(i == 3u)
+            density = VectorSingle(0.0f);
+        cells[i] = f32x4(NwbSmokeTurbulence(volume, center, density, VectorSingle(0.0f, 0.0f, 0.0f, 0.25f), 0.9f));
+        shifted[i] = f32x4(NwbSmokeTurbulence(volume, center, density, VectorSingle(256.0f, -256.0f, 0.0f, 0.25f), 0.9f));
+        unresolved[i] = f32x4(NwbSmokeTurbulence(volume, center, density, VectorSingle(0.0f, 0.0f, 0.0f, 2.0f), 0.9f));
+    }
     EXPECT_GT(Abs(cells[0u].w - cells[2u].w), 0.005f);
     for(u32 i = 0u; i < 3u; ++i){
         EXPECT_GT(cells[i].w, 0.0f);
@@ -229,7 +234,16 @@ void VerifySmokeBinsRetainPartialMasks(){
     Array<NwbSmokePuff, 65u> puffs;
     GpuRunCpu(NwbSmokeGather, 65u, 0u, 1.0f, particles, puffs);
     Array<NwbSmokeBounds, 2u> ranges;
-    GpuRunCpu(NwbSmokeReduce, 2u, puffs, ranges);
+    const NwbSmokePuff example = puffs[31u];
+    Vector<u32> masks;
+    masks.resize(s_SmokeTiles * 3u, u32.max);
+    Vector<u32> blockers;
+    blockers.resize(s_SmokeColumns);
+    GpuRunCpuParallel(NwbSmokePrepare, s_SmokeTiles * 3u, 0u, puffs, ranges, masks, blockers);
+    EXPECT_EQ(blockers[0u], bit_cast<u32>(cast<f32>(s_SmokeWidth)));
+    EXPECT_EQ(blockers[s_SmokeColumns - 1u], blockers[0u]);
+    EXPECT_EQ(masks[0u], 0u);
+    EXPECT_EQ(masks[s_SmokeTiles * 3u - 1u], 0u);
     EXPECT_EQ(ranges[0u].low.x, -0.5f);
     EXPECT_EQ(ranges[1u].high.z, 1.5f);
     NwbSmokeBounds limits;
@@ -237,10 +251,7 @@ void VerifySmokeBinsRetainPartialMasks(){
     limits.high = f32x4(23.0f);
     Array<NwbSmokeDomain, 1u> volumes;
     volumes[0u] = NwbSmokeGrid(limits, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), VectorSingle(1.0f));
-    GpuRunCpu(NwbSmokeLocalize, 65u, volumes, puffs);
-    Vector<u32> masks;
-    masks.resize(s_SmokeTiles * 3u);
-    GpuRunCpu(NwbSmokeBin, s_SmokeTiles * 3u, 0u, 3u, puffs, masks);
+    GpuRunCpuParallel(NwbSmokeBin, 65u, 0u, 3u, volumes, puffs, masks);
     const u32 middle = s_SmokeTilesPerAxis / 2u;
     const u32 tile = middle + s_SmokeTilesPerAxis * (middle + s_SmokeTilesPerAxis * middle);
     EXPECT_EQ(masks[tile * 3u], 0x80000000u);
@@ -248,7 +259,7 @@ void VerifySmokeBinsRetainPartialMasks(){
     EXPECT_EQ(masks[tile * 3u + 2u], 1u);
     Vector<f32x4> cells;
     cells.resize(s_SmokeCells);
-    GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 3u, puffs, masks, cells);
+    GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 0u, 3u, VectorSingle(0.0f), 0.0f, volumes, puffs, masks, cells);
     const u32 center = (s_SmokeWidth / 2u) * (1u + s_SmokeWidth + s_SmokeColumns);
     EXPECT_NEAR(cells[center].w, 1.875f, 0.0001f);
     EXPECT_NEAR(cells[center].z, 1.5f, 0.0001f);
@@ -259,16 +270,67 @@ void VerifySmokeBinsRetainPartialMasks(){
     mixed.resize(1025u);
     const Array<u32, 5u> ids(0u, 32u, 33u, 1023u, 1024u);
     for(const u32 id : ids)
-        mixed[id] = puffs[31u];
+        mixed[id] = example;
     masks.resize(s_SmokeTiles * 33u);
-    GpuRunCpu(NwbSmokeBin, s_SmokeTiles * 33u, 0u, 33u, mixed, masks);
+    Array<NwbSmokeBounds, 17u> mixedBounds;
+    GpuRunCpuParallel(NwbSmokePrepare, s_SmokeTiles * 33u, 0u, mixed, mixedBounds, masks, blockers);
+    GpuRunCpuParallel(NwbSmokeBin, 1025u, 0u, 33u, volumes, mixed, masks);
     EXPECT_EQ(masks[tile * 33u], 0x80000003u);
     EXPECT_EQ(masks[tile * 33u + 1u], 0x80000000u);
     EXPECT_EQ(masks[tile * 33u + 32u], 1u);
-    GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 33u, mixed, masks, cells);
+    GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 0u, 33u, VectorSingle(0.0f), 0.0f, volumes, mixed, masks, cells);
     EXPECT_NEAR(cells[center].w, 2.34375f, 0.0001f);
     EXPECT_NEAR(cells[center].z, 1.875f, 0.0001f);
     EXPECT_EQ(cells[center - 1u].w, 0.0f);
+}
+
+void VerifySmokeTilesMatchDirectDensityAcrossBatches(){
+    NwbSmokeBounds limits;
+    limits.low = f32x4(-23.0f);
+    limits.high = f32x4(23.0f);
+    Array<NwbSmokeDomain, 1u> volumes;
+    volumes[0u] = NwbSmokeGrid(limits, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), VectorSingle(1.0f));
+    Array<NwbSmokePuff, 7u> source;
+    source[0u].sphere = f32x4(-23.5f, -23.5f, -23.5f, 0.25f);
+    source[1u].sphere = f32x4(0.0f, 0.0f, 0.0f, 1.1f);
+    source[2u].sphere = f32x4(-3.5f, 7.5f, -8.5f, 4.0f);
+    source[3u].sphere = f32x4(6.75f, 2.125f, -3.01f, 0.91f);
+    source[4u].sphere = f32x4(23.5f, 23.5f, 23.5f, 2.0f);
+    source[5u].sphere = f32x4(-0.501f, 0.5f, 0.5f, 4.01f);
+    source[6u].sphere = f32x4(7.499f, -4.5f, 3.75f, 7.125f);
+    for(u32 i = 0u; i < 7u; ++i)
+        source[i].color = f32x4(0.1f * cast<f32>(i), 0.35f, 0.55f, 0.21f + 0.07f * cast<f32>(i));
+    Array<NwbSmokePuff, 7u> puffs = source;
+    Array<NwbSmokeBounds, 1u> ranges;
+    Vector<u32> masks;
+    masks.resize(s_SmokeTiles, u32.max);
+    Vector<u32> blockers;
+    blockers.resize(s_SmokeColumns);
+    Vector<f32x4> cells;
+    cells.resize(s_SmokeCells, f32x4(1.0f));
+    for(u32 first = 0u; first < 7u; first += 4u){
+        GpuRunCpuParallel(NwbSmokePrepare, Max(s_SmokeTiles, s_SmokeColumns), first, puffs, ranges, masks, blockers);
+        GpuRunCpuParallel(NwbSmokeBin, Min(4u, 7u - first), first, 1u, volumes, puffs, masks);
+        GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, first, 1u, VectorSingle(0.0f), 0.0f, volumes, puffs, masks, cells);
+    }
+    VectorSingle maxError(0.0f);
+    for(u32 i = 0u; i < s_SmokeCells; ++i){
+        const VectorSingle center = VectorSingle(cast<f32>(i % s_SmokeWidth), cast<f32>((i / s_SmokeWidth) % s_SmokeWidth), cast<f32>(i / s_SmokeColumns), 0.0f) - VectorSingle(23.5f);
+        VectorSingle reference(0.0f);
+        for(const NwbSmokePuff puff : source){
+            const VectorSingle sphere(puff.sphere);
+            const f32 radius = Max(1.0f, sphere.w);
+            const VectorSingle delta = center - sphere;
+            const f32 falloff = Saturate(1.0f - Dot(delta.xyz, delta.xyz) / (radius * radius));
+            const f32 ratio = sphere.w / radius;
+            const VectorSingle color(puff.color);
+            reference += VectorSingle(color.xyz, 1.0f) * (0.9375f * color.w * ratio * ratio * falloff * falloff / radius);
+        }
+        const VectorSingle measured(cells[i]);
+        ASSERT_TRUE(IsFinite(measured));
+        maxError = Max(maxError, Abs(measured - reference));
+    }
+    EXPECT_LT(Length(maxError), 0.00001f);
 }
 
 void VerifySmokeLimitsShadowRaysToEachLight(){
@@ -282,7 +344,7 @@ void VerifySmokeLimitsShadowRaysToEachLight(){
         ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
         ParticleSmokeFrame volume;
         Vector<f32x4> pixels;
-        SmokeTestLights rig;
+        SmokeTestRig rig;
         mut NwbSceneLight light = rig.sources[0u];
         light.params = f32x4(2.0f, 1.0f, 1.0f, -1.0f);
         light.position = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -333,10 +395,10 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
         ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
         ParticleSmokeFrame volume;
         Vector<f32x4> pixels;
-        SmokeTestLights key;
+        SmokeTestRig key;
         key.sources[0u].direction = f32x4(0.0f, 0.0f, -1.0f, 0.0f);
         key.sources[0u].params.z = 1.0f;
-        SmokeTestLights inactive = key;
+        SmokeTestRig inactive = key;
         inactive.sources[0u].params.z = -1.0f;
         CheckSmokeFrame(0.8f, key, true, 1u, true, fixture.graphics(), cache, volume, pixels);
         ASSERT_EQ(pixels.size(), s_SmokeTestWidth * s_SmokeTestWidth);
@@ -370,6 +432,12 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
         const f32 firstShadow = pixels[s_SmokeTestCenter].x;
         CheckSmokeFrame(0.8f, key, false, 0u, false, fixture.graphics(), cache, volume, pixels);
         const f32 firstColor = pixels[s_SmokeTestCenter].x;
+        SmokeTestRig split = key;
+        split.inactivePuffs = s_SmokePuffsPerBatch - 1u;
+        CheckSmokeFrame(0.8f, split, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, firstShadow, 0.0002f);
+        CheckSmokeFrame(0.8f, split, false, 0u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, firstColor, 0.0002f);
         volume.phaseFrequency.y += 0.63f;
         CheckSmokeFrame(0.8f, key, true, 1u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_GT(Abs(pixels[s_SmokeTestCenter].x - firstShadow), 0.005f);
@@ -385,6 +453,7 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
 
 NWB_ADHD_GTEST(ParticleDraw, SmokeNoiseUsesWorldSpaceAndPreservesColor, VerifySmokeNoiseUsesWorldSpaceAndPreservesColor)
 NWB_ADHD_GTEST(ParticleDraw, SmokeBinsRetainPartialMasks, VerifySmokeBinsRetainPartialMasks)
+NWB_ADHD_GTEST(ParticleDraw, SmokeTilesMatchDirectDensityAcrossBatches, VerifySmokeTilesMatchDirectDensityAcrossBatches)
 NWB_ADHD_GTEST(ParticleDraw, SmokeLimitsShadowRaysToEachLight, VerifySmokeLimitsShadowRaysToEachLight)
 NWB_ADHD_GTEST(ParticleDraw, SmokeTransmitsLightAndStopsAtOpaqueDepth, VerifySmokeTransmitsLightAndStopsAtOpaqueDepth)
 

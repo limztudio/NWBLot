@@ -14,6 +14,91 @@ class NwbParticleVertex{
     [semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
 }
 
+class NwbParticleDepth{
+    public f32 depth = 0.0f;
+    public u32 index = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbParticleDepth NwbParticleDepthKey(const VectorSingle position, const MatrixSingle worldToClip, const u32 index){
+    const VectorSingle clip = Mul(worldToClip, position);
+    NwbParticleDepth key;
+    key.index = index;
+    if(IsFinite(clip) && clip.w > 0.0f)
+        key.depth = Saturate(clip.z / clip.w);
+    return key;
+}
+
+b8 NwbParticleBefore(const NwbParticleDepth left, const NwbParticleDepth right){
+    return left.depth > right.depth || (left.depth == right.depth && left.index < right.index);
+}
+
+[gpu_kernel]
+void NwbParticleGather(const MatrixSingle worldToClip, const u32 offset, const GpuSpan<Particle> source, mut GpuSpan<Particle> particles, mut GpuSpan<NwbParticleDepth> keys){
+    const u32 lane = GpuIndex();
+    const u32 index = lane + offset;
+    const Particle p = source[lane];
+    particles[index] = p;
+    keys[index] = NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, index);
+}
+
+[gpu_kernel]
+void NwbParticleMerge(const u32 first, const u32 count, const u32 width, const GpuSpan<NwbParticleDepth> source, mut GpuSpan<NwbParticleDepth> target){
+    const u32 index = first + GpuIndex();
+    const u32 start = index & ~(2u * width - 1u);
+    const u32 middle = Min(count, start + width);
+    const u32 end = Min(count, start + 2u * width);
+    u32 own = start;
+    u32 other = middle;
+    u32 high = end;
+    if(index >= middle){
+        own = middle;
+        other = start;
+        high = middle;
+    }
+    const NwbParticleDepth key = source[index];
+    u32 low = other;
+    while(low < high){
+        const u32 mid = low + (high - low) / 2u;
+        if(NwbParticleBefore(source[mid], key))
+            low = mid + 1u;
+        else
+            high = mid;
+    }
+    target[start + (index - own) + (low - other)] = key;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbParticleVertex NwbParticleBillboard(const u32 vertexId, const MatrixSingle worldToClip, const VectorSingle scale, const Particle p){
+    const f32 x = cast<f32>(vertexId & 1u) * 2.0f - 1.0f;
+    const f32 y = cast<f32>(vertexId & 2u) - 1.0f;
+    const f32 cosine = Cos(p.rotation);
+    const f32 sine = Sin(p.rotation);
+    const VectorSingle horizontal(cosine, sine, 0.0f, 0.0f);
+    const VectorSingle vertical(-sine, cosine, 0.0f, 0.0f);
+    const VectorSingle center = Mul(worldToClip, VectorSingle(p.position, 1.0f));
+    const VectorSingle offset = (horizontal * (x * Max(0.0f, p.aspectRatio)) + vertical * y) * scale * Max(0.0f, p.size);
+    NwbParticleVertex output;
+    output.position = f32x4(center + offset);
+    output.color = p.color;
+    output.uv = f32x2u(x, y);
+    return output;
+}
+
+f32x4 NwbParticleBillboardColor(const NwbParticleVertex input){
+    const VectorSingle uv(input.uv.x, input.uv.y, 0.0f, 0.0f);
+    const f32 coverage = Saturate(1.0f - Dot(uv.xy, uv.xy));
+    const f32 core = coverage * coverage;
+    const f32 alpha = core * (0.3f + 0.7f * core) * Saturate(input.color.w);
+    return f32x4((VectorSingle(input.color) * alpha).xyz, alpha);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -26,28 +111,34 @@ class NwbParticleVertex{
 ]
 class NwbParticleBillboardPipeline{
     public NwbParticleVertex vertex([semantic("SV_VertexID")] const u32 vertexId, [semantic("SV_InstanceID")] const u32 instanceId, const MatrixSingle worldToClip, const VectorSingle scale, const GpuSpan<Particle> particles){
-        const Particle p = particles[instanceId];
-        const f32 x = cast<f32>(vertexId & 1u) * 2.0f - 1.0f;
-        const f32 y = cast<f32>(vertexId & 2u) - 1.0f;
-        const f32 cosine = Cos(p.rotation);
-        const f32 sine = Sin(p.rotation);
-        const VectorSingle horizontal(cosine, sine, 0.0f, 0.0f);
-        const VectorSingle vertical(-sine, cosine, 0.0f, 0.0f);
-        const VectorSingle center = Mul(worldToClip, VectorSingle(p.position, 1.0f));
-        const VectorSingle offset = (horizontal * (x * Max(0.0f, p.aspectRatio)) + vertical * y) * scale * Max(0.0f, p.size);
-        NwbParticleVertex output;
-        output.position = f32x4(center + offset);
-        output.color = p.color;
-        output.uv = f32x2u(x, y);
-        return output;
+        return NwbParticleBillboard(vertexId, worldToClip, scale, particles[instanceId]);
     }
 
     public f32x4 fragment(const NwbParticleVertex input){
-        const VectorSingle uv(input.uv.x, input.uv.y, 0.0f, 0.0f);
-        const f32 coverage = Saturate(1.0f - Dot(uv.xy, uv.xy));
-        const f32 core = coverage * coverage;
-        const f32 intensity = core * (0.3f + 0.7f * core) * Saturate(input.color.w);
-        return f32x4(VectorSingle(VectorSingle(input.color).xyz, 0.0f) * intensity);
+        return NwbParticleBillboardColor(input);
+    }
+}
+
+[
+    topology("TriangleStrip"),
+    raster(cull = "None", depth_clip = true),
+    depth_stencil(test = true, write = false, func = "LessOrEqual"),
+    blend(target = 0, enable = true, src = "One", dst = "InvSrcAlpha", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")
+]
+class NwbParticleAlphaPipeline{
+    public NwbParticleVertex vertex(
+        [semantic("SV_VertexID")] const u32 vertexId,
+        [semantic("SV_InstanceID")] const u32 instanceId,
+        const MatrixSingle worldToClip,
+        const VectorSingle scale,
+        const GpuSpan<Particle> particles,
+        const GpuSpan<NwbParticleDepth> keys
+    ){
+        return NwbParticleBillboard(vertexId, worldToClip, scale, particles[keys[instanceId].index]);
+    }
+
+    public f32x4 fragment(const NwbParticleVertex input){
+        return NwbParticleBillboardColor(input);
     }
 }
 

@@ -59,6 +59,37 @@ void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
 }
 
+void VerifyBlendSelectionIsLocalToTheProgram(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_FALSE(particles.setBillboardBlend(s_Drift, ParticleBlend::Alpha));
+    ASSERT_TRUE(particles.registerMotion<f32, Drift>(s_Drift));
+    ASSERT_TRUE(particles.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    ASSERT_TRUE(particles.setBillboardBlend(s_Drift, ParticleBlend::Alpha));
+    EXPECT_FALSE(particles.setBillboardBlend(s_Drift, cast<ParticleBlend>(255u)));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle smoke(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle sparks(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> a = entity.borrowComponentById<ParticleEmitterComponent>(smoke.instance);
+    const Optional<mut ParticleEmitterComponent> b = entity.borrowComponentById<ParticleEmitterComponent>(sparks.instance);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    a.value().program = s_Drift;
+    b.value().program = s_Impact;
+    ASSERT_TRUE(particles.burst(smoke, 2u));
+    ASSERT_TRUE(particles.burst(sparks, 3u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<ParticleDrawStream> streams;
+    particles.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 2u);
+    EXPECT_EQ(streams[0u].count, 2u);
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Alpha);
+    EXPECT_EQ(streams[1u].blend, ParticleBlend::Additive);
+    ASSERT_TRUE(particles.setBillboardBlend(s_Drift, ParticleBlend::Additive));
+    particles.collectDrawStreams(streams);
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Additive);
+    EXPECT_EQ(streams[0u].host[0u].step, 1u);
+}
+
 void VerifyQueuedOriginsAndReset(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -325,6 +356,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 
 
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)

@@ -1,0 +1,229 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "stream.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_ParticleAlphaInstances = "particles.alpha.instances";
+const Name s_ParticleAlphaOrderA = "particles.alpha.order_a";
+const Name s_ParticleAlphaOrderB = "particles.alpha.order_b";
+const Name s_ParticleAlphaDraw = "particles.alpha.draw";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleRenderBuffer<T> : NoCopy{
+    public b8 prepare(const u32 count, const Name name, mut Device device, mut GpuTaskGraph graph){
+        if(count == 0u)
+            return false;
+        if(count > this.m_capacity || !this.m_lease.resource.valid()){
+            const usize grown = NextGrowingCapacity(cast<usize>(this.m_capacity), cast<usize>(count), 1u);
+            if(grown > u32.max)
+                return false;
+            const BufferDesc desc = BuildOwnedDualBufferDesc(cast<u64>(grown) * size_of<T>(), cast<u32>(size_of<T>()), name);
+            auto created = CreateOwnedGpuSpan<T>(device, desc, cast<u32>(grown), 0u);
+            if(!created.has_value())
+                return false;
+            this.m_lease.adopt(device.getDescriptorHeap(), created.value());
+            this.m_capacity = cast<u32>(grown);
+        }
+        this.m_lease.resource.descriptor.handle.count = count;
+        GpuGraphResourceDesc resource = BufferResourceDesc(name, "Particle ordering");
+        resource.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer);
+        return graph.importBuffer(this.m_lease.resource.buffer, resource).has_value();
+    }
+
+    public GpuSpan<T> span()const{ return this.m_lease.resource.handle(); }
+
+
+    private GpuDescriptorLease<GpuOwnedBuffer<GpuSpan<T>>, GpuDescriptorHeap> m_lease;
+    private u32 m_capacity = 0u;
+}
+
+class ParticleAlphaFrame : NoCopy{
+    public b8 prepare(const u32 count, mut Device device, mut GpuTaskGraph graph){
+        return this.readers.retire()
+            && this.instances.prepare(count, s_ParticleAlphaInstances, device, graph)
+            && this.first.prepare(count, s_ParticleAlphaOrderA, device, graph)
+            && this.second.prepare(count, s_ParticleAlphaOrderB, device, graph);
+    }
+
+
+    public ParticleRenderBuffer<Particle> instances;
+    public ParticleRenderBuffer<NwbParticleDepth> first;
+    public ParticleRenderBuffer<NwbParticleDepth> second;
+    public ParticleDrawReaders readers;
+    public Vector<Particle> host;
+    public Vector<NwbParticleDepth> order;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void SortParticleBillboards(const Span<ParticleDrawStream> streams, const MatrixSingle worldToClip, const u32 count, mut ParticleAlphaFrame frame){
+    frame.order.clear();
+    frame.host.clear();
+    frame.order.reserve(count);
+    frame.host.reserve(count);
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Alpha)
+            continue;
+        for(const Particle p : stream.host){
+            frame.order.push_back(NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, cast<u32>(frame.host.size())));
+            frame.host.push_back(p);
+        }
+    }
+    SortSequence<NwbParticleDepth>(frame.order, NwbParticleBefore);
+}
+
+void TrackAlphaPass(mut GpuGraphComputePass pass, mut ParticleDrawReaders readers, mut Device device){
+    pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
+}
+
+Expected<GpuTaskId> GatherParticleStream(
+    const ParticleDrawStream stream,
+    const u32 offset,
+    const MatrixSingle worldToClip,
+    const GpuTaskId dependency,
+    mut ParticleAlphaFrame frame,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernels
+){
+    const Array<GpuTaskId, 1u> dependencies(dependency);
+    GpuTaskDesc desc;
+    desc.setIdentity(FormatIndexedIdentityName("particles.gather", offset)).setMarkerLabel("Gather alpha particles").setDependencies(dependencies);
+    GpuGraphComputePass pass(desc, graph, graphics, kernels);
+    TrackAlphaPass(pass, frame.readers, graphics.getDevice());
+    if(stream.buffer.valid()){
+        if(!ImportParticleInstances(stream, graph))
+            return MakeUnexpected(Failure());
+        TrackAlphaPass(pass, stream.readers.value(), graphics.getDevice());
+        return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.instances, frame.instances.span(), frame.first.span());
+    }
+    return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.host, frame.instances.span(), frame.first.span());
+}
+
+class ParticleDepthOrder{
+    public GpuTaskId task;
+    public GpuSpan<NwbParticleDepth> keys;
+}
+
+Expected<ParticleDepthOrder> MergeParticleDepths(
+    const u32 count,
+    const GpuTaskId dependency,
+    mut ParticleAlphaFrame frame,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernels
+){
+    GpuSpan<NwbParticleDepth> source;
+    GpuSpan<NwbParticleDepth> target;
+    source = frame.first.span();
+    target = frame.second.span();
+    GpuTaskId last = dependency;
+    usize sequence = 0u;
+    for(u32 width = 1u; width < count; width *= 2u){
+        for(u32 first = 0u; first < count; first += s_ParticleMaxBatchWork){
+            const Array<GpuTaskId, 1u> dependencies(last);
+            GpuTaskDesc desc;
+            desc.setIdentity(FormatIndexedIdentityName("particles.merge", sequence)).setMarkerLabel("Sort alpha particles").setDependencies(dependencies);
+            ++sequence;
+            GpuGraphComputePass pass(desc, graph, graphics, kernels);
+            TrackAlphaPass(pass, frame.readers, graphics.getDevice());
+            const u32 work = Min(count - first, s_ParticleMaxBatchWork);
+            const auto merged = GpuGraphDispatch(pass, NwbParticleMerge, work, first, count, width, source, target);
+            if(!merged.has_value())
+                return MakeUnexpected(Failure());
+            last = merged.value();
+        }
+        const GpuSpan<NwbParticleDepth> previous = source;
+        source = target;
+        target = previous;
+    }
+    ParticleDepthOrder order;
+    order.task = last;
+    order.keys = source;
+    return order;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareAlphaParticles(
+    const Span<ParticleDrawStream> streams,
+    const GpuTaskId dependency,
+    const RendererFeatureFrameResources resources,
+    mut ParticleAlphaFrame frame,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache cache,
+    mut GpuKernelPipelineCache kernels
+){
+    u32 count = 0u;
+    b8 resident = false;
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Alpha)
+            continue;
+        if(stream.count == 0u || stream.count > s_ParticleMaxBatchWork || stream.count > u32.max / size_of<Particle>() - count)
+            return MakeUnexpected(Failure());
+        if(stream.buffer.valid())
+            resident = true;
+        else if(stream.host.size() != stream.count)
+            return MakeUnexpected(Failure());
+        count += stream.count;
+    }
+    if(count == 0u || !resources.compositeDepthFramebuffer.valid())
+        return MakeUnexpected(Failure());
+
+    const MatrixSingle worldToClip(resources.viewState.worldToClip);
+    const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
+    GpuTaskId last = dependency;
+    GpuSpan<NwbParticleDepth> sorted;
+    mut Device device = graphics.getDevice();
+    if(resident){
+        if(!kernels.beginFrame() || !kernels.ensureBindingLayout() || !frame.prepare(count, device, graph))
+            return MakeUnexpected(Failure());
+        u32 offset = 0u;
+        for(const ParticleDrawStream stream : streams){
+            if(stream.blend != ParticleBlend::Alpha)
+                continue;
+            const auto gather = GatherParticleStream(stream, offset, worldToClip, last, frame, graph, graphics, kernels);
+            if(!gather.has_value())
+                return MakeUnexpected(Failure());
+            last = gather.value();
+            offset += stream.count;
+        }
+        const auto merged = MergeParticleDepths(count, last, frame, graph, graphics, kernels);
+        if(!merged.has_value())
+            return MakeUnexpected(Failure());
+        last = merged.value().task;
+        sorted = merged.value().keys;
+    }
+    else
+        SortParticleBillboards(streams, worldToClip, count, frame);
+
+    const Array<GpuTaskId, 1u> dependencies(last);
+    const Array<GpuTaskResourceUse, 2u> uses(ReadWriteUse(resources.compositeColor, ResourceStates::RenderTarget), ReadUse(resources.depth, ResourceStates::DepthRead));
+    GpuTaskDesc desc;
+    desc.setIdentity(s_ParticleAlphaDraw).setMarkerLabel("Alpha particles").setResourceUses(uses).setDependencies(dependencies);
+    GpuGraphGraphicsPass pass(desc, graph, graphics, cache);
+    BindParticleTarget(pass, resources.compositeDepthFramebuffer);
+    if(resident){
+        mut ParticleDrawReaders readers = frame.readers;
+        pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
+        return GpuGraphDraw(pass, NwbParticleAlphaPipeline, s_ParticleBillboardVertices, count, 0u, 0u, worldToClip, scale, frame.instances.span(), sorted);
+    }
+    return GpuGraphDraw(pass, NwbParticleAlphaPipeline, s_ParticleBillboardVertices, count, 0u, 0u, worldToClip, scale, frame.host, frame.order);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

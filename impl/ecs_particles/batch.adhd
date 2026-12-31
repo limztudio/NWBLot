@@ -249,6 +249,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
 }
 
 class ParticleBinding : MoveOnly{
+    public ParticleBlend blend = ParticleBlend::Additive;
     public Name name = s_NameNone;
     public UniquePtr<IParticleBatch> batch;
     public ParticleBatchPlan plan;

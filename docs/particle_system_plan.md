@@ -151,7 +151,11 @@ The [particle benchmark](../tests/performance/particles/README.md) compares the 
 
 ## Rendering
 
-The [particle renderer](../impl/ecs_particles/render/feature.adhd) registers with `RendererSystem` while particles are alive. It draws each instanced additive billboard as a four-vertex triangle strip after compositing, with opaque depth testing and no depth writes. The pass preserves destination alpha. It does not participate in the renderer's transparent-surface sorting or refraction.
+The [particle renderer](../impl/ecs_particles/render/feature.adhd) registers with `RendererSystem` while particles are alive. It draws each instanced billboard as a four-vertex triangle strip after compositing, with opaque depth testing and no depth writes. Destination alpha is preserved.
+
+Additive blending is the default. Call `particles.setBillboardBlend(program, ParticleBlend::Alpha)` to use source-over blending with straight input colors. All alpha billboards in the world share one back-to-front order, using projected center depth in the current view. Ties keep stream and particle order. [The sorter](../impl/ecs_particles/render/alpha.adhd) orders indices, leaving particle state and message order intact. With host streams it sorts on the CPU. When any alpha stream is device-resident, the frame graph gathers the streams and merges sorted runs on the GPU without reading particle data back.
+
+Additive billboards draw after the alpha pass. Both modes depth-test against opaque surfaces and remain outside the scene's glass and refraction passes. Register the same compiled program under distinct names to give different emitters different appearances.
 
 CPU batches stage the sprite data for drawing. Resident batches expose the existing instance buffer and its producer token to the frame graph. A frame retains its storage until all accepted draws finish. Once the last particles expire, the feature unregisters so the renderer can present directly again. Simulation and event delivery continue without a camera or a rendered frame.
 

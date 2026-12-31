@@ -2,27 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "billboard.adhd"
-
-#include <impl/ecs_particles/system.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
-#include <impl/ecs_render/render_feature.adhd>
-#include <impl/ecs_render/shader/shader_system.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const u32 s_ParticleBillboardVertices = 4u;
+#include "alpha.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class ParticleRenderer : IRendererFeature{
-    public ParticleRenderer(mut ParticleSystem system, mut GraphicsRuntime graphics, mut AssetManager assets, const ShaderArchivePathResolver resolver){
+    public ParticleRenderer(mut ParticleSystem system, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernels, mut AssetManager assets, const ShaderArchivePathResolver resolver){
         this.m_system = system;
         this.m_cache = GpuGraphicsPipelineCache(graphics);
+        this.m_kernels = kernels;
         this.m_assets = assets;
         this.m_resolver = resolver;
     }
@@ -36,7 +26,13 @@ class ParticleRenderer : IRendererFeature{
     }
 
     public void invalidateResources()override{
+        this.releaseFrames();
         this.m_cache.reset();
+    }
+
+    public void releaseFrames(){
+        for(mut UniquePtr<ParticleAlphaFrame> frame : this.m_alpha)
+            frame.reset();
     }
 
     public u32 invalidateShaderPipelines(const Name shaderAssetId)override{
@@ -55,95 +51,57 @@ class ParticleRenderer : IRendererFeature{
         if(!resources.compositeDepthFramebuffer.valid() || !resources.compositeColor.valid() || !resources.depth.valid())
             return MakeUnexpected(Failure());
         const FramebufferInfo info = FramebufferInfo(resources.compositeDepthFramebuffer.deref().getFramebufferInfo());
-        const Expected<GraphicsPipelineHandle> pipeline = this.m_cache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
-            GpuShaderId(NwbParticleBillboardPipeline, "vertex"),
-            GpuShaderId(NwbParticleBillboardPipeline, "fragment"),
-            s_ShaderArchiveDefaultVariant,
-            GpuPipelineStateKey(NwbParticleBillboardPipeline),
-            GpuBuildPipelineDesc(NwbParticleBillboardPipeline),
-            info,
-            this.m_assets,
-            this.m_resolver
-        );
-        if(!pipeline.has_value())
-            return MakeUnexpected(Failure());
+        b8 hasAlpha = false;
+        b8 hasAdditive = false;
+        for(const ParticleDrawStream stream : streams){
+            if(stream.blend == ParticleBlend::Alpha)
+                hasAlpha = true;
+            else
+                hasAdditive = true;
+        }
+
         GpuTaskId last = dependency;
-        for(usize i = 0u; i < streams.size(); ++i){
-            const Expected<GpuTaskId> draw = DeclareParticleDraw(streams[i], i, last, resources, graph, graphics, this.m_cache);
+        if(hasAlpha){
+            if(!this.pipeline(GpuShaderId(NwbParticleAlphaPipeline, "vertex"), GpuShaderId(NwbParticleAlphaPipeline, "fragment"), GpuPipelineStateKey(NwbParticleAlphaPipeline), GpuBuildPipelineDesc(NwbParticleAlphaPipeline), info))
+                return MakeUnexpected(Failure());
+            const usize slot = cast<usize>(resources.frameIndex % this.m_alpha.size());
+            if(!this.m_alpha[slot].valid())
+                this.m_alpha[slot] = MakeUnique<ParticleAlphaFrame>(graphics.allocator().getObjectArena());
+            if(!this.m_alpha[slot].valid())
+                return MakeUnexpected(Failure());
+            mut ParticleAlphaFrame frame = this.m_alpha[slot].deref();
+            const auto draw = DeclareAlphaParticles(Span<ParticleDrawStream>(streams), last, resources, frame, graph, graphics, this.m_cache, this.m_kernels);
             if(!draw.has_value())
                 return MakeUnexpected(Failure());
             last = draw.value();
+        }
+        if(hasAdditive){
+            if(!this.pipeline(GpuShaderId(NwbParticleBillboardPipeline, "vertex"), GpuShaderId(NwbParticleBillboardPipeline, "fragment"), GpuPipelineStateKey(NwbParticleBillboardPipeline), GpuBuildPipelineDesc(NwbParticleBillboardPipeline), info))
+                return MakeUnexpected(Failure());
+            for(usize i = 0u; i < streams.size(); ++i){
+                if(streams[i].blend != ParticleBlend::Additive)
+                    continue;
+                const auto draw = DeclareParticleDraw(streams[i], i, last, resources, graph, graphics, this.m_cache);
+                if(!draw.has_value())
+                    return MakeUnexpected(Failure());
+                last = draw.value();
+            }
         }
         return Optional<GpuTaskId>(last);
     }
 
 
+    private b8 pipeline(const Name vertexShader, const Name pixelShader, const u64 key, const GraphicsPipelineDesc desc, const FramebufferInfo info){
+        return this.m_cache.acquireDeclaredGraphics<ShaderArchivePathResolver>(vertexShader, pixelShader, s_ShaderArchiveDefaultVariant, key, desc, info, this.m_assets, this.m_resolver).has_value();
+    }
+
+
     private mut ParticleSystem m_system;
+    private mut GpuKernelPipelineCache m_kernels;
     private GpuGraphicsPipelineCache m_cache;
     private mut AssetManager m_assets;
     private ShaderArchivePathResolver m_resolver;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 ImportParticleInstances(const ParticleDrawStream stream, mut GpuTaskGraph graph){
-    if(!stream.instances.valid() || !stream.ready.valid() || !stream.readers.has_value())
-        return false;
-    const usize identity = stream.buffer.identity();
-    GpuExternalCompletionDesc completion;
-    completion.setIdentity(FormatIndexedIdentityName("particles.ready", identity)).setMarkerLabel("Particle simulation").setToken(stream.ready);
-    const Expected<GpuExternalCompletionId> ready = graph.importExternalCompletion(completion);
-    if(!ready.has_value())
-        return false;
-    GpuGraphResourceDesc desc = BufferResourceDesc(FormatIndexedIdentityName("particles.sprites", identity), "Particle instances");
-    desc.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setInitialAvailabilityCompletion(ready.value());
-    return graph.importBuffer(stream.buffer, desc).has_value();
-}
-
-Expected<GpuTaskId> DeclareParticleDraw(
-    const ParticleDrawStream stream,
-    const usize index,
-    const GpuTaskId dependency,
-    const RendererFeatureFrameResources resources,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuGraphicsPipelineCache cache
-){
-    const FramebufferHandle framebuffer = resources.compositeDepthFramebuffer;
-    if(stream.count == 0u || !framebuffer.valid())
-        return MakeUnexpected(Failure());
-    const b8 resident = stream.buffer.valid();
-    if(resident && !ImportParticleInstances(stream, graph))
-        return MakeUnexpected(Failure());
-    if(!resident && stream.host.size() != stream.count)
-        return MakeUnexpected(Failure());
-
-    const Array<GpuTaskResourceUse, 2u> uses(ReadWriteUse(resources.compositeColor, ResourceStates::RenderTarget), ReadUse(resources.depth, ResourceStates::DepthRead));
-    const Array<GpuTaskId, 1u> dependencies(dependency);
-    GpuTaskDesc desc;
-    desc.setIdentity(FormatIndexedIdentityName("particles.draw", index)).setMarkerLabel("Particle billboards").setResourceUses(uses).setDependencies(dependencies);
-    GpuGraphGraphicsPass pass(desc, graph, graphics, cache);
-    pass.setFramebuffer(framebuffer);
-    ViewportState viewport;
-    viewport.addViewportAndScissorRect(framebuffer.deref().getFramebufferInfo().getViewport());
-    pass.setViewport(viewport);
-    pass.setBeforeLaunch(lambda[const framebuffer](mut GpuGraphicsCommandContext context) -> void{
-        RenderPassParameters params;
-        context.commandList().beginRenderPass(framebuffer.deref(), params);
-    });
-    pass.endRenderPassAfterLaunch();
-
-    const MatrixSingle worldToClip(resources.viewState.worldToClip);
-    const VectorSingle scale(0.5f * Length(worldToClip[0u].xyz), 0.5f * Length(worldToClip[1u].xyz), 0.0f, 0.0f);
-    if(resident){
-        mut ParticleDrawReaders readers = stream.readers.value();
-        mut Device device = graphics.getDevice();
-        pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
-        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
-    }
-    return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);
+    private Array<UniquePtr<ParticleAlphaFrame>, 2u> m_alpha;
 }
 
 

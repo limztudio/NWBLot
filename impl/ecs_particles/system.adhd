@@ -68,6 +68,14 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public b8 setBillboardBlend(const Name program, const ParticleBlend blend){
+        const auto found = this.m_indices.find(program);
+        if(found == this.m_indices.end() || (blend != ParticleBlend::Additive && blend != ParticleBlend::Alpha))
+            return false;
+        this.m_bindings[found.value()].blend = blend;
+        return true;
+    }
+
     public void expectDraw(){
         this.m_drawRequested = true;
     }
@@ -77,8 +85,11 @@ class ParticleSystem{
         streams.clear();
         streams.reserve(this.m_bindings.size());
         for(mut ParticleBinding binding : this.m_bindings){
-            if(binding.plan.survivors > 0u)
-                streams.push_back(binding.batch.deref().drawStream());
+            if(binding.plan.survivors > 0u){
+                ParticleDrawStream stream = binding.batch.deref().drawStream();
+                stream.blend = binding.blend;
+                streams.push_back(stream);
+            }
         }
     }
 

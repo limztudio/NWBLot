@@ -109,7 +109,13 @@ class ParticleDrawReaders : NoCopy{
     private GpuSubmissionCompletionFrontier m_frontier;
 }
 
+enum<u8> ParticleBlend{
+    Additive,
+    Alpha,
+}
+
 class ParticleDrawStream{
+    public ParticleBlend blend = ParticleBlend::Additive;
     public Span<Particle> host;
     public BufferHandle buffer;
     public GpuSpan<Particle> instances;

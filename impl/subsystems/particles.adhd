@@ -55,12 +55,15 @@ class ParticleSubsystem : ISubsystem{
             return true;
         if(active){
             if(!this.m_feature.valid())
-                this.m_feature = MakeUnique<ParticleRenderer>(world.arena(), system.value(), context.runtime().value().graphics, context.assetManager(), this.m_resolver);
+                this.m_feature = MakeUnique<ParticleRenderer>(world.arena(), system.value(), context.runtime().value().graphics, this.m_cache.deref(), context.assetManager(), this.m_resolver);
             if(!this.m_feature.valid() || !renderer.value().addRenderFeature(this.m_feature.deref()))
                 return false;
         }
-        else if(!renderer.value().removeRenderFeature(this.m_feature.deref()))
-            return false;
+        else{
+            if(!renderer.value().removeRenderFeature(this.m_feature.deref()))
+                return false;
+            this.m_feature.deref().releaseFrames();
+        }
         this.m_registered = active;
         return true;
     }

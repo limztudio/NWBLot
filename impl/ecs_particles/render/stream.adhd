@@ -1,0 +1,93 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "billboard.adhd"
+
+#include <impl/ecs_particles/system.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
+#include <impl/ecs_render/render_feature.adhd>
+#include <impl/ecs_render/shader/shader_system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ParticleBillboardVertices = 4u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ImportParticleInstances(const ParticleDrawStream stream, mut GpuTaskGraph graph){
+    if(!stream.instances.valid() || !stream.ready.valid() || !stream.readers.has_value())
+        return false;
+    const usize identity = stream.buffer.identity();
+    GpuExternalCompletionDesc completion;
+    completion.setIdentity(FormatIndexedIdentityName("particles.ready", identity)).setMarkerLabel("Particle simulation").setToken(stream.ready);
+    const Expected<GpuExternalCompletionId> ready = graph.importExternalCompletion(completion);
+    if(!ready.has_value())
+        return false;
+    GpuGraphResourceDesc desc = BufferResourceDesc(FormatIndexedIdentityName("particles.sprites", identity), "Particle instances");
+    desc.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setInitialAvailabilityCompletion(ready.value());
+    return graph.importBuffer(stream.buffer, desc).has_value();
+}
+
+void BindParticleTarget(mut GpuGraphGraphicsPass pass, const FramebufferHandle framebuffer){
+    pass.setFramebuffer(framebuffer);
+    ViewportState viewport;
+    viewport.addViewportAndScissorRect(framebuffer.deref().getFramebufferInfo().getViewport());
+    pass.setViewport(viewport);
+    pass.setBeforeLaunch(lambda[const framebuffer](mut GpuGraphicsCommandContext context) -> void{
+        RenderPassParameters params;
+        context.commandList().beginRenderPass(framebuffer.deref(), params);
+    });
+    pass.endRenderPassAfterLaunch();
+}
+
+VectorSingle NwbParticleProjectionScale(const MatrixSingle worldToClip){
+    return VectorSingle(0.5f * Length(worldToClip[0u].xyz), 0.5f * Length(worldToClip[1u].xyz), 0.0f, 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareParticleDraw(
+    const ParticleDrawStream stream,
+    const usize index,
+    const GpuTaskId dependency,
+    const RendererFeatureFrameResources resources,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache cache
+){
+    const FramebufferHandle framebuffer = resources.compositeDepthFramebuffer;
+    if(stream.count == 0u || !framebuffer.valid())
+        return MakeUnexpected(Failure());
+    const b8 resident = stream.buffer.valid();
+    if(resident && !ImportParticleInstances(stream, graph))
+        return MakeUnexpected(Failure());
+    if(!resident && stream.host.size() != stream.count)
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 2u> uses(ReadWriteUse(resources.compositeColor, ResourceStates::RenderTarget), ReadUse(resources.depth, ResourceStates::DepthRead));
+    const Array<GpuTaskId, 1u> dependencies(dependency);
+    GpuTaskDesc desc;
+    desc.setIdentity(FormatIndexedIdentityName("particles.draw", index)).setMarkerLabel("Particle billboards").setResourceUses(uses).setDependencies(dependencies);
+    GpuGraphGraphicsPass pass(desc, graph, graphics, cache);
+    BindParticleTarget(pass, framebuffer);
+    const MatrixSingle worldToClip(resources.viewState.worldToClip);
+    const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
+    if(resident){
+        mut ParticleDrawReaders readers = stream.readers.value();
+        mut Device device = graphics.getDevice();
+        pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
+        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
+    }
+    return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

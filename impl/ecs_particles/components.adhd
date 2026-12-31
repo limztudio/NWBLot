@@ -38,6 +38,7 @@ class ParticleBurstMessage<E> : IParticleBurstMessage{
 class ParticleBurst : MoveOnly{
     public Name program = s_NameNone;
     public u32 count = 0u;
+    public Optional<f32x4> origin;
     public UniquePtr<IParticleBurstMessage> message;
 }
 

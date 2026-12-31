@@ -36,15 +36,30 @@ class ParticleSystem{
 
     public b8 burst(const ParticleEmitterHandle emitter, const u32 count){
         UniquePtr<IParticleBurstMessage> message;
-        return this.enqueue(emitter, count, message);
+        return this.enqueue(emitter, count, Optional<f32x4>(), message);
     }
 
     public b8 burst<E>(const ParticleEmitterHandle emitter, const u32 count, const E value){
         UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
         if(!message.valid())
             return false;
-        return this.enqueue(emitter, count, message);
+        return this.enqueue(emitter, count, Optional<f32x4>(), message);
     }
+
+    public b8 burstAt(const ParticleEmitterHandle emitter, const u32 count, const VectorSingle position){
+        UniquePtr<IParticleBurstMessage> message;
+        return this.enqueue(emitter, count, Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+    }
+
+    public b8 burstAt<E>(const ParticleEmitterHandle emitter, const u32 count, const VectorSingle position, const E value){
+        UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
+        if(!message.valid())
+            return false;
+        return this.enqueue(emitter, count, Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+    }
+
+    public b8 cancelBursts(const ParticleEmitterHandle emitter);
+    public b8 resetEmitter(const ParticleEmitterHandle emitter);
 
     public b8 copyParticles(const Name program, mut Vector<Particle> output){
         const auto found = this.m_indices.find(program);
@@ -90,10 +105,11 @@ class ParticleSystem{
 
     private void invalidate(mut ParticleBinding binding);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
-    private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, mut UniquePtr<IParticleBurstMessage> message);
+    private Optional<mut ParticleEmitterComponent> resolve(const ParticleEmitterHandle emitter);
+    private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message);
     private void collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter);
     private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
-    private u32 admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter, mut ParticleBinding binding);
+    private void appendBirths(const f32 dt, const u32 born, mut NwbParticleGroup group, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
 
 
     private mut World m_world;

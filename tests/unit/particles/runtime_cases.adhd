@@ -40,6 +40,50 @@ ParticleEmitterHandle SpawnTestEmitter(mut World world, const Name program, cons
     return handle;
 }
 
+void VerifyPositionedGpuBurstsRetainCommittedEvents(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuImpact, 0.25f);
+        const Optional<mut ParticleEmitterComponent> found = test.world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+        ASSERT_TRUE(found.has_value());
+        found.value().capacity = s_WaveTail;
+        found.value().speed = 0.0f;
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(system.burstAt(emitter, s_WaveTail - 5u, VectorSingle(1.0f), Pulse()));
+        ASSERT_TRUE(system.burstAt(emitter, 10u, VectorSingle(9.0f), Pulse()));
+        ASSERT_TRUE(system.burstAt(emitter, 8u, VectorSingle(11.0f), Pulse()));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        EXPECT_EQ(system.statistics().rejected, 13u);
+        ASSERT_TRUE(system.resetEmitter(emitter));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.0f).has_value());
+        EXPECT_EQ(test.world.messageCount<Pulse>(), 2u);
+        ASSERT_EQ(test.world.messageCount<Shake>(), s_WaveTail);
+        u32 index = 0u;
+        test.world.consumeMessages<Shake>(lambda[mut index](const Shake hit) -> void{
+            EXPECT_EQ(hit.id, index);
+            if(index < s_WaveTail - 5u)
+                EXPECT_EQ(hit.strength, 1.0f);
+            else
+                EXPECT_EQ(hit.strength, 9.0f);
+            ++index;
+        });
+        ASSERT_TRUE(system.detachGraphics());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyWaveTailEventsMatchHostAfterLateReadback(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -401,6 +445,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, VerifyPositionedGpuBurstsRetainCommittedEvents)
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
 NWB_ADHD_GTEST(ParticleDispatch, SparseReadbackSurvivesResizeAndExplicitSnapshot, VerifySparseReadbackSurvivesResizeAndExplicitSnapshot)
 NWB_ADHD_GTEST(ParticleDispatch, DrawDemandChangesDispatchEligibility, VerifyDrawDemandChangesDispatchEligibility)

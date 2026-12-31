@@ -59,6 +59,66 @@ void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
 }
 
+void VerifyQueuedOriginsAndReset(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerMotion<f32, Drift>(s_Drift));
+    Entity entity = test.world.createEntity();
+    entity.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    mut ParticleEmitterComponent config = found.value();
+    config.program = s_Drift;
+    config.capacity = 6u;
+    config.rate = 4.0f;
+    Shake launch;
+    launch.id = 7u;
+    EXPECT_FALSE(particles.burstAt(emitter, 1u, VectorSingle(bit_cast<f32>(0x7fc00000u)), launch));
+    ASSERT_TRUE(particles.burstAt(emitter, 2u, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), launch));
+    ASSERT_TRUE(particles.burst(emitter, 1u));
+    launch.id = 9u;
+    ASSERT_TRUE(particles.burstAt(emitter, 1u, VectorSingle(-3.0f, 1.0f, 0.0f, 1.0f), launch));
+    ASSERT_TRUE(particles.burstAt(emitter, 1u, VectorSingle(-3.0f, 4.0f, 0.0f, 1.0f)));
+    entity.getComponent<TransformComponent>().position = f32x4(8.0f, 0.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(particles.statistics().burstMessages, 2u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(particles.copyParticles(s_Drift, snapshot));
+    ASSERT_EQ(snapshot.size(), 6u);
+    const Array<f32, 6u> positions(1.0f, 1.0f, 8.0f, -3.0f, -3.0f, 8.0f);
+    for(usize i = 0u; i < snapshot.size(); ++i){
+        EXPECT_EQ(snapshot[i].position.x, positions[i]);
+        EXPECT_EQ(snapshot[i].id, i);
+    }
+    EXPECT_EQ(snapshot[3u].position.y, 1.0f);
+    EXPECT_EQ(snapshot[4u].position.y, 4.0f);
+    ASSERT_TRUE(particles.burst(emitter, 2u, launch));
+    ASSERT_TRUE(particles.resetEmitter(emitter));
+    EXPECT_EQ(config.liveCount(), 0u);
+    ASSERT_TRUE(particles.burstAt(emitter, 3u, VectorSingle(0.0f), launch));
+    ASSERT_TRUE(particles.cancelBursts(emitter));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(config.liveCount(), 0u);
+    u32 order = 0u;
+    test.world.consumeMessages<Shake>(lambda[mut order](const Shake shake) -> void{ order = order * 10u + shake.id; });
+    EXPECT_EQ(order, 79u);
+    ASSERT_TRUE(particles.resetEmitter(emitter));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(config.liveCount(), 0u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    ASSERT_TRUE(particles.copyParticles(s_Drift, snapshot));
+    ASSERT_EQ(snapshot.size(), 1u);
+    EXPECT_EQ(snapshot[0u].id, 0u);
+    EXPECT_EQ(snapshot[0u].position.x, 8.0f);
+    ASSERT_TRUE(entity.removeComponentById<ParticleEmitterComponent>(emitter.instance));
+    EXPECT_FALSE(particles.cancelBursts(emitter));
+    EXPECT_FALSE(particles.resetEmitter(emitter));
+    EXPECT_FALSE(particles.burstAt(emitter, 1u, VectorSingle(0.0f)));
+}
+
 void VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -265,6 +325,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 
 
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
 NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)

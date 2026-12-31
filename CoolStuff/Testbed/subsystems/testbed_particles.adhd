@@ -144,11 +144,10 @@ b8 BurstTestbedSparks(const VectorSingle center, const PrefabRef prefab, const A
         }
         emitter = ParticleEmitterHandle(entity, world.componentInstanceIdAt<ParticleEmitterComponent>(entity, cast<usize>(0u)));
     }
-    world.getComponent<TransformComponent>(emitter.entity).position = f32x4(center.xyz, 1.0f);
     CameraShake shake;
     shake.strength = 0.085f;
     shake.seconds = 0.26f;
-    return particles.value().burst(emitter, s_ExplosionSparks, shake);
+    return particles.value().burstAt(emitter, s_ExplosionSparks, center, shake);
 }
 
 

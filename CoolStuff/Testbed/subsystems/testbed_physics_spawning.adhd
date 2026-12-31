@@ -451,7 +451,7 @@ Expected<VectorSingle> AimTestbedEffect(const b8 settle, mut World world, mut Ve
     if(!settle)
         return camPos + camFwd * 5.0f;
     const VectorSingle ahead = SafeNormalizeVec3(VectorSingle(camFwd.x, 0.0f, camFwd.z, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
-    const VectorSingle origin = camPos + ahead * 3.5f + basis[0u] * 0.9f;
+    const VectorSingle origin = camPos + ahead * 2.75f + basis[0u] * 1.08f;
     ray.origin = f32x4(origin, 0.0f);
     ray.translation = f32x4(0.0f, -40.0f, 0.0f, 0.0f);
     const EcsRayCastHit floor = physicsSystem.value().rayCastClosest(ray);

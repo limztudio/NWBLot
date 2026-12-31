@@ -60,6 +60,59 @@ void VerifySmokeSlidesUnderAnOverhang(){
     EXPECT_EQ(system.statistics().alive, 0u);
 }
 
+void VerifyPlumeTracksSmokeOnlyMovingCollider(){
+    EcsTestWorld test;
+    mut PhysicsSystem physics = test.world.addSystem<PhysicsSystem>(test.world);
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(StartTestbedParticles(test.world));
+    Entity marker = test.world.createEntity();
+    mut TransformComponent transform = marker.addComponent<TransformComponent>();
+    transform.position = f32x4(0.0f, 0.95f, 0.0f, 1.0f);
+    transform.scale = f32x4(0.35f, 0.35f, 0.35f, 0.0f);
+    mut RigidBodyComponent body = marker.addComponent<RigidBodyComponent>();
+    body.type = BodyType::Kinematic;
+    body.driveKinematicFromTransform = true;
+    mut ColliderComponent box = marker.addComponent<ColliderComponent>();
+    box.primaryShape.shapeType = ShapeType::Hull;
+    box.primaryShape.isBox = true;
+    box.primaryShape.halfExtents = f32x4(0.5f, 0.5f, 0.5f, 0.0f);
+    box.primaryShape.maskBits = s_SmokeQueryCategory;
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> settings = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(settings.has_value());
+    settings.value().program = s_SmokePlumeProgram;
+    settings.value().speed = 8.0f;
+    settings.value().lifetime = 2.0f;
+    ASSERT_TRUE(test.world.tick(0.04f).has_value());
+    RayCastInput ray;
+    ray.translation = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(physics.rayCastClosest(ray).hit.hit);
+    ray.filter.categoryBits = s_SmokeQueryCategory;
+    EXPECT_EQ(physics.rayCastClosest(ray).entity, marker.id());
+    ASSERT_TRUE(system.trigger(emitter));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().contacts, 1u);
+    Vector<Particle> puffs;
+    ASSERT_TRUE(system.copyParticles(s_SmokePlumeProgram, puffs));
+    ASSERT_EQ(puffs.size(), 1u);
+    EXPECT_NEAR(puffs[0u].position.y, 0.95f - 0.175f - s_SmokeCollisionRadius - s_SmokeContactSkin, 0.02f);
+
+    marker.getComponent<TransformComponent>().position = f32x4(1.4f, 0.95f, 0.0f, 1.0f);
+    ASSERT_TRUE(test.world.tick(0.05f).has_value());
+    EXPECT_FALSE(physics.rayCastClosest(ray).hit.hit);
+    ray.origin.x = 1.4f;
+    EXPECT_EQ(physics.rayCastClosest(ray).entity, marker.id());
+    ASSERT_TRUE(system.trigger(emitter));
+    ASSERT_TRUE(system.triggerAt(emitter, VectorSingle(1.4f, 0.0f, 0.0f, 1.0f)));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().contacts, 1u);
+    ASSERT_TRUE(system.copyParticles(s_SmokePlumeProgram, puffs));
+    ASSERT_EQ(puffs.size(), 3u);
+    EXPECT_GT(puffs[1u].position.y, 0.9f);
+    EXPECT_LT(puffs[2u].position.y, 0.775f);
+}
+
 void VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs(){
     EcsTestWorld test;
     test.world.addSystem<PhysicsSystem>(test.world);
@@ -228,6 +281,7 @@ void VerifyCameraReplacementCannotInheritPreviousOffset(){
 
 
 NWB_ADHD_GTEST(ParticleSmoke, SlidesUnderAnOverhang, VerifySmokeSlidesUnderAnOverhang)
+NWB_ADHD_GTEST(ParticleSmoke, PlumeTracksSmokeOnlyMovingCollider, VerifyPlumeTracksSmokeOnlyMovingCollider)
 NWB_ADHD_GTEST(ParticleSmoke, ContinuousSmokeRestartsWithoutMovingEarlierPuffs, VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs)
 NWB_ADHD_GTEST(ParticleCamera, DebrisBounceDrivesProjectCamera, VerifyDebrisBounceDrivesProjectCamera)
 NWB_ADHD_GTEST(ParticleCamera, ExplosionBindingsUseProgramNames, VerifyExplosionBindingsUseProgramNames)

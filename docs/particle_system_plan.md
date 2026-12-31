@@ -1,6 +1,6 @@
 # Particle programs
 
-In Testbed, press **H** or select **Spawn → Smoke** to place a continuous plume on the static surface at the center of the view. If the aim ray misses or hits a moving object, Testbed looks for ground ahead and to the right of the camera. Press **H** again to stop emission. Existing puffs finish their lifetimes. A new placement leaves earlier puffs in world space.
+In Testbed, press **H** or select **Spawn → Smoke** to place a continuous plume on the static surface at the center of the view. If the aim ray misses or hits a moving object, Testbed looks for ground ahead and to the right of the camera. Press **H** again to stop emission. Existing puffs finish their lifetimes. A new placement leaves earlier puffs in world space. In the default view, look just to the right of the character. Smoke rises under the [bobbing cube](../CoolStuff/Testbed/assets/entities/floating_marker.nwb) and spreads around it. The cube's kinematic collider follows its transform and accepts the smoke query category (bit 1). The default physics category (bit 0) passes through it.
 
 Press **G** or select **Spawn → Blast** to see the [project programs](../CoolStuff/Testbed/subsystems/testbed_particles.adhd) combine sparks, volumetric smoke, glowing trails and spinning mesh debris at the blast center. A single `CameraShake` accompanies the spark burst. Ground crossings can emit smaller impulses. The project also emits `DebrisImpact` when a swept fragment hits a collider. Its camera system attenuates those impulses by distance, chooses the strongest signal and restores the original pose before the next camera update. Press **R** to reset the scene.
 
@@ -220,6 +220,55 @@ Call `particles.setSmoke(program, density)` to render a motion, event or interac
 [The smoke renderer](../impl/ecs_particles/render/smoke.adhd) gathers live CPU and GPU streams into a common 48 × 48 × 48 grid on the GPU. Each 8 × 8 group of cells reads a common tile mask of nearby puffs. With at least 32 mask words per tile the builder interleaves particles so neighboring threads can fetch consecutive records. Lighting runs in two-cell slices and integrates the extinction above each slice. The grid follows the combined bounds of all active smoke in the world, so very distant plumes reduce spatial resolution. The [shaders](../impl/ecs_particles/render/smoke_kernel.adhd) integrate density along the strongest shadowed directional light. Smoke attenuates itself, and visible opaque surfaces in the G-buffer can shade it along that direction. Other directional, point and spot lights with assigned shadow layers trace their own paths through the volume. Local light rays stop at the light and respect its range and cone. The shadow pass multiplies each affected layer's visibility before deferred lighting, preserving existing surface shadows. A scene without direct lights still shows smoke under ambient illumination.
 
 The camera pass integrates scattering along each viewing ray up to the first opaque surface. It runs after scene composition and before alpha and additive particles. The renderer retains two sets of volume resources for in-flight frames, retiring them when smoke is inactive. No smoke data is copied back for rendering. Collision is independent of appearance. Use `RegisterPhysicsParticles` with a response when the smoke needs to follow scene surfaces.
+
+To create a colliding plume, link `nwb_particle_physics`, register the program after the physics and particle systems are installed, and set the emitter program to `"project/vapor"`. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/smoke.nwb) supplies a working set of emission parameters. The program below uses a fixed collision radius and independent visual growth.
+
+```cpp
+#include <impl/ecs_particles/physics.adhd>
+
+class VaporState{
+    public f32x3u velocity = f32x3u(0.0f);
+}
+
+class Vapor : IParticleProgram<VaporState, NoParticleEvent>{
+    public void spawn(mut Particle p, mut VaporState state, const ParticleSpawn birth)const override{
+        state.velocity = f32x3u(VectorSingle(birth.direction) * birth.speed);
+    }
+
+    public void update(mut Particle p, mut VaporState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        const VectorSingle velocity = VectorSingle(state.velocity, 0.0f);
+        const VectorSingle rise(0.15f, 0.9f, 0.0f, 0.0f);
+        const VectorSingle next = (velocity + rise * dt) / (1.0f + dt);
+        state.velocity = f32x3u(next);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + (velocity + next) * (0.5f * dt));
+        p.size = 0.15f + 0.7f * p.normalizedAge;
+        p.color = f32x4(0.58f, 0.64f, 0.72f, 0.24f * (1.0f - p.normalizedAge));
+    }
+}
+
+NWB_PARTICLE_MOTION(Vapor, VaporState)
+
+class VaporResponse : IParticleResponse<VaporState, NoParticleEvent>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut VaporState state, mut ParticleEvents<NoParticleEvent> events)const override{
+        if(contact.hit){
+            const VectorSingle normal(contact.normal, 0.0f);
+            p.position = f32x3u(contact.center(path) + normal * 0.003f);
+            state.velocity = f32x3u(SlideParticleVelocity(VectorSingle(state.velocity, 0.0f), normal));
+        }
+        return ParticleAction::Keep;
+    }
+}
+
+b8 RegisterVapor(mut World world){
+    const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
+    const Name program = "project/vapor";
+    ParticleCollisionSettings sweep;
+    sweep.radius = 0.05f;
+    return particles.has_value() && RegisterPhysicsParticles<VaporState, NoParticleEvent, Vapor, VaporResponse>(program, sweep, world) && particles.value().setSmoke(program, 1.0f);
+}
+```
+
+To use the same volume without collision queries, register `Vapor` with `particles.registerMotion<VaporState, Vapor>(program)` and call `particles.setSmoke(program, 1.0f)`. That form retains automatic CPU or GPU simulation. World queries run on the CPU. Both forms use the GPU volume for drawing and shadows.
 
 ### Trails
 

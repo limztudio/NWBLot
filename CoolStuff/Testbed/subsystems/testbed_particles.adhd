@@ -15,6 +15,7 @@ const Name s_ExplosionSmokeProgram = "testbed/explosion_smoke";
 const Name s_SmokePlumeProgram = "testbed/smoke";
 const Name s_ExplosionTrailProgram = "testbed/explosion_trails";
 const Name s_ExplosionDebrisProgram = "testbed/explosion_debris";
+const u64 s_SmokeQueryCategory = 2u;
 const f32 s_SmokeCollisionRadius = 0.05f;
 const f32 s_SmokeContactSkin = 0.003f;
 
@@ -113,14 +114,18 @@ class SmokePlume : IParticleProgram<SmokeState, NoParticleEvent>{
 
     public void update(mut Particle p, mut SmokeState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
         const f32 age = p.normalizedAge;
-        const f32 eddy = state.phase + p.age * (1.5f + 1.4f * state.heat);
-        const f32 roll = cast<f32>(p.id) * 0.021f + p.age * 3.5f;
-        const VectorSingle drift(0.88f * Cos(eddy) + 0.6f * Sin(roll) - 0.3f, 1.05f + state.heat, 0.8f * Sin(eddy) + 0.38f * Cos(roll), 0.0f);
-        AdvanceSmokePuff(drift, 1.85f, dt, p, state);
-        const f32 tone = 0.35f + 0.22f * state.heat;
-        const f32 opacity = (0.12f + 0.06f * state.heat) * (1.0f - SmoothStep(0.36f, 1.0f, age));
-        p.size = 0.13f + (0.62f + 0.55f * state.heat) * Sqrt(age);
-        p.color = f32x4(tone * 0.93f, tone, tone * 1.08f, opacity);
+        const u32 group = p.id / 12u;
+        const f32 roll = NwbParticleRandom(p.seed, group, 0u, 6u);
+        const f32 phase = roll * s_ShaderTwoPi + p.age * 1.8f;
+        const f32 eddy = state.phase + p.age * (1.4f + state.heat);
+        const f32 pulse = 0.5f + 0.5f * Sin(phase + age * 2.0f);
+        const f32 curl = 0.28f + 0.8f * age;
+        const VectorSingle drift(0.35f * Cos(eddy) + curl * Sin(phase) - 0.18f, 0.87f + 0.52f * state.heat + 0.38f * pulse, 0.36f * Sin(eddy) + curl * Cos(phase), 0.0f);
+        AdvanceSmokePuff(drift, 1.94f, dt, p, state);
+        const f32 tone = 0.38f + 0.22f * roll + 0.14f * state.heat;
+        const f32 opacity = (0.09f + 0.25f * pulse) * (1.0f - SmoothStep(0.34f, 1.0f, age));
+        p.size = 0.19f + (0.24f + 0.3f * state.heat + 0.12f * pulse) * Sqrt(age);
+        p.color = f32x4(tone * 0.94f, tone, tone * 1.06f, opacity);
     }
 }
 
@@ -134,7 +139,9 @@ class SmokeResponse : IParticleResponse<SmokeState, NoParticleEvent>{
         const VectorSingle spread(Cos(state.phase), 0.0f, Sin(state.phase), 0.0f);
         state.velocity = f32x3u(SlideParticleVelocity(velocity + spread * (pressure * 0.42f), normal));
         state.surface = contact.normal;
-        p.position = f32x3u(contact.center(path) + normal * s_SmokeContactSkin);
+        const VectorSingle center = contact.center(path);
+        const f32 clearance = Dot(center - VectorSingle(contact.point, 0.0f), normal);
+        p.position = f32x3u(center + normal * (s_SmokeContactSkin + Max(0.0f, s_SmokeCollisionRadius - clearance)));
         return ParticleAction::Keep;
     }
 }
@@ -303,6 +310,7 @@ b8 StartTestbedParticles(mut World world){
         return false;
     ParticleCollisionSettings smoke;
     smoke.radius = s_SmokeCollisionRadius;
+    smoke.filter.categoryBits = s_SmokeQueryCategory;
     if(!RegisterPhysicsParticles<SmokeState, NoParticleEvent, ExplosionSmoke, SmokeResponse>(s_ExplosionSmokeProgram, smoke, world)
         || !particles.value().setSmoke(s_ExplosionSmokeProgram, 0.9f)
         || !RegisterPhysicsParticles<SmokeState, NoParticleEvent, SmokePlume, SmokeResponse>(s_SmokePlumeProgram, smoke, world)

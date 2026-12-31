@@ -1,0 +1,230 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/ecs_particles/physics.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_Ray = "particles/tests/ray";
+const Name s_Sweep = "particles/tests/sphere";
+const Name s_Sensor = "particles/tests/sensor";
+const Name s_Masked = "particles/tests/masked";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class Landing{
+    public u32 id = 0u;
+    public EntityID entity = s_InvalidEntityId;
+    public f32 height = 0.0f;
+    public f32 normal = 0.0f;
+    public f32 fraction = 0.0f;
+    public f32 seconds = 0.0f;
+}
+
+class Falling : IParticleProgram<f32, Landing>{
+    public void spawn(mut Particle p, mut f32 state, const ParticleSpawn birth)const override{
+        state = birth.speed;
+    }
+
+    public void update(mut Particle p, mut f32 state, const f32 dt, mut ParticleEvents<Landing> events)const override{
+        p.position = f32x3u(VectorSingle(p.position, 0.0f) - VectorSingle(0.0f, state * dt, 0.0f, 0.0f));
+    }
+}
+
+class StopOnHit : IParticleResponse<f32, Landing>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut f32 state, mut ParticleEvents<Landing> events)const override{
+        if(!contact.hit)
+            return ParticleAction::Keep;
+        Landing landing;
+        landing.id = p.id;
+        landing.entity = contact.entity;
+        landing.height = contact.point.y;
+        landing.normal = contact.normal.y;
+        landing.fraction = contact.fraction;
+        landing.seconds = path.seconds;
+        events.emit(landing);
+        return ParticleAction::Retire;
+    }
+}
+
+class Bounce : IParticleResponse<f32, Landing>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut f32 state, mut ParticleEvents<Landing> events)const override{
+        if(contact.hit){
+            StopOnHit stop;
+            stop.afterStep(path, contact, p, state, events);
+            const VectorSingle start(path.start, 0.0f);
+            const VectorSingle center = start + (VectorSingle(path.end, 0.0f) - start) * contact.fraction;
+            p.position = f32x3u(center + VectorSingle(contact.normal, 0.0f) * 0.01f);
+            state = -state;
+        }
+        return ParticleAction::Keep;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+EntityID CreateParticleObstacle(mut World world, const b8 sensor){
+    Entity entity = world.createEntity();
+    entity.addComponent<TransformComponent>();
+    entity.addComponent<RigidBodyComponent>().type = BodyType::Static;
+    mut ColliderComponent collider = entity.addComponent<ColliderComponent>();
+    collider.primaryShape.shapeType = ShapeType::Sphere;
+    collider.primaryShape.radius = 0.5f;
+    collider.primaryShape.isSensor = sensor;
+    collider.primaryShape.categoryBits = 4u;
+    return entity.id();
+}
+
+ParticleEmitterHandle CreateFallingEmitter(mut World world, const Name program, const f32 speed, const f32 lifetime){
+    Entity entity = world.createEntity();
+    const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> settings = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
+    if(!settings.has_value())
+        return ParticleEmitterHandle();
+    settings.value().program = program;
+    settings.value().capacity = 2048u;
+    settings.value().speed = speed;
+    settings.value().lifetime = lifetime;
+    return handle;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyParticleCastsKeepHitOrderAcrossQueryBatches(){
+    EcsTestWorld test;
+    test.world.addSystem<PhysicsSystem>(test.world);
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    const EntityID sphere = CreateParticleObstacle(test.world, false);
+    ParticleCollisionSettings query;
+    ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    const ParticleEmitterHandle moving = CreateFallingEmitter(test.world, s_Ray, 16.0f, 2.0f);
+    const ParticleEmitterHandle stationary = CreateFallingEmitter(test.world, s_Ray, 0.0f, 2.0f);
+    const VectorSingle center(0.0f, 2.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(particles.burstAt(moving, 510u, center));
+    ASSERT_TRUE(particles.burstAt(moving, 5u, VectorSingle(3.0f, 2.0f, 0.0f, 1.0f)));
+    ASSERT_TRUE(particles.burstAt(moving, 515u, center));
+    ASSERT_TRUE(particles.burstAt(stationary, 1u, center));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().contacts, 1025u);
+    EXPECT_EQ(particles.statistics().retiredEarly, 1025u);
+    EXPECT_EQ(particles.statistics().alive, 6u);
+    EXPECT_EQ(test.world.messageCount<Landing>(), 0u);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    ASSERT_EQ(test.world.messageCount<Landing>(), 1025u);
+    u32 index = 0u;
+    test.world.consumeMessages<Landing>(lambda[mut index, const sphere](const Landing hit) -> void{
+        EXPECT_EQ(hit.entity, sphere);
+        EXPECT_EQ(hit.id, index);
+        EXPECT_NEAR(hit.height, 0.5f, 0.0001f);
+        EXPECT_NEAR(hit.normal, 1.0f, 0.0005f);
+        EXPECT_NEAR(hit.fraction, 0.375f, 0.0001f);
+        EXPECT_EQ(hit.seconds, 0.25f);
+        ++index;
+        if(index == 510u)
+            index += 5u;
+    });
+    EXPECT_EQ(index, 1030u);
+    EXPECT_EQ(particles.statistics().contacts, 0u);
+    Vector<Particle> live;
+    ASSERT_TRUE(particles.copyParticles(s_Ray, live));
+    ASSERT_EQ(live.size(), 6u);
+    EXPECT_EQ(live[0u].id, 510u);
+    EXPECT_EQ(live[4u].id, 514u);
+    EXPECT_EQ(live[0u].position.y, -4.0f);
+    EXPECT_EQ(live[5u].position.y, 2.0f);
+}
+
+void VerifySweptSphereBouncesBeforeItsCenterReachesTheSurface(){
+    EcsTestWorld test;
+    test.world.addSystem<PhysicsSystem>(test.world);
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    const EntityID sphere = CreateParticleObstacle(test.world, false);
+    ParticleCollisionSettings settings;
+    settings.radius = 0.25f;
+    ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, Bounce>(s_Sweep, settings, test.world));
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    const ParticleEmitterHandle falling = CreateFallingEmitter(test.world, s_Sweep, 16.0f, 2.0f);
+    ASSERT_TRUE(particles.burstAt(falling, 1u, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f)));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().contacts, 1u);
+    EXPECT_EQ(particles.statistics().alive, 1u);
+    Vector<Particle> live;
+    ASSERT_TRUE(particles.copyParticles(s_Sweep, live));
+    ASSERT_EQ(live.size(), 1u);
+    EXPECT_NEAR(live[0u].position.y, 0.76f, 0.015f);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    ASSERT_EQ(test.world.messageCount<Landing>(), 1u);
+    test.world.consumeMessages<Landing>(lambda[const sphere](const Landing hit) -> void{
+        EXPECT_EQ(hit.entity, sphere);
+        EXPECT_NEAR(hit.normal, 1.0f, 0.001f);
+        EXPECT_NEAR(hit.fraction, 0.3125f, 0.005f);
+    });
+    EXPECT_EQ(particles.statistics().contacts, 0u);
+    ASSERT_TRUE(particles.copyParticles(s_Sweep, live));
+    ASSERT_EQ(live.size(), 1u);
+    EXPECT_NEAR(live[0u].position.y, 2.76f, 0.015f);
+}
+
+void VerifyFilteredSensorHitSurvivesFinalStep(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ParticleCollisionSettings query;
+    EXPECT_FALSE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
+    test.world.addSystem<PhysicsSystem>(test.world);
+    const EntityID sensor = CreateParticleObstacle(test.world, true);
+    query.radius = -0.1f;
+    EXPECT_FALSE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
+    query.radius = 0.0f;
+    query.filter.broadPhaseLayer = 32u;
+    EXPECT_FALSE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
+    query.filter.broadPhaseLayer = 0u;
+    ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
+    query.hitSensors = true;
+    query.filter.maskBits = 4u;
+    ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Sensor, query, test.world));
+    query.filter.maskBits = 1u;
+    ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Masked, query, test.world));
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    const VectorSingle center(0.0f, 2.0f, 0.0f, 1.0f);
+    ASSERT_TRUE(particles.burstAt(CreateFallingEmitter(test.world, s_Sensor, 16.0f, 0.125f), 1u, center));
+    ASSERT_TRUE(particles.burstAt(CreateFallingEmitter(test.world, s_Ray, 16.0f, 2.0f), 2u, center));
+    ASSERT_TRUE(particles.burstAt(CreateFallingEmitter(test.world, s_Masked, 16.0f, 2.0f), 3u, center));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().contacts, 1u);
+    EXPECT_EQ(particles.statistics().retiredEarly, 0u);
+    EXPECT_EQ(particles.statistics().alive, 5u);
+    test.world.destroyEntity(sensor);
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    ASSERT_EQ(test.world.messageCount<Landing>(), 1u);
+    test.world.consumeMessages<Landing>(lambda[const sensor](const Landing hit) -> void{
+        EXPECT_EQ(hit.entity, sensor);
+        EXPECT_EQ(hit.seconds, 0.125f);
+        EXPECT_NEAR(hit.fraction, 0.75f, 0.0001f);
+    });
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticlePhysics, CastsKeepHitOrderAcrossQueryBatches, VerifyParticleCastsKeepHitOrderAcrossQueryBatches)
+NWB_ADHD_GTEST(ParticlePhysics, SweptSphereBouncesBeforeItsCenterReachesTheSurface, VerifySweptSphereBouncesBeforeItsCenterReachesTheSurface)
+NWB_ADHD_GTEST(ParticlePhysics, FilteredSensorHitSurvivesFinalStep, VerifyFilteredSensorHitSurvivesFinalStep)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -108,6 +108,30 @@ Register this response under its own program name. For example, `particles.regis
 
 An optional `UniquePtr<IParticleQuery>` passed by mutable reference to registration supplies a query implementation. Its `trace` method receives every segment in one batch. Write hits at the corresponding indices. Missing hits default to `hit == false`. Returning false rejects the step and its burst attachments. The system owns the query after successful registration.
 
+### Query scene colliders
+
+Link `nwb_particle_physics` and include [the physics adapter](../impl/ecs_particles/physics.adhd). Install `PhysicsSystem` and `ParticleSystem` in the same world. A project registers the response with `RegisterPhysicsParticles<SparkState, CameraShake, Spark, ImpactResponse>(name, settings, world)`. Use a separate registration name when sharing a program with a visual-only effect.
+
+```cpp
+class ImpactResponse : IParticleResponse<SparkState, CameraShake>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut SparkState state, mut ParticleEvents<CameraShake> events)const override{
+        if(!contact.hit)
+            return ParticleAction::Keep;
+        CameraShake shake;
+        shake.strength = 0.12f;
+        shake.seconds = 0.08f;
+        events.emit(shake);
+        return ParticleAction::Retire;
+    }
+}
+```
+
+`ParticleCollisionSettings.radius` defaults to zero for a point ray. A positive radius sweeps a sphere in world units. The adapter queries the full movement segment, skips stationary particles and reports the closest hit. It supports `filter`, `ignoreBodyId`, `ignoreShapeId`, `hitSensors` and `useCustomFilter`. Invalid radii, invalid layers and missing systems fail registration.
+
+A hit includes the contact point, unit normal, fraction along the movement and the entity ID when available. For a bounce, move the particle center to the interpolated position at that fraction and change its velocity in the custom state. The response owns restitution and any remaining motion. The query does not apply forces to rigid bodies. Check `world.alive` before acting on a stored entity ID in a later tick.
+
+Run `python -m launcher run nwb_particle_physics_tests --config dbg` for [batch ordering, sensor filters, terminal hits and bounce checks](../tests/unit/particles/physics/cases.adhd).
+
 ## Configure an emitter in a scene or prefab
 
 Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) uses the following arrangement.

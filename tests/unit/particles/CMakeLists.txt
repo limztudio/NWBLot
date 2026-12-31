@@ -11,3 +11,7 @@ target_link_libraries(nwb_particle_tests PRIVATE nwb_assets_particles)
 target_compile_definitions(nwb_particle_tests PRIVATE NWB_PARTICLE_KERNEL_DIR="${CMAKE_BINARY_DIR}/adhd_gen/nwb_particles/impl/particles")
 nwb_particle_test_target(nwb_particle_draw_tests nwb_particle_render impl/ecs_particles/render "${CMAKE_CURRENT_LIST_DIR}/render/*.adhd")
 target_link_libraries(nwb_particle_draw_tests PRIVATE nwb_particle_render)
+
+nwb_declare_gtest_executable(nwb_particle_physics_tests)
+nwb_target_adhd_sources(nwb_particle_physics_tests NAMESPACE "NWB::Tests::ParticlePhysics" SOURCES "${CMAKE_CURRENT_LIST_DIR}/physics/cases.adhd")
+target_link_libraries(nwb_particle_physics_tests PRIVATE nwb_particle_physics)

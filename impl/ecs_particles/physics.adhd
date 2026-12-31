@@ -1,0 +1,167 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "system.adhd"
+
+#include <impl/ecs_physics/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_ParticleCastBatch = 512u;
+
+class ParticleCollisionSettings{
+    public f32 radius = 0.0f;
+    public Filter filter;
+    public BodyId ignoreBodyId;
+    public ShapeId ignoreShapeId;
+    public b8 hitSensors = false;
+    public b8 useCustomFilter = true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticlePhysicsQuery : IParticleQuery, NoCopy{
+    public ParticlePhysicsQuery(const ParticleCollisionSettings settings, const ShapeProxy sphere){
+        this.m_settings = settings;
+        this.m_sphere = sphere;
+    }
+
+
+    public b8 trace(mut World world, const Span<ParticleTravel> paths, mut Span<ParticleContact> contacts)override{
+        const Optional<mut PhysicsSystem> physics = world.borrowSystem<PhysicsSystem>();
+        if(!physics.has_value() || paths.size() != contacts.size())
+            return false;
+        const b8 sweep = this.m_settings.radius > 0.0f;
+        const usize capacity = Min(paths.size(), s_ParticleCastBatch);
+        this.m_lanes.reserve(capacity);
+        if(sweep){
+            this.m_casts.reserve(capacity);
+            this.m_probes.reserve(capacity);
+        }
+        else
+            this.m_rays.reserve(capacity);
+
+        for(usize first = 0u; first < paths.size(); first += s_ParticleCastBatch){
+            this.m_lanes.clear();
+            this.m_rays.clear();
+            this.m_casts.clear();
+            const usize end = Min(first + s_ParticleCastBatch, paths.size());
+            for(usize i = first; i < end; ++i){
+                const VectorSingle start(paths[i].start, 0.0f);
+                const VectorSingle delta = VectorSingle(paths[i].end, 0.0f) - start;
+                const f32 distanceSquared = LengthSq(delta);
+                if(!IsFinite(distanceSquared))
+                    return false;
+                if(distanceSquared == 0.0f)
+                    continue;
+                this.m_lanes.push_back(i);
+                if(sweep){
+                    ShapeCastInput input;
+                    input.originTransform.position = f32x4(start);
+                    input.translation = f32x4(delta);
+                    input.filter = this.m_settings.filter;
+                    input.ignoreBodyId = this.m_settings.ignoreBodyId;
+                    input.ignoreShapeId = this.m_settings.ignoreShapeId;
+                    input.hitSensors = this.m_settings.hitSensors;
+                    input.useCustomFilter = this.m_settings.useCustomFilter;
+                    this.m_casts.push_back(input);
+                }
+                else{
+                    RayCastInput input;
+                    input.origin = f32x4(start);
+                    input.translation = f32x4(delta);
+                    input.filter = this.m_settings.filter;
+                    input.ignoreBodyId = this.m_settings.ignoreBodyId;
+                    input.ignoreShapeId = this.m_settings.ignoreShapeId;
+                    input.hitSensors = this.m_settings.hitSensors;
+                    input.useCustomFilter = this.m_settings.useCustomFilter;
+                    this.m_rays.push_back(input);
+                }
+            }
+            if(this.m_lanes.empty())
+                continue;
+            if(sweep){
+                while(this.m_probes.size() < this.m_casts.size())
+                    this.m_probes.push_back(this.m_sphere);
+                physics.value().shapeCastBatch(Span<ShapeProxy>(this.m_probes.data(), this.m_casts.size()), Span<ShapeCastInput>(this.m_casts), this.m_sweepHits);
+                if(!this.record<EcsShapeCastHit>(world, Span<EcsShapeCastHit>(this.m_sweepHits), contacts))
+                    return false;
+            }
+            else{
+                physics.value().rayCastBatch(Span<RayCastInput>(this.m_rays), this.m_rayHits);
+                if(!this.record<EcsRayCastHit>(world, Span<EcsRayCastHit>(this.m_rayHits), contacts))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+
+    private b8 record<Hit>(const World world, const Span<Hit> results, mut Span<ParticleContact> contacts)const{
+        if(results.size() != this.m_lanes.size())
+            return false;
+        for(usize i = 0u; i < results.size(); ++i){
+            const Hit result = results[i];
+            if(!result.hit.hit)
+                continue;
+            const f32x4 surfacePoint = result.hit.point;
+            const f32x4 surfaceNormal = result.hit.normal;
+            const VectorSingle point(surfacePoint);
+            const VectorSingle normal = VectorSingle(VectorSingle(surfaceNormal).xyz, 0.0f);
+            const f32 squared = LengthSq(normal);
+            const f32 fraction = result.hit.fraction;
+            if(!IsFinite(point) || !IsFinite(squared) || squared <= 0.0f || !IsFinite(fraction) || fraction < 0.0f || fraction > 1.0f)
+                return false;
+            mut ParticleContact contact = contacts[this.m_lanes[i]];
+            contact.hit = true;
+            contact.point = f32x3u(point);
+            contact.normal = f32x3u(normal * Rsqrt(squared));
+            contact.fraction = fraction;
+            if(result.entity.valid() && world.alive(result.entity))
+                contact.entity = result.entity;
+        }
+        return true;
+    }
+
+
+    private ParticleCollisionSettings m_settings;
+    private ShapeProxy m_sphere;
+    private Vector<usize> m_lanes;
+    private Vector<RayCastInput> m_rays;
+    private Vector<EcsRayCastHit> m_rayHits;
+    private Vector<ShapeCastInput> m_casts;
+    private Vector<ShapeProxy> m_probes;
+    private Vector<EcsShapeCastHit> m_sweepHits;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 RegisterPhysicsParticles<S, E, Program : IParticleProgram<S, E>, Response : IParticleResponse<S, E>>(const Name name, const ParticleCollisionSettings settings, mut World world){
+    if(!IsFinite(settings.radius) || settings.radius < 0.0f || !settings.filter.isValid())
+        return false;
+    const Optional<mut ParticleSystem> system = world.borrowSystem<ParticleSystem>();
+    if(!system.has_value() || !world.borrowSystem<PhysicsSystem>().has_value())
+        return false;
+    ShapeProxy proxy;
+    if(settings.radius > 0.0f){
+        const Expected<SphereShape> sphere = MakeSphereShape(VectorSingle(0.0f), settings.radius);
+        if(!sphere.has_value())
+            return false;
+        proxy = MakeSphereProxy(sphere.value());
+    }
+    UniquePtr<IParticleQuery> query = MakeUnique<ParticlePhysicsQuery>(world.arena(), settings, proxy);
+    if(!query.valid())
+        return false;
+    return system.value().registerInteractive<S, E, Program, Response>(name, query);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1987,9 +1987,13 @@ class PhysicsWorld{
         this.rayCastAllImpl(input, queryFilter, outHits);
     }
 
+    private b8 hasCastFilterCallbacks()const{
+        return this.m_customFilterCallback.has_value() || this.m_triangleFilterCallback.has_value() || this.m_subShapeFilterCallback.has_value();
+    }
+
     private void executeCastBatch<THit, CastFn>(const usize count, const CastFn castAt, mut Vector<THit> outHits)const{
         outHits.resize(count);
-        if(count >= 128u && this.m_enableParallelCpu && !this.m_customFilterCallback.has_value() && !this.m_triangleFilterCallback.has_value() && !this.m_subShapeFilterCallback.has_value() && SharedCpuTaskScheduler().isParallelEnabled()){
+        if(count >= 128u && this.m_enableParallelCpu && !this.hasCastFilterCallbacks() && SharedCpuTaskScheduler().isParallelEnabled()){
             mut Span<THit> hits(outHits);
             const usize grain = ComputePhysicsGrain(count, 16u);
             parallel_for(usize i = 0u; i < count; i += grain){
@@ -2256,42 +2260,58 @@ class PhysicsWorld{
         mut ShapeCastHit best
     )const;
 
-    public void gatherCandidateShapesAabb(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, mut Vector<u32> outShapeIds)const{
-        outShapeIds.clear();
+    private b8 visitCandidateShapesAabb<Visitor>(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const Visitor visit)const{
         const u64 queryMask = this.broadPhaseQueryMask(filter);
         const u32 queryLayerMask = this.broadPhaseQueryLayerMask(filter);
         if(queryMask == 0u || queryLayerMask == 0u)
-            return;
+            return true;
         u8 reqNodeFlags = s_TreeNodeHasNonSensor;
         if(hitSensors)
             reqNodeFlags = 0u;
         const Aabb3D queryBox(queryMin, queryMax);
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
+        b8 complete = true;
+        const auto accept = lambda[const this, const filter, const ignoreBodyId, const ignoreShapeId, const hitSensors, const emptyFilter, const visit, mut complete](const u32 shapeIdx) -> b8{
+            if(this.passesQueryShapeFilter(shapeIdx, filter, ignoreBodyId, ignoreShapeId, hitSensors, true, emptyFilter))
+                complete = visit(shapeIdx);
+            return complete;
+        };
         for(usize t = 0u; t < s_TreeCount; ++t){
-            this.m_broadPhase.trees[t].queryAabbFiltered(
-                queryBox,
-                queryMask,
-                queryLayerMask,
-                reqNodeFlags,
-                lambda[const this, const t, const filter, const ignoreBodyId, const ignoreShapeId, const hitSensors, const emptyFilter, mut outShapeIds](const u32 proxyId, const u32 shapeIdx) -> b8{
-                    if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
-                        return true;
-                    if(this.passesQueryShapeFilter(shapeIdx, filter, ignoreBodyId, ignoreShapeId, hitSensors, true, emptyFilter))
-                        outShapeIds.push_back(shapeIdx);
-                    return true;
+            this.m_broadPhase.trees[t].queryAabbFiltered(queryBox, queryMask, queryLayerMask, reqNodeFlags,
+                lambda[const this, const t, const accept](const u32 proxyId, const u32 shapeIdx) -> b8{
+                    return this.isAwakeShapeDuringDirtyTree(t, shapeIdx) || accept(shapeIdx);
                 });
+            if(!complete)
+                return false;
         }
-        this.queryAwakeShapesAabb(
-            queryMin,
-            queryMax,
-            queryMask,
-            queryLayerMask,
-            reqNodeFlags,
-            lambda[const this, const filter, const ignoreBodyId, const ignoreShapeId, const hitSensors, const emptyFilter, mut outShapeIds](const u32 shapeIdx) -> b8{
-                if(this.passesQueryShapeFilter(shapeIdx, filter, ignoreBodyId, ignoreShapeId, hitSensors, true, emptyFilter))
-                    outShapeIds.push_back(shapeIdx);
+        this.queryAwakeShapesAabb(queryMin, queryMax, queryMask, queryLayerMask, reqNodeFlags, accept);
+        return complete;
+    }
+
+    public void gatherCandidateShapesAabb(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, mut Vector<u32> outShapeIds)const{
+        outShapeIds.clear();
+        this.visitCandidateShapesAabb(queryMin, queryMax, filter, hitSensors, ignoreBodyId, ignoreShapeId,
+            lambda[mut outShapeIds](const u32 shapeIdx) -> b8{
+                outShapeIds.push_back(shapeIdx);
                 return true;
             });
+    }
+
+    public Optional<usize> tryGatherCastBounds(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, mut Span<Aabb3D> bounds)const{
+        if(this.hasCastFilterCallbacks())
+            return Optional<usize>();
+        usize count = 0u;
+        const b8 complete = this.visitCandidateShapesAabb(queryMin, queryMax, filter, hitSensors, ignoreBodyId, ignoreShapeId,
+            lambda[const this, mut bounds, mut count](const u32 shapeIdx) -> b8{
+                if(count == bounds.size())
+                    return false;
+                bounds[count] = this.m_shapes[shapeIdx].aabb;
+                ++count;
+                return true;
+            });
+        if(!complete)
+            return Optional<usize>();
+        return Optional<usize>(count);
     }
 
     public ShapeCastHit shapeCastClosestInCandidates(const ShapeProxyView queryView, const ShapeCastInput input, const Span<u32> candidateShapeIds, const Span<u32> excludedShapeIndices)const;
@@ -2372,6 +2392,10 @@ class PhysicsWorld{
     public void shapeCastAll(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback, mut Vector<ShapeCastHit> outHits)const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.shapeCastAllImpl(queryProxy, input, queryFilter, outHits);
+    }
+
+    public void shapeCastBatch(const ShapeProxyView queryView, const Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
+        this.executeCastBatch(inputs.size(), lambda[const this, const queryView, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosestView(queryView, inputs[i]); }, outHits);
     }
 
     public void shapeCastBatch(const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{

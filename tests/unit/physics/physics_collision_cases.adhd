@@ -1240,6 +1240,18 @@ void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
         const BodyId target = world.createBody(bodyDef).value();
         ASSERT_TRUE(world.createSphereShape(target, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
     }
+    const VectorSingle low(-1.0f, -1.0f, -1.0f, 0.0f);
+    const VectorSingle high(31.0f, 1.0f, 1.0f, 0.0f);
+    Array<Aabb3D, 16u> bounds;
+    mut Span<Aabb3D> boxes(bounds);
+    const Optional<usize> count = world.tryGatherCastBounds(low, high, Filter(), false, BodyId(), ShapeId(), boxes);
+    ASSERT_TRUE(count.has_value());
+    EXPECT_EQ(count.value(), bounds.size());
+    mut Span<Aabb3D> shortList = boxes.subspan(0u, bounds.size() - 1u);
+    EXPECT_FALSE(world.tryGatherCastBounds(low, high, Filter(), false, BodyId(), ShapeId(), shortList).has_value());
+    const Optional<usize> empty = world.tryGatherCastBounds(VectorSingle(15.0f, 2.0f, 0.0f, 0.0f), VectorSingle(17.0f, 3.0f, 0.0f, 0.0f), Filter(), false, BodyId(), ShapeId(), boxes);
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_EQ(empty.value(), 0u);
     Vector<RayCastInput> rays;
     Vector<ShapeCastInput> casts;
     Vector<ShapeProxy> probes;
@@ -1260,10 +1272,13 @@ void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
     }
     Vector<RayCastHit> rayHits;
     Vector<ShapeCastHit> castHits;
+    Vector<ShapeCastHit> sharedHits;
     for(u32 pass = 0u; pass < 2u; ++pass){
         world.setCpuParallelEnabled(pass != 0u);
         world.rayCastBatch(Span<RayCastInput>(rays), rayHits);
         world.shapeCastBatch(Span<ShapeProxy>(probes), Span<ShapeCastInput>(casts), castHits);
+        world.shapeCastBatch(MakeShapeProxyView(probe), Span<ShapeCastInput>(casts), sharedHits);
+        ASSERT_EQ(sharedHits.size(), casts.size());
         ASSERT_EQ(rayHits.size(), rays.size());
         ASSERT_EQ(castHits.size(), casts.size());
         for(usize i = 0u; i < rays.size(); ++i){
@@ -1275,21 +1290,33 @@ void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
             EXPECT_TRUE(castHits[i].shapeId == castHit.shapeId);
             EXPECT_FLOAT_EQ(rayHits[i].fraction, ray.fraction);
             EXPECT_FLOAT_EQ(castHits[i].fraction, castHit.fraction);
+            EXPECT_EQ(sharedHits[i].hit, castHit.hit);
+            EXPECT_TRUE(sharedHits[i].shapeId == castHit.shapeId);
+            EXPECT_FLOAT_EQ(sharedHits[i].fraction, castHit.fraction);
         }
     }
     const ThreadId owner = QueryCurrentThreadId();
-    world.setCustomFilterCallback(lambda[const owner](const ShapeId ignored, const ShapeId candidate) -> b8{
+    u32 callbacks = 0u;
+    world.setCustomFilterCallback(lambda[const owner, mut callbacks](const ShapeId ignored, const ShapeId candidate) -> b8{
+        ++callbacks;
         EXPECT_EQ(QueryCurrentThreadId(), owner);
         return false;
     });
+    EXPECT_FALSE(world.tryGatherCastBounds(low, high, Filter(), false, BodyId(), ShapeId(), boxes).has_value());
+    EXPECT_EQ(callbacks, 0u);
     world.rayCastBatch(Span<RayCastInput>(rays), rayHits);
     world.shapeCastBatch(Span<ShapeProxy>(probes), Span<ShapeCastInput>(casts), castHits);
+    world.shapeCastBatch(MakeShapeProxyView(probe), Span<ShapeCastInput>(casts), sharedHits);
+    EXPECT_GT(callbacks, 0u);
     for(usize i = 0u; i < rays.size(); ++i){
+        EXPECT_FALSE(sharedHits[i].hit);
         EXPECT_FALSE(rayHits[i].hit);
         EXPECT_FALSE(castHits[i].hit);
     }
     world.rayCastBatch(Span<RayCastInput>(), rayHits);
     world.shapeCastBatch(Span<ShapeProxy>(), Span<ShapeCastInput>(casts), castHits);
+    world.shapeCastBatch(MakeShapeProxyView(probe), Span<ShapeCastInput>(), sharedHits);
+    EXPECT_TRUE(sharedHits.empty());
     EXPECT_TRUE(rayHits.empty());
     EXPECT_TRUE(castHits.empty());
 }

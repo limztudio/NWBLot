@@ -61,7 +61,7 @@ class ReflectionFrameParameters{
     public GpuBuffer<u32> deferredQueue;
     public u32 refractionRectMinXY = 0u;
     public u32 refractionRectMaxXY = 0xffffffffu;
-    public u32 reserved0 = 0u;
+    public GpuBuffer<u32x4u> homogeneousMedia;
     public u32 reserved1 = 0u;
     public u32 reserved2 = 0u;
     public Array<f32x4, s_ShaderReflectionScreenMipLutSize> depthMipDimAndInv;

@@ -23,6 +23,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle deferredQueue;
     public BufferHandle opticalInitialHits;
     public BufferHandle shadeRecords;
+    public BufferHandle homogeneousMedia;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle stageIndirectArgs;
@@ -31,6 +32,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle glassDeferredQueue;
     public BufferHandle glassOpticalInitialHits;
     public BufferHandle glassShadeRecords;
+    public BufferHandle glassHomogeneousMedia;
     public BufferHandle glassCounters;
     public BufferHandle glassIndirectArgs;
     public BufferHandle glassStageIndirectArgs;
@@ -43,6 +45,8 @@ class ReflectionFrameSnapshot{
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> hardwareVariant;
     public b8 hardwarePipelineReady = false;
     public b8 shadePipelineReady = false;
+    public b8 precomputeMediaPipelineReady = false;
+    public u32 opticalInstanceCount = 0u;
     public ReflectionDepthPyramidSnapshot depthPyramid;
     public RayTracingSceneGraphResources scene;
     public ReflectionStatisticsReadbackSnapshot statistics = ReflectionStatisticsReadbackSnapshot();
@@ -62,7 +66,7 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.shadePipelineReady;
+        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.shadePipelineReady && this.precomputeMediaPipelineReady;
     }
 
     public b8 usesSplitCsgOpticalHardware()const{
@@ -76,6 +80,7 @@ class ReflectionFrameSnapshot{
         glass.deferredQueue = this.glassDeferredQueue;
         glass.opticalInitialHits = this.glassOpticalInitialHits;
         glass.shadeRecords = this.glassShadeRecords;
+        glass.homogeneousMedia = this.glassHomogeneousMedia;
         glass.counters = this.glassCounters;
         glass.indirectArgs = this.glassIndirectArgs;
         glass.stageIndirectArgs = this.glassStageIndirectArgs;
@@ -95,6 +100,7 @@ class ReflectionFrameSnapshot{
             && this.deferredQueue.valid()
             && this.opticalInitialHits.valid()
             && this.shadeRecords.valid()
+            && this.homogeneousMedia.valid()
             && this.counters.valid()
             && this.indirectArgs.valid()
             && this.stageIndirectArgs.valid()
@@ -104,6 +110,7 @@ class ReflectionFrameSnapshot{
             && this.glassDeferredQueue.valid()
             && this.glassOpticalInitialHits.valid()
             && this.glassShadeRecords.valid()
+            && this.glassHomogeneousMedia.valid()
             && this.glassCounters.valid()
             && this.glassIndirectArgs.valid()
             && this.glassStageIndirectArgs.valid()
@@ -115,6 +122,8 @@ class ReflectionFrameSnapshot{
             && this.classifyArgsDescriptor.valid()
             && this.parameters.deferredQueue.valid()
             && this.glassParameters.deferredQueue.valid()
+            && this.parameters.homogeneousMedia.valid()
+            && this.glassParameters.homogeneousMedia.valid()
             && this.classifyPipelineReady
             && this.buildArgsPipelineReady
             && this.depthPyramid.valid()

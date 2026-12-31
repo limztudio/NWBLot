@@ -277,6 +277,11 @@
 #define NWB_OPTICAL_NO_UNSPECIFIED 0
 #endif
 
+#if NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED && !NWB_REFLECTION_OPTICAL_FAST
+#define NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA 1
+#define NWB_RT_GEOMETRY_HIT_ONLY 1
+#endif
+
 #if NWB_REFLECTION_DEFERRED_SHADE || NWB_REFLECTION_OPTICAL_CSG_FAST
 #if NWB_REFLECTION_OPTICAL_FAST
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
@@ -1624,6 +1629,9 @@ class ReflectionResolveHwPipeline{
             config.maxQueries = params.maxOpticalQueries;
             config.minDistance = surfaceBias;
             config.maxDistance = params.maxRayDistance;
+#if NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
+            config.homogeneousMedia = params.homogeneousMedia;
+#endif
 
             NwbReflectionOpticalEnvOnlyProvider provider;
             provider.frameParameters = frameParameters;
@@ -1906,6 +1914,9 @@ class ReflectionResolveHwPipeline{
             config.maxQueries = params.maxOpticalQueries;
             config.minDistance = surfaceBias;
             config.maxDistance = params.maxRayDistance;
+#if NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
+            config.homogeneousMedia = params.homogeneousMedia;
+#endif
 
             if(!hasResumeState){
                 exterior = NwbOpticalSegmentProvenExterior(config.opticalScene.slot, traceOrigin, surfaceDirection, config.minDistance, config.maxDistance, config.maxQueries);

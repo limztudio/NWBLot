@@ -206,7 +206,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(const GpuAccelStruct tlas, 
 #endif
 }
 
-#if !NWB_RT_NO_GEOMETRY_MATRIX
+#if !NWB_RT_NO_GEOMETRY_MATRIX && !NWB_RT_GEOMETRY_HIT_ONLY
 NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
     const GpuAccelStruct tlas,
     const u32 instanceMaterialHeapSlot,

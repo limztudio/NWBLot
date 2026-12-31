@@ -29,6 +29,10 @@
 #define NWB_OPTICAL_NO_UNSPECIFIED 0
 #endif
 
+#ifndef NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
+#define NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -59,6 +63,9 @@ class NwbOpticalTraceConfig{
     public u32 maxQueries = 0u;
     public f32 minDistance = 0.0f;
     public f32 maxDistance = 0.0f;
+#if NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
+    public const GpuBuffer<u32x4u> homogeneousMedia;
+#endif
 }
 
 class NwbOpticalTraceResult{

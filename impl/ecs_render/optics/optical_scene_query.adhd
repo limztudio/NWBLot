@@ -5,7 +5,9 @@
 #include "impl/graphics/common/shader_math.adhd"
 #include "optical_media.adhd"
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
+#if !NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
 #include "impl/ecs_render/material/surface_dispatch.adhd"
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,6 +27,7 @@ b8 NwbOpticalReadInstance(const NwbOpticalTraceConfig config, const u32 instance
     return true;
 }
 
+#if !NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
 b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
     medium.ior = cast<f32>(surface.refractionIor);
     const VectorSingle absorptionTint = VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f);
@@ -36,8 +39,24 @@ b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMed
     medium.absorption = f16x4(absorption.x, absorption.y, absorption.z, 0.0h);
     return true;
 }
+#endif
 
 b8 NwbOpticalLoadHomogeneousMedium(const NwbOpticalTraceConfig config, const VectorSingle origin, const VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
+#if NWB_OPTICAL_PRECOMPUTED_HOMOGENEOUS_MEDIA
+    if(!config.homogeneousMedia.valid() || medium.instance >= config.opticalInstanceCount){
+        result.termination = s_ShaderOpticalTerminationUnsupported;
+        return false;
+    }
+    const u32x4u packed = config.homogeneousMedia.loadUniform(medium.instance);
+    if(packed.w == 0u){
+        result.termination = s_ShaderOpticalTerminationUnsupported;
+        return false;
+    }
+    medium.ior = bit_cast<f32>(packed.x);
+    const VectorHalf unpackedAbs = NwbUnpackHalf4Half(u32x2u(packed.y, packed.z));
+    medium.absorption = f16x4(unpackedAbs.x, unpackedAbs.y, unpackedAbs.z, 0.0h);
+    return true;
+#else
     const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(medium.instance);
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
@@ -51,6 +70,7 @@ b8 NwbOpticalLoadHomogeneousMedium(const NwbOpticalTraceConfig config, const Vec
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
     return NwbOpticalSetMediumProperties(surface, medium, result);
+#endif
 }
 
 

@@ -275,6 +275,7 @@ class ReflectionOpticalBatch{
     public BufferHandle deferredQueue;
     public BufferHandle opticalInitialHits;
     public BufferHandle shadeRecords;
+    public BufferHandle homogeneousMedia;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle stageArgs;
@@ -285,6 +286,7 @@ class ReflectionOpticalBatch{
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> opticalFastHardwareVariant;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> opticalStreamHardwareVariant;
     public ReflectionResolveHwPipeline::NwbReflectionHwVariant hardwareVariant;
+    public u32 opticalInstanceCount;
     public b8 splitCsg;
     public b8 writeOpaque;
     public b8 writeGlass;
@@ -297,6 +299,7 @@ class ReflectionOpticalBatch{
         this.deferredQueue = frame.deferredQueue;
         this.opticalInitialHits = frame.opticalInitialHits;
         this.shadeRecords = frame.shadeRecords;
+        this.homogeneousMedia = frame.homogeneousMedia;
         this.counters = frame.counters;
         this.indirectArgs = frame.indirectArgs;
         this.stageArgs = frame.stageIndirectArgs;
@@ -304,6 +307,7 @@ class ReflectionOpticalBatch{
         this.frameParametersDescriptor = frame.frameParametersDescriptor;
         this.tlas = frame.scene.tlas;
         this.fastHardwareVariant = frame.fastHardwareVariant.value();
+        this.opticalInstanceCount = frame.opticalInstanceCount;
         this.splitCsg = frame.usesSplitCsgOpticalHardware();
         if(this.splitCsg){
             this.opticalFastHardwareVariant = frame.opticalFastHardwareVariant;
@@ -363,7 +367,8 @@ void TransitionReflectionOpticalStage(
     const b8 initialHitsRead,
     const b8 shadeRecordsWrite,
     const b8 shadeRecordsRead,
-    const b8 transitionQueue
+    const b8 transitionQueue,
+    const b8 transitionMediaRead
 ){
     commands.beginBarrierBatch();
     commands.setBufferState(resources.counters.deref(), ResourceStates::UnorderedAccess);
@@ -386,6 +391,8 @@ void TransitionReflectionOpticalStage(
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::ShaderResource);
     else if(shadeRecordsWrite)
         commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::UnorderedAccess);
+    if(transitionMediaRead)
+        commands.setBufferState(resources.homogeneousMedia.deref(), ResourceStates::ShaderResource);
     commands.endBarrierBatch();
 }
 
@@ -407,27 +414,33 @@ b8 RecordReflectionOpticalTrace(mut GpuKernelCommandContext ctx, const Reflectio
     commands.setBufferState(resources.deferredQueue.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(resources.shadeRecords.deref(), ResourceStates::UnorderedAccess);
     commands.setBufferState(resources.stageArgs.deref(), ResourceStates::UnorderedAccess);
+    commands.setBufferState(resources.homogeneousMedia.deref(), ResourceStates::UnorderedAccess);
     commands.endBarrierBatch();
+    if(resources.opticalInstanceCount > 0u && resources.opticalInstanceCount <= s_ShaderReflectionHomogeneousMediaCapacity){
+        const u32 mediaGroups = DivideUpWrapping(resources.opticalInstanceCount, s_ShaderReflectionTraceGroupSize);
+        if(!GpuDispatchGroups(ctx, ReflectionPrecomputeOpticalMediaPipeline, mediaGroups, 1u, 1u, resources.frameParametersDescriptor))
+            return false;
+    }
     if(!RecordReflectionOpticalStage(ctx, resources, resources.fastHardwareVariant, false, 0u, 0u, s_TimingScopeReflectionHardwareFast))
         return false;
     if(!resources.splitCsg){
-        TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, false, true, false, true);
+        TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, false, true, false, true, true);
         if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, true, 0u, 0u, s_TimingScopeReflectionHardwareDeferred))
             return false;
-        TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, true, false, false, false, true, false);
+        TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, true, false, false, false, true, false, false);
         return RecordReflectionShadeStage(ctx, resources);
     }
 
-    TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes, false, true, false, false, false, true);
+    TransitionReflectionOpticalStage(commands, resources, 0u, s_ReflectionStageIndirectArgumentStrideBytes, false, true, false, false, false, true, true);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalFastHardwareVariant.value(), true, 0u, 0u, s_TimingScopeReflectionHardwareOpticalFast))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes, s_ReflectionStageIndirectArgumentStrideBytes * 2u, false, true, false, false, false, true);
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes, s_ReflectionStageIndirectArgumentStrideBytes * 2u, false, true, false, false, false, true, false);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.opticalStreamHardwareVariant.value(), true, s_ReflectionStageIndirectArgumentStrideBytes, 0u, s_TimingScopeReflectionHardwareOpticalStream))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 2u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, true, false, false, true);
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 2u, s_ReflectionStageIndirectArgumentStrideBytes * 3u, true, false, true, false, false, true, false);
     if(!RecordReflectionOpticalStage(ctx, resources, resources.hardwareVariant, true, s_ReflectionStageIndirectArgumentStrideBytes * 2u, 1u, s_TimingScopeReflectionHardwareDeferred))
         return false;
-    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, false, false, false, false, true, false);
+    TransitionReflectionOpticalStage(commands, resources, s_ReflectionStageIndirectArgumentStrideBytes * 3u, 0u, false, false, false, false, true, false, false);
     return RecordReflectionShadeStage(ctx, resources);
 }
 
@@ -439,6 +452,7 @@ b8 DeclareReflectionHardwareResolveChain(
     const GpuGraphResourceId deferredQueue,
     const GpuGraphResourceId initialHits,
     const GpuGraphResourceId shadeRecords,
+    const GpuGraphResourceId homogeneousMedia,
     const GpuGraphResourceId args,
     const GpuGraphResourceId stageArgs,
     const GpuGraphResourceId feedbackCurrent,
@@ -500,6 +514,7 @@ b8 DeclareReflectionHardwareResolveChain(
         uses.push_back(ReadWriteUse(deferredQueue, ResourceStates::UnorderedAccess));
         uses.push_back(WriteUse(stageArgs, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteUse(shadeRecords, ResourceStates::UnorderedAccess));
+        uses.push_back(ReadWriteUse(homogeneousMedia, ResourceStates::UnorderedAccess));
         if(splitCsg)
             uses.push_back(ReadWriteUse(initialHits, ResourceStates::UnorderedAccess));
     }
@@ -612,6 +627,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const auto deferredQueueResult = FindOrImportBuffer(graph, resources.deferredQueue, s_ReflectionBufferLabel);
     const auto initialHitsResult = FindOrImportBuffer(graph, resources.opticalInitialHits, s_ReflectionBufferLabel);
     const auto shadeRecordsResult = FindOrImportBuffer(graph, resources.shadeRecords, s_ReflectionBufferLabel);
+    const auto homogeneousMediaResult = FindOrImportBuffer(graph, resources.homogeneousMedia, s_ReflectionBufferLabel);
     const auto argsResult = FindOrImportBuffer(graph, resources.indirectArgs, s_ReflectionBufferLabel);
     if(
         !glassRadianceResult.has_value()
@@ -621,6 +637,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         || !deferredQueueResult.has_value()
         || !initialHitsResult.has_value()
         || !shadeRecordsResult.has_value()
+        || !homogeneousMediaResult.has_value()
         || !argsResult.has_value()
     )
         return MakeUnexpected(Failure());
@@ -631,6 +648,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const GpuGraphResourceId deferredQueue = deferredQueueResult.value();
     const GpuGraphResourceId initialHits = initialHitsResult.value();
     const GpuGraphResourceId shadeRecords = shadeRecordsResult.value();
+    const GpuGraphResourceId homogeneousMedia = homogeneousMediaResult.value();
     const GpuGraphResourceId args = argsResult.value();
     const auto stageArgResult = FindOrImportBuffer(graph, resources.stageIndirectArgs, s_ReflectionBufferLabel);
     if(!stageArgResult.has_value())
@@ -642,6 +660,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuGraphResourceId glassDeferredQueueRes;
     GpuGraphResourceId glassInitialHitsRes;
     GpuGraphResourceId glassShadeRecordsRes;
+    GpuGraphResourceId glassHomogeneousMediaRes;
     GpuGraphResourceId glassArgsRes;
     GpuGraphResourceId glassStageArgsRes;
     if(splitOpaqueAndGlass){
@@ -651,6 +670,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         const auto glassDeferredQueueResult = FindOrImportBuffer(graph, resources.glassDeferredQueue, s_ReflectionBufferLabel);
         const auto glassInitialHitsResult = FindOrImportBuffer(graph, resources.glassOpticalInitialHits, s_ReflectionBufferLabel);
         const auto glassShadeRecordsResult = FindOrImportBuffer(graph, resources.glassShadeRecords, s_ReflectionBufferLabel);
+        const auto glassHomogeneousMediaResult = FindOrImportBuffer(graph, resources.glassHomogeneousMedia, s_ReflectionBufferLabel);
         const auto glassArgsResult = FindOrImportBuffer(graph, resources.glassIndirectArgs, s_ReflectionBufferLabel);
         const auto glassStageArgResult = FindOrImportBuffer(graph, resources.glassStageIndirectArgs, s_ReflectionBufferLabel);
         if(
@@ -660,6 +680,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             || !glassDeferredQueueResult.has_value()
             || !glassInitialHitsResult.has_value()
             || !glassShadeRecordsResult.has_value()
+            || !glassHomogeneousMediaResult.has_value()
             || !glassArgsResult.has_value()
             || !glassStageArgResult.has_value()
         )
@@ -670,6 +691,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         glassDeferredQueueRes = glassDeferredQueueResult.value();
         glassInitialHitsRes = glassInitialHitsResult.value();
         glassShadeRecordsRes = glassShadeRecordsResult.value();
+        glassHomogeneousMediaRes = glassHomogeneousMediaResult.value();
         glassArgsRes = glassArgsResult.value();
         glassStageArgsRes = glassStageArgResult.value();
     }
@@ -1112,6 +1134,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 deferredQueue,
                 initialHits,
                 shadeRecords,
+                homogeneousMedia,
                 args,
                 stageArgsRes,
                 feedbackCurrent,
@@ -1188,6 +1211,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 glassDeferredQueueRes,
                 glassInitialHitsRes,
                 glassShadeRecordsRes,
+                glassHomogeneousMediaRes,
                 glassArgsRes,
                 glassStageArgsRes,
                 feedbackCurrent,
@@ -1326,6 +1350,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             deferredQueue,
             initialHits,
             shadeRecords,
+            homogeneousMedia,
             args,
             stageArgsRes,
             feedbackCurrent,

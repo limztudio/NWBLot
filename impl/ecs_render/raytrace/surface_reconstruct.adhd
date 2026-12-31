@@ -30,6 +30,10 @@
 #define NWB_CSG_RAY_OPTICAL_REUSE 0
 #endif
 
+#ifndef NWB_RT_GEOMETRY_HIT_ONLY
+#define NWB_RT_GEOMETRY_HIT_ONLY 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -41,7 +45,9 @@
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
+#if !NWB_RT_GEOMETRY_HIT_ONLY
 #include "impl/ecs_render/material/surface_dispatch.adhd"
+#endif
 #if NWB_RT_CSG_CAP_FIELDS
 #include "impl/ecs_render/csg/ray_constants.adhd"
 #endif
@@ -104,6 +110,7 @@ class NwbRayTraceSurfaceHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if !NWB_RT_GEOMETRY_HIT_ONLY
 VectorSingle NwbRayTraceTransformSurfaceNormal(const MatrixSingle worldToObject, const VectorSingle normal){
     const VectorSingle transformed = NwbTransformNormalTransposeRows(worldToObject[0u], worldToObject[1u], worldToObject[2u], normal);
     return NwbSafeNormalize(transformed, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
@@ -153,6 +160,7 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(surfaceHit, materialContext);
     return NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
 }
+#endif
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnlyNoMatrix(const u32 instanceMaterialHeapSlot, const VectorSingle origin, const VectorSingle direction, const NwbRayTraceGeometryHit geometry, const MatrixSingle worldToObject){
     NwbRayTraceSurfaceHit hit;
@@ -199,6 +207,11 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnlyNoMatrix(const u32 in
 }
 
 #if !NWB_RT_NO_GEOMETRY_MATRIX
+NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(const u32 instanceMaterialHeapSlot, const VectorSingle origin, const VectorSingle direction, const NwbRayTraceGeometryHit geometry){
+    return NwbRayTraceReconstructGeometryHitOnlyNoMatrix(instanceMaterialHeapSlot, origin, direction, geometry, MatrixSingle(geometry.worldToObject));
+}
+
+#if !NWB_RT_GEOMETRY_HIT_ONLY
 NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
     const NwbRtInstanceMaterial material,
     const u32 instanceHeapSlot,
@@ -209,10 +222,6 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
     const NwbRayTraceGeometryHit geometry
 ){
     return NwbRayTraceEvaluateGeometrySurfaceNoMatrix(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, direction, geometry, MatrixSingle(geometry.worldToObject));
-}
-
-NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(const u32 instanceMaterialHeapSlot, const VectorSingle origin, const VectorSingle direction, const NwbRayTraceGeometryHit geometry){
-    return NwbRayTraceReconstructGeometryHitOnlyNoMatrix(instanceMaterialHeapSlot, origin, direction, geometry, MatrixSingle(geometry.worldToObject));
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
@@ -274,6 +283,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructSurfaceHit(
 #endif
     return NwbRayTraceReconstructValidatedSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
 }
+#endif
 #endif
 
 

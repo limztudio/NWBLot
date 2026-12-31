@@ -8,6 +8,8 @@
 #include "resolve_hw_records.adhd"
 #include "impl/ecs_render/optics/optical_transform.adhd"
 #include "impl/ecs_render/optics/optical_transport_constants.adhd"
+#include "impl/ecs_render/optics/optical_scene_constants.adhd"
+#include "impl/ecs_render/optics/dielectric.adhd"
 #include "impl/ecs_render/raytrace/surface_lighting.adhd"
 
 
@@ -112,6 +114,46 @@ class ReflectionResolveHwShadePipeline{
             linearPixel = packedPixel - pixelCount;
         const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
         NwbReflectionStore(frameParameters, pixel, glass, totalRadiance, cast<f16>(s_ShaderReflectionSourceHardware));
+    }
+}
+
+class ReflectionPrecomputeOpticalMediaPipeline{
+    [numthreads(s_ShaderReflectionTraceGroupSize)]
+    public void compute(const GpuConstant<ReflectionFrameParameters> frameParameters){
+        const u32 inst = GpuGroupId3().x * s_ShaderReflectionTraceGroupSize + GpuLocalIndex3().x;
+        const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+        if(!params.homogeneousMedia.valid() || !params.materialContext.valid())
+            return;
+        const NwbRayTraceMaterialContextSlots materialContext = params.materialContext.loadUniform();
+        const u32 limit = Min(materialContext.opticalInstanceCount, s_ShaderReflectionHomogeneousMediaCapacity);
+        if(inst >= limit || !materialContext.opticalScene.valid())
+            return;
+        const NwbOpticalInstance optical = NwbOpticalLoadInstanceRecord(materialContext.opticalScene.slot, inst);
+        u32x4u packed = u32x4u(0u);
+        const b8 closedMode = optical.mode == s_ShaderRtOpticalBoundaryClosedNested || optical.mode == s_ShaderRtOpticalBoundaryClosedPriority;
+        if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (optical.flags & s_ShaderRtOpticalInstanceFlagBoundsValid) != 0u && closedMode){
+            const NwbRtInstanceMaterial material = materialContext.instanceMaterial.loadUniform(inst);
+            NwbShadowHit hit;
+            hit.meshInstanceIndex = material.meshInstanceIndex;
+            hit.surfaceDispatchId = material.surfaceDispatchId;
+            hit.shadingModelId = material.shadingModelId;
+            hit.materialConstantByteOffset = material.materialConstantByteOffset;
+            hit.worldPosition = f32x3u(0.0f, 0.0f, 0.0f);
+            hit.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
+            hit.rayDirection = f32x3u(0.0f, 0.0f, 1.0f);
+            const NwbMeshMaterialContext matCtx = NwbShadowBuildMaterialContext(hit, materialContext.meshInstances.slot, materialContext.materialTyped.slot, params.view.slot);
+            const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, matCtx);
+            const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
+            const f32 ior = cast<f32>(surface.refractionIor);
+            const VectorSingle absorptionTint = VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f);
+            if(IsFinite(ior) && ior >= 1.0f && IsFinite(absorptionTint)){
+                const VectorHalf absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
+                const u32x2u packedAbs = NwbPackHalf4Half(VectorHalf(absorption.x, absorption.y, absorption.z, 0.0h));
+                packed = u32x4u(bit_cast<u32>(ior), packedAbs.x, packedAbs.y, 1u);
+            }
+        }
+        GpuBuffer<u32x4u> mediaBuffer(params.homogeneousMedia.slot);
+        mediaBuffer.storeUniform(inst, packed);
     }
 }
 

@@ -285,6 +285,7 @@ b8 RequireReflectionResolveVariants<PipelineSet : IRendererComputePipelines>(mut
 b8 RequireReflectionHardwarePipelines<PipelineSet : IRendererComputePipelines>(mut PipelineSet pipelines, const b8 csg, const u32 csgOpticalMode){
     const Name resolveId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
     const Name shadeId = GpuShaderId(ReflectionResolveHwShadePipeline, "compute");
+    const Name precomputeMediaId = GpuShaderId(ReflectionPrecomputeOpticalMediaPipeline, "compute");
     if(!csg){
         const Array<ReflectionResolveHwPipeline::NwbReflectionHwVariant, 5u> variants(
             ReflectionResolveHwPipeline::NwbReflectionHwVariant::V1,
@@ -295,7 +296,7 @@ b8 RequireReflectionHardwarePipelines<PipelineSet : IRendererComputePipelines>(m
         );
         if(!RequireReflectionResolveVariants(pipelines, resolveId, variants))
             return false;
-        return pipelines.require(shadeId, s_ShaderArchiveDefaultVariant, false);
+        return pipelines.require(shadeId, s_ShaderArchiveDefaultVariant, false) && pipelines.require(precomputeMediaId, s_ShaderArchiveDefaultVariant, false);
     }
 
     const b8 allModes = csgOpticalMode >= 3u;
@@ -327,7 +328,7 @@ b8 RequireReflectionHardwarePipelines<PipelineSet : IRendererComputePipelines>(m
             if(!RequireReflectionResolveVariants(pipelines, resolveId, diagnosticVariants))
                 return false;
         }
-        if(!pipelines.require(shadeId, s_ShaderArchiveDefaultVariant, false))
+        if(!pipelines.require(shadeId, s_ShaderArchiveDefaultVariant, false) || !pipelines.require(precomputeMediaId, s_ShaderArchiveDefaultVariant, false))
             return false;
     }
     if((csgOpticalMode == 2u || allModes) && !pipelines.require(resolveId, GpuVariantName(ReflectionResolveHwPipeline, ReflectionResolveHwPipeline::NwbReflectionHwVariant::V6), true))
@@ -353,6 +354,7 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionResolveHwShadePipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionPrecomputeOpticalMediaPipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
     resources.depthPyramid.pipelineReady =
         RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
@@ -442,6 +444,7 @@ void RendererReflectionPipelines::invalidate(mut ReflectionFrameSnapshot resourc
     resources.buildArgsPipelineReady = false;
     resources.hardwarePipelineReady = false;
     resources.shadePipelineReady = false;
+    resources.precomputeMediaPipelineReady = false;
     resources.hardwareVariant.reset();
     resources.fastHardwareVariant.reset();
     resources.opticalFastHardwareVariant.reset();

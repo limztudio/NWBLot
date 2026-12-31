@@ -25,6 +25,7 @@ interface INwbOpticalRadianceProvider{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if !NWB_OPTICAL_DEFERRED_SHADE || (!NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_NO_UNSPECIFIED)
 NwbMeshSurface NwbOpticalEvaluateHitSurface(const NwbOpticalTraceConfig config, const VectorSingle hitPosition, const VectorSingle direction, const NwbRayTraceGeometryHit geometry){
     const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(geometry.instance);
 #if NWB_RT_NO_GEOMETRY_MATRIX
@@ -38,6 +39,7 @@ NwbMeshSurface NwbOpticalEvaluateHitSurface(const NwbOpticalTraceConfig config, 
     return NwbRayTraceEvaluateGeometrySurface(material, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPosition, direction, geometry);
 #endif
 }
+#endif
 
 #if NWB_OPTICAL_CSG_FAST
 void NwbOpticalPopulateDeferredResume(

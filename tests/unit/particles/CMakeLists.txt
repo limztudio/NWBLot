@@ -7,7 +7,7 @@ endfunction()
 
 nwb_particle_test_target(nwb_particle_tests nwb_particle_tests tests/unit/particles "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 nwb_target_adhd_sources(nwb_particle_tests NAMESPACE "NWB::Testbed" SOURCES "${PROJECT_SOURCE_DIR}/CoolStuff/Testbed/subsystems/testbed_particles.adhd")
-target_link_libraries(nwb_particle_tests PRIVATE nwb_assets_particles)
+target_link_libraries(nwb_particle_tests PRIVATE nwb_assets_particles nwb_particle_physics)
 nwb_particle_test_target(nwb_particle_draw_tests nwb_particle_render impl/ecs_particles/render "${CMAKE_CURRENT_LIST_DIR}/render/*.adhd")
 target_link_libraries(nwb_particle_draw_tests PRIVATE nwb_particle_render)
 

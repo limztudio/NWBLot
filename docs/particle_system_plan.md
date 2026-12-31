@@ -130,7 +130,9 @@ class ImpactResponse : IParticleResponse<SparkState, CameraShake>{
 
 `ParticleCollisionSettings.radius` defaults to zero for a point ray. A positive radius sweeps a sphere in world units. The adapter queries the full movement segment, skips stationary particles and reports the closest hit. It supports `filter`, `ignoreBodyId`, `ignoreShapeId`, `hitSensors` and `useCustomFilter`. Invalid radii, invalid layers and missing systems fail registration.
 
-A hit includes the contact point, unit normal, fraction along the movement and the entity ID when available. For a bounce, move the particle center to the interpolated position at that fraction and change its velocity in the custom state. The response owns restitution and any remaining motion. The query does not apply forces to rigid bodies. Check `world.alive` before acting on a stored entity ID in a later tick.
+A hit includes the contact point, unit normal, fraction along the movement and the entity ID when available. Use `contact.center(path)` to recover the center of the moving particle at impact. A sphere's surface contact point can be a full radius away. For a bounce, move the particle to that center and change its velocity in the custom state. The response owns restitution and any remaining motion. The query does not apply forces to rigid bodies. Check `world.alive` before acting on a stored entity ID in a later tick.
+
+For sliding, `SlideParticleVelocity(velocity, normal)` removes only the component pointing into the surface. [Testbed smoke](../CoolStuff/Testbed/subsystems/testbed_particles.adhd) sweeps a 0.05-unit sphere, leaves a small separation at contact and converts some incoming motion into lateral spread. The next update projects buoyancy along the surface so the puff can escape at the edge of an overhang. The expanding visible cloud and the collision probe have independent radii.
 
 Run `python -m launcher run nwb_particle_physics_tests --config dbg` for [batch ordering, sensor filters, terminal hits and bounce checks](../tests/unit/particles/physics/cases.adhd).
 

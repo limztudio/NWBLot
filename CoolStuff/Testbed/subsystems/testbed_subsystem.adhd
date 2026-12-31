@@ -289,8 +289,9 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         }
         if(this.m_pendingExplosion){
             this.m_pendingExplosion = false;
-            const Expected<VectorSingle> center = TriggerTestbedExplosion(this.m_world.value());
-            if(center.has_value() && !BurstTestbedSparks(center.value(), this.explosionPrefab, this.m_assetManager.value(), this.m_world.value(), this.m_explosion))
+            VectorSingle surfaceNormal(0.0f);
+            const Expected<VectorSingle> center = TriggerTestbedExplosion(this.m_world.value(), surfaceNormal);
+            if(center.has_value() && !BurstTestbedSparks(center.value(), surfaceNormal, this.explosionPrefab, this.m_assetManager.value(), this.m_world.value(), this.m_explosion))
                 warning("Testbed: could not queue explosion sparks");
         }
         if(this.m_pendingInspectAction != 0u){

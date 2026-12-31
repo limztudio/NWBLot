@@ -21,11 +21,21 @@ class ParticleTravel{
 }
 
 class ParticleContact{
+    public VectorSingle center(const ParticleTravel path)const{
+        const VectorSingle start(path.start, 0.0f);
+        return start + (VectorSingle(path.end, 0.0f) - start) * this.fraction;
+    }
+
+
     public f32x3u point = f32x3u(0.0f);
     public f32 fraction = 1.0f;
     public f32x3u normal = f32x3u(0.0f);
     public b8 hit = false;
     public EntityID entity = s_InvalidEntityId;
+}
+
+VectorSingle SlideParticleVelocity(const VectorSingle velocity, const VectorSingle normal){
+    return velocity - normal * Min(0.0f, Dot(velocity.xyz, normal.xyz));
 }
 
 interface IParticleQuery{

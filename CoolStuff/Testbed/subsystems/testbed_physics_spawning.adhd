@@ -427,7 +427,7 @@ void ShootTestbedProjectileTracked(const TestbedPrefabs prefabs, const AssetMana
     }
 }
 
-Expected<VectorSingle> TriggerTestbedExplosion(mut World world){
+Expected<VectorSingle> TriggerTestbedExplosion(mut World world, mut VectorSingle surfaceNormal){
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!physicsSystem.has_value() || !cameraView.valid())
@@ -443,8 +443,11 @@ Expected<VectorSingle> TriggerTestbedExplosion(mut World world){
     rayInput.translation = f32x4(camFwd * 40.0f, 0.0f);
     rayInput.useCustomFilter = true;
     const EcsRayCastHit rayHit = physicsSystem.value().rayCastClosest(rayInput);
-    if(rayHit.hit.hit)
+    surfaceNormal = VectorSingle(0.0f);
+    if(rayHit.hit.hit){
         center = VectorSingle(rayHit.hit.point);
+        surfaceNormal = SafeNormalizeVec3(VectorSingle(rayHit.hit.normal), -camFwd);
+    }
 
     const f32 radius = 6.0f;
     const VectorSingle halfExt(radius, radius, radius, 0.0f);

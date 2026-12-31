@@ -11,6 +11,55 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifySmokeSlidesUnderAnOverhang(){
+    EcsTestWorld test;
+    test.world.addSystem<PhysicsSystem>(test.world);
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(StartTestbedParticles(test.world));
+    Entity ceiling = test.world.createEntity();
+    ceiling.addComponent<TransformComponent>().position = f32x4(0.0f, 0.9f, 0.0f, 1.0f);
+    ceiling.addComponent<RigidBodyComponent>().type = BodyType::Static;
+    mut ColliderComponent wall = ceiling.addComponent<ColliderComponent>();
+    wall.primaryShape.shapeType = ShapeType::Hull;
+    wall.primaryShape.halfExtents = f32x4(4.0f, 0.1f, 4.0f, 0.0f);
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    found.value().program = s_ExplosionSmokeProgram;
+    found.value().speed = 36.0f;
+    found.value().lifetime = 2.0f;
+    ASSERT_TRUE(test.world.tick(0.016f).has_value());
+    ASSERT_TRUE(system.burstAt(emitter, 16u, VectorSingle(0.0f)));
+    ASSERT_TRUE(system.burstAt(emitter, 1u, VectorSingle(8.0f, 0.0f, 0.0f, 1.0f)));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().contacts, 16u);
+    EXPECT_EQ(system.statistics().alive, 17u);
+    EXPECT_EQ(system.statistics().stepMessages, 0u);
+    Vector<Particle> stopped;
+    ASSERT_TRUE(system.copyParticles(s_ExplosionSmokeProgram, stopped));
+    ASSERT_EQ(stopped.size(), 17u);
+    EXPECT_GT(stopped.back().position.y, 1.0f);
+    ASSERT_TRUE(test.world.tick(0.05f).has_value());
+    Vector<Particle> moving;
+    ASSERT_TRUE(system.copyParticles(s_ExplosionSmokeProgram, moving));
+    ASSERT_EQ(moving.size(), stopped.size());
+    for(usize i = 0u; i < 16u; ++i){
+        EXPECT_NEAR(stopped[i].position.y, 0.8f - s_SmokeCollisionRadius - s_SmokeContactSkin, 0.02f);
+        EXPECT_LE(moving[i].position.y, 0.8f);
+        const VectorSingle displacement = VectorSingle(moving[i].position, 0.0f) - VectorSingle(stopped[i].position, 0.0f);
+        EXPECT_GT(LengthSq(displacement.xz), 0.0001f);
+    }
+    test.world.destroyEntity(ceiling.id());
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<Particle> rising;
+    ASSERT_TRUE(system.copyParticles(s_ExplosionSmokeProgram, rising));
+    ASSERT_EQ(rising.size(), stopped.size());
+    EXPECT_GT(rising[0u].position.y, moving[0u].position.y);
+    ASSERT_TRUE(test.world.tick(2.0f).has_value());
+    EXPECT_EQ(system.statistics().alive, 0u);
+}
+
 void VerifyDebrisBounceDrivesProjectCamera(){
     ParticleTravel path;
     path.start = f32x3u(0.0f, 2.0f, 0.0f);
@@ -48,6 +97,7 @@ void VerifyDebrisBounceDrivesProjectCamera(){
 void VerifyExplosionBindingsUseProgramNames(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    test.world.addSystem<PhysicsSystem>(test.world);
     ASSERT_TRUE(StartTestbedParticles(test.world));
     Entity entity = test.world.createEntity();
     const Array<Name, 4u> programs(s_ExplosionTrailProgram, s_ExplosionDebrisProgram, s_ExplosionSparkProgram, s_ExplosionSmokeProgram);
@@ -133,6 +183,7 @@ void VerifyCameraReplacementCannotInheritPreviousOffset(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(ParticleSmoke, SlidesUnderAnOverhang, VerifySmokeSlidesUnderAnOverhang)
 NWB_ADHD_GTEST(ParticleCamera, DebrisBounceDrivesProjectCamera, VerifyDebrisBounceDrivesProjectCamera)
 NWB_ADHD_GTEST(ParticleCamera, ExplosionBindingsUseProgramNames, VerifyExplosionBindingsUseProgramNames)
 NWB_ADHD_GTEST(ParticleCamera, OverlappingShakesDoNotAccumulateCameraDrift, VerifyOverlappingShakesDoNotAccumulateCameraDrift)

@@ -138,6 +138,11 @@ class ParticleGpuFrame<S> : NoCopy{
     public ParticleDrawReaders readers;
 }
 
+class ParticleEventReadback{
+    public BufferHandle payloads;
+    public BufferHandle counts;
+}
+
 class ParticleGpuBuffers<S> : NoCopy{
     public ParticleGpuBuffers(mut ParticleCompute compute){
         this.scope = GpuGraphComputeScope(compute.graphics, compute.cache, "particles.batch");
@@ -187,12 +192,26 @@ class ParticleGpuBuffers<S> : NoCopy{
     }
 
     public b8 finish(){
+        return !this.m_inFlight || this.finishEvents<u32>(Span<u32>(), Span<u32>()).has_value();
+    }
+
+    public Expected<ParticleEventReadback> finishEvents<E>(const Span<E> payloads, const Span<u32> counts){
+        ParticleEventReadback result;
         if(!this.m_inFlight)
-            return true;
+            return Expected<ParticleEventReadback>(result);
         if(!this.scope.waitIdle())
-            return false;
+            return MakeUnexpected(Failure());
         this.m_inFlight = false;
-        return this.scope.applyPendingWriteBacks();
+        if(!counts.empty()){
+            const GpuGraphWriteBackBatch batch = this.scope.writeBackBatch();
+            result.counts = batch.claimCompletedSpan<u32>(counts);
+            result.payloads = batch.claimCompletedSpan<E>(payloads);
+            if(!result.counts.valid() || !result.payloads.valid())
+                return MakeUnexpected(Failure());
+        }
+        if(!this.scope.applyPendingWriteBacks(true))
+            return MakeUnexpected(Failure());
+        return Expected<ParticleEventReadback>(result);
     }
 
 

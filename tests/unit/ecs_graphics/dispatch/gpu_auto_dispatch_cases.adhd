@@ -502,6 +502,101 @@ NWB_ADHD_GTEST(EcsGraphics, ForeignScopeCannotCommitPendingBatch, VerifyForeignS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyCompletedWriteBacksRebindHostRanges(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        GpuKernelPipelineCache cache(graphics);
+        CompiledTestShaderLibrary shaders("gpu_auto_dispatch_cases");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, device, shaders));
+        GpuGraphComputeScope scope(graphics, cache, "unit.batch.write_back");
+        const Array<u32, 6u> sizes(33u, 12u, 65u, 66u, 66u, 9u);
+        Vector<u32> data(96u, u32.max);
+        BufferHandle previous;
+        for(usize i = 0u; i < sizes.size(); ++i){
+            const u32 count = sizes[i];
+            const usize start = 1u + 3u * i;
+            for(usize j = 0u; j < data.size(); ++j)
+                data[j] = u32.max;
+            mut Span<u32> whole(data.data(), data.size());
+            mut Span<u32> target = whole.subspan(start, count);
+            for(u32 j = 0u; j < count; ++j)
+                target[j] = j;
+            const u32 delta = 100u + cast<u32>(i);
+            ASSERT_TRUE(GpuGraphDispatch(scope, AutoDispatchAddKernel, count, target, delta).has_value());
+            const GpuSpan<u32> resident = scope.findResidentSpan<u32>(target);
+            ASSERT_TRUE(resident.valid());
+            EXPECT_EQ(resident.size(), count);
+            BufferHandle current;
+            BufferRange range;
+            ASSERT_TRUE(device.getDescriptorHeap().resolveBufferSlot(resident.slot, current, range));
+            ASSERT_TRUE(current.valid());
+            if(previous.valid()){
+                if(count * size_of<u32>() > previous.deref().getCreationDescription().byteSize)
+                    EXPECT_NE(current.identity(), previous.identity());
+                else
+                    EXPECT_EQ(current.identity(), previous.identity());
+            }
+            previous = current;
+            ASSERT_TRUE(scope.flushAsync());
+            ASSERT_TRUE(scope.waitIdle());
+            ASSERT_TRUE(scope.applyPendingWriteBacks(true));
+            EXPECT_EQ(scope.writeBackBatch().pendingCount(), 0u);
+            EXPECT_FALSE(scope.findResidentSpan<u32>(target).valid());
+            for(usize j = 0u; j < data.size(); ++j){
+                u32 expected = u32.max;
+                if(j >= start && j < start + count)
+                    expected = delta + cast<u32>(j - start);
+                EXPECT_EQ(data[j], expected);
+            }
+        }
+
+        Vector<u32> values(4u, 701u);
+        const GpuWriteBackSpanHandle<u32> staged = scope.stageWriteBackSpan<u32>(values, true);
+        ASSERT_TRUE(staged.valid);
+        scope.commitWriteBackSpan<u32>(staged);
+        for(usize i = 0u; i < values.size(); ++i)
+            values[i] = 0u;
+        const GpuGraphWriteBackBatch batch = scope.writeBackBatch();
+        EXPECT_FALSE(batch.claimCompletedSpan<u32>(Span<u32>(values)).valid());
+        GpuResourceBindings<1u> bindings;
+        bindings[0u].slot = staged.span.slot;
+        bindings[0u].kind = GpuResourceKind::Buffer;
+        bindings[0u].access = GpuResourceAccess::ReadWrite;
+        ASSERT_TRUE(scope.submitBatch(bindings, lambda[](mut GpuKernelCommandContext command, const GpuTaskRecordContext context) -> b8{ return true; }).has_value());
+        EXPECT_FALSE(scope.applyPendingWriteBacks(true));
+        EXPECT_EQ(batch.pendingCount(), 1u);
+        ASSERT_TRUE(scope.flushAsync());
+        ASSERT_TRUE(scope.waitIdle());
+        EXPECT_FALSE(batch.claimCompletedSpan<u32>(Span<u32>(values.data(), 3u)).valid());
+        BufferHandle readback = batch.claimCompletedSpan<u32>(Span<u32>(values));
+        ASSERT_TRUE(readback.valid());
+        EXPECT_FALSE(batch.claimCompletedSpan<u32>(Span<u32>(values)).valid());
+        ASSERT_TRUE(scope.applyPendingWriteBacks(true));
+        EXPECT_EQ(batch.pendingCount(), 0u);
+        EXPECT_EQ(values[0u], 0u);
+        const usize capacity = cast<usize>(readback.deref().getCreationDescription().byteSize) / size_of<u32>();
+        Vector<u32> oversized(capacity + 1u, 0u);
+        GpuMappedReadback<u32, Device, Buffer> invalid(device, readback.deref(), oversized);
+        EXPECT_TRUE(invalid.values().empty());
+        GpuMappedReadback<u32, Device, Buffer> contents(device, readback.deref(), values);
+        ASSERT_EQ(contents.values().size(), 4u);
+        for(const u32 value : contents.values())
+            EXPECT_EQ(value, 701u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, CompletedWriteBacksRebindHostRanges, VerifyCompletedWriteBacksRebindHostRanges)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyDualOwnershipAndCancellation(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

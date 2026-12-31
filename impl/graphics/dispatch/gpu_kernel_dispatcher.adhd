@@ -657,6 +657,12 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
         return this.m_pass.applyPendingWriteBacks();
     }
 
+    public b8 applyPendingWriteBacks(const b8 retainBuffers){
+        if(retainBuffers && (this.m_hasUnsubmittedTasks || this.m_inFlight))
+            return false;
+        return this.m_pass.applyPendingWriteBacks(retainBuffers);
+    }
+
     public b8 flushAndApplyWriteBacks(const QueueSubmissionToken token){
         return this.m_pass.flushAndApplyWriteBacks(token);
     }

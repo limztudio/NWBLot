@@ -652,7 +652,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackEntry<T>(device, hostDst, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackEntry<T>(device, hostDst, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -672,7 +672,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackBufferEntry<T>(device, hostDst, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackBufferEntry<T>(device, hostDst, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -692,7 +692,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackRawEntry(device, hostDst, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackRawEntry(device, hostDst, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -712,7 +712,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackBoolEntry(device, hostBool, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackBoolEntry(device, hostBool, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -735,7 +735,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackSimdLaneEntry<f32>(hostAddr, device, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackSimdLaneEntry<f32>(hostAddr, device, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -756,7 +756,7 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         {
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
-            allocOk = AllocateWriteBackSimdLaneEntry<f64>(hostAddr, device, wbState.pendingWriteBacks, handle);
+            allocOk = AllocateWriteBackSimdLaneEntry<f64>(hostAddr, device, wbState, handle);
         }
         if(!this.prepared(allocOk))
             return handle;
@@ -840,8 +840,12 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
     }
 
     public b8 applyPendingWriteBacks(){
+        return this.applyPendingWriteBacks(false);
+    }
+
+    public b8 applyPendingWriteBacks(const b8 retainBuffers){
         GpuGraphWriteBackBatch batch = this.writeBackBatch();
-        return this.finishWriteBacks(batch.applyPending());
+        return this.finishWriteBacks(batch.applyPending(retainBuffers));
     }
 
     public b8 flushAndApplyWriteBacks(const QueueSubmissionToken token){

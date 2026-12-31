@@ -5,12 +5,62 @@
 #pragma once
 
 
+#include <global/generic.h>
 #include <global/span.h>
 #include <global/simd/type.h>
 #include <global/simd/convert_load.h>
 #include <global/simd/convert_store.h>
 
 #include <cstring>
+#include <memory>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+template<typename T, typename DeviceT, typename BufferT>
+class GpuMappedReadback final : NoCopy{
+    static_assert(IsTriviallyCopyable_V<T> && IsStandardLayout_V<T>);
+
+
+public:
+    GpuMappedReadback(DeviceT& device, BufferT& buffer, const Span<T> alignedStorage)
+        : m_device(device)
+        , m_buffer(buffer)
+    {
+        if(alignedStorage.empty() || alignedStorage.size() > buffer.getCreationDescription().byteSize / sizeof(T))
+            return;
+        using AccessMode = decltype(buffer.getCreationDescription().cpuAccess);
+        const auto mapped = device.mapBuffer(buffer, AccessMode::Read);
+        if(!mapped)
+            return;
+        m_mapped = true;
+        const void* const source = *mapped;
+        if(!source)
+            return;
+        if(reinterpret_cast<usize>(source) % alignof(T) != 0u){
+            FOUNDATION_MEMCPY(alignedStorage.data(), alignedStorage.size_bytes(), source, alignedStorage.size_bytes());
+            m_values = alignedStorage;
+            return;
+        }
+        m_values = Span<const T>(std::start_lifetime_as_array<T>(source, alignedStorage.size()), alignedStorage.size());
+    }
+    ~GpuMappedReadback()noexcept(noexcept(m_device.unmapBuffer(m_buffer))){
+        if(m_mapped)
+            m_device.unmapBuffer(m_buffer);
+    }
+
+
+public:
+    [[nodiscard]] Span<const T> values()const noexcept{ return m_values; }
+
+
+private:
+    DeviceT& m_device;
+    BufferT& m_buffer;
+    Span<const T> m_values;
+    b8 m_mapped = false;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

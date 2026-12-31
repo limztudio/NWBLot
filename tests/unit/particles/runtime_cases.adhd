@@ -112,6 +112,72 @@ void VerifyWaveTailEventsMatchHostAfterLateReadback(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
+void VerifySparseReadbackSurvivesResizeAndExplicitSnapshot(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuImpact, 0.75f);
+        const Optional<mut ParticleEmitterComponent> settings = test.world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+        ASSERT_TRUE(settings.has_value());
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(system.burst(emitter, 17u));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(system.prepareTick());
+        settings.value().lifetime = 1.5f;
+        ASSERT_TRUE(system.burst(emitter, s_WaveTail));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(system.prepareTick());
+        EXPECT_EQ(system.statistics().stepMessages, 0u);
+        settings.value().lifetime = 0.25f;
+        ASSERT_TRUE(system.burst(emitter, 35u));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 52u);
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+        ASSERT_TRUE(system.prepareTick());
+        EXPECT_EQ(system.statistics().stepMessages, 52u);
+        ASSERT_TRUE(system.burst(emitter, 7u));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_EQ(test.world.messageCount<Shake>(), 52u);
+        u32 expected = 0u;
+        test.world.consumeMessages<Shake>(lambda[mut expected](const Shake hit) -> void{
+            EXPECT_EQ(hit.id, expected);
+            ++expected;
+            if(expected == 17u)
+                expected += s_WaveTail;
+        });
+        EXPECT_EQ(expected, s_WaveTail + 52u);
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 7u);
+        Vector<Particle> snapshot;
+        ASSERT_TRUE(system.copyParticles(s_GpuImpact, snapshot));
+        ASSERT_EQ(snapshot.size(), s_WaveTail);
+        EXPECT_EQ(snapshot[0u].id, 17u);
+        EXPECT_EQ(snapshot.back().id, s_WaveTail + 16u);
+        ASSERT_TRUE(system.prepareTick());
+        EXPECT_EQ(system.statistics().stepMessages, 7u);
+        ASSERT_TRUE(test.world.tick(0.0f).has_value());
+        ASSERT_EQ(test.world.messageCount<Shake>(), 7u);
+        test.world.consumeMessages<Shake>(lambda[mut expected](const Shake hit) -> void{
+            EXPECT_EQ(hit.id, expected);
+            ++expected;
+        });
+        EXPECT_EQ(expected, s_WaveTail + 59u);
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.0f).has_value());
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+        ASSERT_TRUE(system.detachGraphics());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyResidentStateMigratesWithoutDuplicatingBurst(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -259,6 +325,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 
 
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
+NWB_ADHD_GTEST(ParticleDispatch, SparseReadbackSurvivesResizeAndExplicitSnapshot, VerifySparseReadbackSurvivesResizeAndExplicitSnapshot)
 NWB_ADHD_GTEST(ParticleDispatch, ResidentStateMigratesWithoutDuplicatingBurst, VerifyResidentStateMigratesWithoutDuplicatingBurst)
 NWB_ADHD_GTEST(ParticleDispatch, RejectedDispatchCannotPublishOrReplayBursts, VerifyRejectedDispatchCannotPublishOrReplayBursts)
 NWB_ADHD_GTEST(ParticleDispatch, ClearingPendingGpuWorkDiscardsOldWorldEvents, VerifyClearingPendingGpuWorkDiscardsOldWorldEvents)

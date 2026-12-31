@@ -11,6 +11,73 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyDebrisBounceDrivesProjectCamera(){
+    ParticleTravel path;
+    path.start = f32x3u(0.0f, 2.0f, 0.0f);
+    path.end = f32x3u(0.0f, -2.0f, 0.0f);
+    ParticleContact contact;
+    contact.hit = true;
+    contact.normal = f32x3u(0.0f, 1.0f, 0.0f);
+    contact.point = f32x3u(0.0f, 0.5f, 0.0f);
+    contact.fraction = 0.3125f;
+    Particle p;
+    DebrisState state;
+    state.velocity = f32x3u(0.0f, -4.0f, 0.0f);
+    ParticleEvents<DebrisImpact> events;
+    DebrisResponse response;
+    EXPECT_EQ(response.afterStep(path, contact, p, state, events), ParticleAction::Keep);
+    EXPECT_EQ(events.count, 1u);
+    EXPECT_EQ(state.bounces, 1u);
+    EXPECT_NEAR(state.velocity.y, 1.44f, 0.0001f);
+    EXPECT_NEAR(p.position.y, 0.752f, 0.0001f);
+    EcsTestWorld test;
+    const EntityID camera = CreateSceneCameraEntity(test.world, VectorSingle(0.0f, 0.5f, 0.0f, 1.0f));
+    mut CameraShakeSystem cameraSystem = test.world.addSystem<CameraShakeSystem>();
+    test.world.postMessage(events.payload);
+    ASSERT_TRUE(test.world.tick(0.1f).has_value());
+    EXPECT_NEAR(test.world.getComponent<TransformComponent>(camera).position.x, 0.012f, 0.0001f);
+    cameraSystem.restore(test.world);
+    EXPECT_EQ(test.world.getComponent<TransformComponent>(camera).position.x, 0.0f);
+    state.bounces = 2u;
+    state.velocity.y = -6.0f;
+    ParticleEvents<DebrisImpact> finalHit;
+    EXPECT_EQ(response.afterStep(path, contact, p, state, finalHit), ParticleAction::Retire);
+    EXPECT_EQ(finalHit.count, 1u);
+}
+
+void VerifyExplosionBindingsUseProgramNames(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(StartTestbedParticles(test.world));
+    Entity entity = test.world.createEntity();
+    const Array<Name, 4u> programs(s_ExplosionTrailProgram, s_ExplosionDebrisProgram, s_ExplosionSparkProgram, s_ExplosionSmokeProgram);
+    Array<ComponentInstanceId, 4u> ids;
+    for(usize i = 0u; i < programs.size(); ++i){
+        ids[i] = entity.addComponentWithId<ParticleEmitterComponent>();
+        const Optional<mut ParticleEmitterComponent> emitter = entity.borrowComponentById<ParticleEmitterComponent>(ids[i]);
+        ASSERT_TRUE(emitter.has_value());
+        emitter.value().program = programs[i];
+    }
+    const auto effect = ResolveTestbedExplosion(entity.id(), test.world);
+    ASSERT_TRUE(effect.has_value());
+    EXPECT_EQ(effect.value().sparks.instance.slotIndex, ids[2u].slotIndex);
+    EXPECT_EQ(effect.value().trails.instance.slotIndex, ids[0u].slotIndex);
+    EXPECT_EQ(effect.value().smoke.instance.slotIndex, ids[3u].slotIndex);
+    EXPECT_EQ(effect.value().debris.instance.slotIndex, ids[1u].slotIndex);
+    ASSERT_TRUE(entity.removeComponentById<ParticleEmitterComponent>(ids[1u]));
+    EXPECT_FALSE(ResolveTestbedExplosion(entity.id(), test.world).has_value());
+    ASSERT_TRUE(system.burst(effect.value().smoke, 2u));
+    ASSERT_TRUE(system.burst(effect.value().trails, 3u));
+    ASSERT_TRUE(test.world.tick(0.1f).has_value());
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 2u);
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Alpha);
+    EXPECT_EQ(streams[0u].count, 2u);
+    EXPECT_EQ(streams[1u].trailSegments, 7u);
+    EXPECT_EQ(streams[1u].count, 3u);
+}
+
 void VerifyOverlappingShakesDoNotAccumulateCameraDrift(){
     EcsTestWorld test;
     const VectorSingle origin(2.0f, 3.0f, -1.0f, 0.0f);
@@ -66,6 +133,8 @@ void VerifyCameraReplacementCannotInheritPreviousOffset(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(ParticleCamera, DebrisBounceDrivesProjectCamera, VerifyDebrisBounceDrivesProjectCamera)
+NWB_ADHD_GTEST(ParticleCamera, ExplosionBindingsUseProgramNames, VerifyExplosionBindingsUseProgramNames)
 NWB_ADHD_GTEST(ParticleCamera, OverlappingShakesDoNotAccumulateCameraDrift, VerifyOverlappingShakesDoNotAccumulateCameraDrift)
 NWB_ADHD_GTEST(ParticleCamera, CameraReplacementCannotInheritPreviousOffset, VerifyCameraReplacementCannotInheritPreviousOffset)
 

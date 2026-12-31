@@ -11,7 +11,13 @@
 
 
 const Name s_ExplosionSparkProgram = "testbed/explosion_sparks";
+const Name s_ExplosionSmokeProgram = "testbed/explosion_smoke";
+const Name s_ExplosionTrailProgram = "testbed/explosion_trails";
+const Name s_ExplosionDebrisProgram = "testbed/explosion_debris";
 const u32 s_ExplosionSparks = 4096u;
+const u32 s_ExplosionSmoke = 3072u;
+const u32 s_ExplosionTrails = 3072u;
+const u32 s_ExplosionDebris = 64u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -62,6 +68,112 @@ NWB_PARTICLE_PROGRAM(ExplosionSpark, ExplosionSparkState, CameraShake)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ExplosionSmoke : IParticleProgram<ExplosionSparkState, NoParticleEvent>{
+    public void spawn(mut Particle p, mut ExplosionSparkState state, const ParticleSpawn birth)const override{
+        state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
+        const f32 speed = birth.speed * (0.15f + 0.85f * NwbParticleRandom(p.seed, p.id, 0u, 3u));
+        state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
+    }
+
+    public void update(mut Particle p, mut ExplosionSparkState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        const VectorSingle velocity(state.velocity, 0.0f);
+        const VectorSingle drift(0.28f + 0.3f * state.heat, 1.0f + state.heat, 0.2f, 0.0f);
+        const VectorSingle next = (velocity + drift * dt) / (1.0f + 2.4f * dt);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + (velocity + next) * (0.5f * dt));
+        state.velocity = f32x3u(next);
+        const f32 age = p.normalizedAge;
+        const f32 warm = Saturate(1.0f - age * 5.0f);
+        const f32 fade = 1.0f - age;
+        p.size = 0.08f + (0.3f + 0.45f * state.heat) * age;
+        p.color = f32x4(0.075f + warm, 0.08f + 0.24f * warm, 0.09f + 0.04f * warm, 0.09f * fade * fade);
+    }
+}
+
+class ExplosionTrail : IParticleProgram<ExplosionSparkState, NoParticleEvent>{
+    public void spawn(mut Particle p, mut ExplosionSparkState state, const ParticleSpawn birth)const override{
+        state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
+        const f32 speed = birth.speed * (0.3f + 0.7f * NwbParticleRandom(p.seed, p.id, 0u, 3u));
+        state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
+    }
+
+    public void update(mut Particle p, mut ExplosionSparkState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        const VectorSingle velocity(state.velocity, 0.0f);
+        const VectorSingle next = (velocity - VectorSingle(0.0f, 12.0f * dt, 0.0f, 0.0f)) / (1.0f + dt);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + (velocity + next) * (0.5f * dt));
+        state.velocity = f32x3u(next);
+        const f32 fade = 1.0f - p.normalizedAge;
+        p.size = 0.003f + 0.009f * state.heat;
+        p.color = f32x4(1.9f, 0.25f + 0.65f * state.heat, 0.07f, 0.68f * fade * fade);
+    }
+}
+
+NWB_PARTICLE_MOTION(ExplosionSmoke, ExplosionSparkState)
+NWB_PARTICLE_MOTION(ExplosionTrail, ExplosionSparkState)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class DebrisImpact{
+    public f32x3u point = f32x3u(0.0f);
+    public f32 speed = 0.0f;
+}
+
+class DebrisState{
+    public f32x3u velocity = f32x3u(0.0f);
+    public u32 bounces = 0u;
+    public f32 spin = 0.0f;
+}
+
+class ExplosionDebris : IParticleProgram<DebrisState, DebrisImpact>{
+    public void spawn(mut Particle p, mut DebrisState state, const ParticleSpawn birth)const override{
+        const f32 speed = birth.speed * (0.4f + 0.6f * NwbParticleRandom(p.seed, p.id, 0u, 2u));
+        state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
+        state.spin = 36.0f * (NwbParticleRandom(p.seed, p.id, 0u, 3u) - 0.5f);
+        p.size = 0.055f + 0.055f * NwbParticleRandom(p.seed, p.id, 0u, 4u);
+        p.aspectRatio = 0.4f + 1.2f * NwbParticleRandom(p.seed, p.id, 0u, 5u);
+    }
+
+    public void update(mut Particle p, mut DebrisState state, const f32 dt, mut ParticleEvents<DebrisImpact> events)const override{
+        const VectorSingle velocity(state.velocity, 0.0f);
+        const VectorSingle next = velocity - VectorSingle(0.0f, 9.81f * dt, 0.0f, 0.0f);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + (velocity + next) * (0.5f * dt));
+        state.velocity = f32x3u(next);
+        p.rotation += state.spin * dt;
+        const f32 heat = 1.0f - p.normalizedAge;
+        p.color = f32x4(1.0f, 0.08f + 0.33f * heat, 0.02f, heat * heat);
+    }
+}
+
+class DebrisResponse : IParticleResponse<DebrisState, DebrisImpact>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut DebrisState state, mut ParticleEvents<DebrisImpact> events)const override{
+        if(!contact.hit)
+            return ParticleAction::Keep;
+        const VectorSingle velocity(state.velocity, 0.0f);
+        const VectorSingle normal(contact.normal, 0.0f);
+        const f32 speed = -Dot(velocity.xyz, normal.xyz);
+        if(speed > 2.0f){
+            DebrisImpact impact;
+            impact.point = contact.point;
+            impact.speed = speed;
+            events.emit(impact);
+        }
+        if(state.bounces >= 2u || speed < 0.75f)
+            return ParticleAction::Retire;
+        const VectorSingle start(path.start, 0.0f);
+        const VectorSingle center = start + (VectorSingle(path.end, 0.0f) - start) * contact.fraction;
+        p.position = f32x3u(center + normal * 0.002f);
+        state.velocity = f32x3u((velocity + normal * (1.45f * speed)) * 0.8f);
+        state.spin *= 0.6f;
+        ++state.bounces;
+        return ParticleAction::Keep;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [system("testbed_camera_shake")]
 class CameraShakeSystem{
     public CameraShakeSystem(){
@@ -86,6 +198,21 @@ class CameraShakeSystem{
             if(shake.strength > peak.strength && shake.seconds > 0.0f)
                 peak = shake;
         });
+        const b8 hasDebris = world.messageCount<DebrisImpact>() > 0u;
+        if(!hasDebris && peak.strength <= 0.0f && this.m_strength <= 0.0f)
+            return Expected<void, CpuTaskAdmissionError>();
+        const SceneCameraView view = ResolveSceneCameraView(world);
+        if(hasDebris && view.valid()){
+            const VectorSingle eye(view.components.value().transform.position);
+            world.consumeMessages<DebrisImpact>(lambda[mut peak, const eye](const DebrisImpact impact) -> void{
+                const VectorSingle offset = eye - VectorSingle(impact.point, 1.0f);
+                const f32 strength = Min(0.023f, impact.speed * 0.003f) / (1.0f + 0.0125f * LengthSq(offset.xyz));
+                if(strength > peak.strength){
+                    peak.strength = strength;
+                    peak.seconds = 0.07f;
+                }
+            });
+        }
         if(peak.strength > this.m_strength){
             this.m_strength = peak.strength;
             this.m_decay = peak.strength / peak.seconds;
@@ -93,7 +220,6 @@ class CameraShakeSystem{
         }
         if(this.m_strength <= 0.0f)
             return Expected<void, CpuTaskAdmissionError>();
-        const SceneCameraView view = ResolveSceneCameraView(world);
         if(view.valid()){
             this.m_camera = view.entity;
             mut TransformComponent pose = view.components.value().transform;
@@ -126,28 +252,74 @@ b8 StartTestbedParticles(mut World world){
     const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
     if(!particles.has_value() || !particles.value().registerProgram<ExplosionSparkState, CameraShake, ExplosionSpark>(s_ExplosionSparkProgram))
         return false;
+    if(!particles.value().registerMotion<ExplosionSparkState, ExplosionSmoke>(s_ExplosionSmokeProgram)
+        || !particles.value().setBillboardBlend(s_ExplosionSmokeProgram, ParticleBlend::Alpha)
+        || !particles.value().registerMotion<ExplosionSparkState, ExplosionTrail>(s_ExplosionTrailProgram)
+        || !particles.value().setTrail(s_ExplosionTrailProgram, 7u))
+        return false;
     world.addSystem<CameraShakeSystem>();
     return true;
 }
 
-b8 BurstTestbedSparks(const VectorSingle center, const PrefabRef prefab, const AssetManager assets, mut World world, mut ParticleEmitterHandle emitter){
+class TestbedExplosion{
+    public EntityID entity = s_InvalidEntityId;
+    public ParticleEmitterHandle sparks;
+    public ParticleEmitterHandle smoke;
+    public ParticleEmitterHandle trails;
+    public ParticleEmitterHandle debris;
+}
+
+Expected<TestbedExplosion> ResolveTestbedExplosion(const EntityID id, mut World world){
+    if(!world.alive(id))
+        return MakeUnexpected(Failure());
+    TestbedExplosion effect;
+    const usize count = world.componentCount<ParticleEmitterComponent>(id);
+    if(count != 4u)
+        return MakeUnexpected(Failure());
+    for(usize i = 0u; i < count; ++i){
+        const ComponentInstanceId instance = world.componentInstanceIdAt<ParticleEmitterComponent>(id, i);
+        const Optional<mut ParticleEmitterComponent> component = world.borrowComponentById<ParticleEmitterComponent>(id, instance);
+        if(!component.has_value())
+            return MakeUnexpected(Failure());
+        const Name program = component.value().program;
+        if(program == s_ExplosionSparkProgram)
+            effect.sparks = ParticleEmitterHandle(id, instance);
+        else if(program == s_ExplosionSmokeProgram)
+            effect.smoke = ParticleEmitterHandle(id, instance);
+        else if(program == s_ExplosionTrailProgram)
+            effect.trails = ParticleEmitterHandle(id, instance);
+        else if(program == s_ExplosionDebrisProgram)
+            effect.debris = ParticleEmitterHandle(id, instance);
+    }
+    if(effect.sparks.entity != id || effect.smoke.entity != id || effect.trails.entity != id || effect.debris.entity != id)
+        return MakeUnexpected(Failure());
+    effect.entity = id;
+    return effect;
+}
+
+b8 BurstTestbedSparks(const VectorSingle center, const PrefabRef prefab, const AssetManager assets, mut World world, mut TestbedExplosion effect){
     const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
     if(!particles.has_value())
         return false;
-    if(!world.alive(emitter.entity)){
+    if(!world.alive(effect.entity)){
         const EntityID entity = InstantiatePrefab(prefab, assets, world);
         if(!world.alive(entity))
             return false;
-        if(!world.hasComponent<TransformComponent>(entity) || world.componentCount<ParticleEmitterComponent>(entity) != 1u){
+        const auto candidate = ResolveTestbedExplosion(entity, world);
+        if(!candidate.has_value()){
             world.destroyEntity(entity);
             return false;
         }
-        emitter = ParticleEmitterHandle(entity, world.componentInstanceIdAt<ParticleEmitterComponent>(entity, cast<usize>(0u)));
+        effect = candidate.value();
     }
     CameraShake shake;
     shake.strength = 0.085f;
     shake.seconds = 0.26f;
-    return particles.value().burstAt(emitter, s_ExplosionSparks, center, shake);
+    const VectorSingle lifted = center + VectorSingle(0.0f, 0.1f, 0.0f, 0.0f);
+    return particles.value().burstAt(effect.sparks, s_ExplosionSparks, center, shake)
+        && particles.value().burstAt(effect.smoke, s_ExplosionSmoke, center)
+        && particles.value().burstAt(effect.trails, s_ExplosionTrails, center)
+        && particles.value().burstAt(effect.debris, s_ExplosionDebris, lifted);
 }
 
 

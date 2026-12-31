@@ -7,6 +7,8 @@
 #include "testbed_physics_scenes.adhd"
 #include "testbed_logic_inspector_ui.adhd"
 
+#include <impl/ecs_particles/physics.adhd>
+#include <impl/ecs_particles/render/stream.adhd>
 #include <impl/subsystems/renderer.adhd>
 #include <impl/subsystems/mesh.adhd>
 #include <impl/subsystems/physics.adhd>
@@ -27,6 +29,24 @@ const f32 s_OverviewWidth = 408.0f;
 const f32 s_OverviewHeight = 160.0f;
 
 
+b8 RegisterTestbedDebris(const AssetRef<Mesh> mesh, const AssetManager assets, mut World world){
+    const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
+    if(!particles.has_value() || !mesh.valid())
+        return false;
+    const auto cube = LoadTypedAssetSync<Mesh>(assets, mesh.name(), "Testbed debris");
+    if(!cube.has_value())
+        return false;
+    ParticleCollisionSettings settings;
+    settings.radius = 0.045f;
+    if(!RegisterPhysicsParticles<DebrisState, DebrisImpact, ExplosionDebris, DebrisResponse>(s_ExplosionDebrisProgram, settings, world))
+        return false;
+    return SetParticleMeshFromAsset(s_ExplosionDebrisProgram, cube.value().deref(), VectorSingle(0.35f, 1.0f, 0.6f, 0.0f), particles.value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [subsystem("testbed"), subsystem_depends("renderer", "mesh", "physics", "ui", "particles")]
 class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter, IProjectPreStepHandler{
     public String bannerTag = "Testbed";
@@ -36,6 +56,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
     public AssetRef<PrefabAsset> physicsChassisPrefab;
     public AssetRef<PrefabAsset> physicsWheelPrefab;
     public AssetRef<PrefabAsset> explosionPrefab;
+    public AssetRef<Mesh> explosionDebrisMesh;
 
     public TestbedSubsystem(){
         this.m_physicsDebugOptions.maxLines = 32768u;
@@ -68,7 +89,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.m_assetManager = Optional<mut AssetManager>(context.assetManager());
         this.m_scene = context.scene();
         mut World world = this.m_world.value();
-        if(!StartTestbedParticles(world) || !CreateStartupCameraAndLights(world))
+        if(!StartTestbedParticles(world) || !RegisterTestbedDebris(this.explosionDebrisMesh, context.assetManager(), world) || !CreateStartupCameraAndLights(world))
             return false;
         if(!this.createDefaultScene())
             return false;
@@ -124,8 +145,8 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         }
         if(this.m_pendingSceneSwitch){
             this.m_pendingSceneSwitch = false;
-            if(this.m_world.value().alive(this.m_explosionEmitter.entity))
-                this.m_world.value().destroyEntity(this.m_explosionEmitter.entity);
+            if(this.m_world.value().alive(this.m_explosion.entity))
+                this.m_world.value().destroyEntity(this.m_explosion.entity);
             this.m_physicsSceneMode = this.m_pendingSceneMode;
             ReleaseTestbedGrabWithWorld(this.m_world.value(), this.m_grabState);
             this.m_selectedEntity = s_InvalidEntityId;
@@ -269,7 +290,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         if(this.m_pendingExplosion){
             this.m_pendingExplosion = false;
             const Expected<VectorSingle> center = TriggerTestbedExplosion(this.m_world.value());
-            if(center.has_value() && !BurstTestbedSparks(center.value(), this.explosionPrefab, this.m_assetManager.value(), this.m_world.value(), this.m_explosionEmitter))
+            if(center.has_value() && !BurstTestbedSparks(center.value(), this.explosionPrefab, this.m_assetManager.value(), this.m_world.value(), this.m_explosion))
                 warning("Testbed: could not queue explosion sparks");
         }
         if(this.m_pendingInspectAction != 0u){
@@ -1405,7 +1426,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
     private f32 m_physicsTimeScale = 1.0f;
     private b8 m_pendingShoot = false;
     private b8 m_pendingExplosion = false;
-    private ParticleEmitterHandle m_explosionEmitter;
+    private TestbedExplosion m_explosion;
     private b8 m_pendingGrabBegin = false;
     private b8 m_pendingGrabEnd = false;
     private u32 m_pendingInspectAction = 0u;

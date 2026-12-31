@@ -10,4 +10,28 @@ sparks.cone_angle = 2.4;
 sparks.lifetime = 1.4;
 sparks.seed = 1357;
 
-asset.components = [transform, sparks];
+particle_emitter_component smoke;
+smoke.program = "testbed/explosion_smoke";
+smoke.capacity = 6144;
+smoke.speed = 3.5;
+smoke.cone_angle = 1.9;
+smoke.lifetime = 2.25;
+smoke.seed = 1709;
+
+particle_emitter_component trails;
+trails.program = "testbed/explosion_trails";
+trails.capacity = 12288;
+trails.speed = 11.5;
+trails.cone_angle = 2.15;
+trails.lifetime = 0.82;
+trails.seed = 1147;
+
+particle_emitter_component debris;
+debris.program = "testbed/explosion_debris";
+debris.capacity = 256;
+debris.speed = 8.5;
+debris.cone_angle = 1.45;
+debris.lifetime = 2.1;
+debris.seed = 9461;
+
+asset.components = [transform, sparks, smoke, trails, debris];

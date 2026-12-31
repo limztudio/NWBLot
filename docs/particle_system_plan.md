@@ -1,6 +1,6 @@
 # Particle programs
 
-In Testbed, press **G** or select **Spawn → Blast**. The [project program](../CoolStuff/Testbed/subsystems/testbed_particles.adhd) emits sparks at the physics blast center. The project attaches one camera impulse to the burst. Individual ground crossings can emit smaller impulses. Its camera system chooses the strongest signal and restores the original pose before the next camera update. Press **R** to reset the scene.
+In Testbed, press **G** or select **Spawn → Blast**. The [project programs](../CoolStuff/Testbed/subsystems/testbed_particles.adhd) combine sparks, alpha-blended smoke, glowing trails and spinning mesh debris at the blast center. A single `CameraShake` accompanies the spark burst. Ground crossings can emit smaller impulses. The project also emits `DebrisImpact` when a swept fragment hits a collider. Its camera system attenuates those impulses by distance, chooses the strongest signal and restores the original pose before the next camera update. Press **R** to reset the scene.
 
 Write a program in ADHD and add its file to the project target with `nwb_target_adhd_sources`. Link `nwb_subsystem_particles` with the project's other subsystem targets for automatic execution, `nwb_ecs_particles` for a directly managed world or `nwb_particles` for standalone kernels. A concrete program declaration gives the [ADHD compiler](adhd_language_design.md) the types needed for both the CPU runner and the [shader cooker](../impl/assets_shader/README.md).
 
@@ -134,7 +134,7 @@ Run `python -m launcher run nwb_particle_physics_tests --config dbg` for [batch 
 
 ## Configure an emitter in a scene or prefab
 
-Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) uses the following arrangement.
+Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) groups four emitters on one entity. The [scene](../CoolStuff/Testbed/assets/scenes/main.nwb) supplies a cooked cube for the debris. The following example shows just the spark emitter.
 
 ```cpp
 prefab asset;

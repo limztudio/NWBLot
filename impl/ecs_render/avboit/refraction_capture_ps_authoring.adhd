@@ -48,12 +48,12 @@ NwbAvboitRefractionCapturePixelOutput NwbAvboitRefractionCapturePsMain<TProvider
     const f16 alpha = Clamp(surface.renderCoverage, 0.0h, 1.0h);
     const VectorSingle surfaceNormal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorHalf absorptionTint = Clamp(VectorHalf(surface.shadowAbsorptionTint.x, surface.shadowAbsorptionTint.y, surface.shadowAbsorptionTint.z, 0.0h), VectorHalf(0.0h), VectorHalf(1.0h));
-    const f32x2u identity = NwbAvboitPackRefractionIdentity(NwbMeshLoadInstance(materialContext).entityId, input.frontFace);
+    const f32 identity = NwbAvboitPackRefractionIdentity(NwbMeshLoadInstance(materialContext).entityId, input.frontFace);
 
     NwbAvboitRefractionCapturePixelOutput capture;
     capture.normalIor = f32x4(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, ior);
     capture.tintCoverage = f32x4(cast<f32>(absorptionTint.x), cast<f32>(absorptionTint.y), cast<f32>(absorptionTint.z), cast<f32>(alpha));
-    capture.instance = f32x4(identity.x, identity.y, 0.0f, 0.0f);
+    capture.instance = f32x4(identity, 0.0f, 0.0f, 0.0f);
     return capture;
 }
 

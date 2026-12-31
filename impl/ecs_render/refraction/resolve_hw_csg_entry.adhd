@@ -74,7 +74,7 @@ b8 NwbRefractionFindUniqueCsgTransparentReceiver(
         const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
         if((candMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
-        if((candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == primaryEntityId){
+        if((candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags && NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId) == primaryEntityId){
             outMatchedInst = candInst;
             ++matchCount;
             if(matchCount > 1u){

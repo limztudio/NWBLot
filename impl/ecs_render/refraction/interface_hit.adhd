@@ -50,7 +50,7 @@ NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
     if((candidateMaterial.flags & s_RefractionCertifiedInstanceMaterialFlags) != s_RefractionCertifiedInstanceMaterialFlags)
         return result;
     const u32 meshInstanceIndex = candidateMaterial.meshInstanceIndex;
-    if(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(meshInstanceIndex).entityId != entry.primaryEntityId)
+    if(NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(meshInstanceIndex).entityId) != entry.primaryEntityId)
         return result;
     const f32 minDistance = Max(entryDistance - associationTolerance, entry.bias);
     const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entry.incident.x, entry.incident.y, entry.incident.z, 0.0f) * minDistance;

@@ -157,8 +157,7 @@ b8 NwbRefractionLoadEntryOptionalInstance<const b8 loadTint>(
     if(!NwbRefractionIorEligible(normalIor.w))
         return false;
     if(loadInstance){
-        const VectorSingle packedSample = VectorSingle(refractionInstance.loadUniform(texel));
-        const f32x2u packedIdentity = f32x2u(packedSample.x, packedSample.y);
+        const f32 packedIdentity = refractionInstance.loadUniform(texel).x;
         entry.primaryEntityId = NwbAvboitUnpackRefractionEntityId(packedIdentity);
         entry.frontBoundary = NwbAvboitUnpackRefractionFrontBoundary(packedIdentity);
         entry.capBoundary = NwbAvboitUnpackRefractionCapBoundary(packedIdentity);
@@ -227,8 +226,8 @@ VectorHalf NwbRefractionBackgroundForEntry(
     if(requireMatchingPrimary){
         if(refractionDepth.loadUniform(texel).x >= 1.0f)
             return opaque;
-        const VectorSingle packedSample = VectorSingle(refractionInstance.loadUniform(texel));
-        if(NwbAvboitUnpackRefractionEntityId(f32x2u(packedSample.x, packedSample.y)) != entry.primaryEntityId)
+        const f32 packedSample = refractionInstance.loadUniform(texel).x;
+        if(NwbAvboitUnpackRefractionEntityId(packedSample) != entry.primaryEntityId)
             return opaque;
     }
     return NwbRefractionCompositeBehindBackground(avboitAccumColor, avboitForegroundExtinction, texel, opaque, behindExtinction);
@@ -260,9 +259,9 @@ VectorHalf NwbRefractionBackgroundForPixel(
     if(requireMatchingPrimary){
         if(refractionDepth.loadUniform(texel).x >= 1.0f)
             return opaque;
-        const VectorSingle packedSource = VectorSingle(refractionInstance.loadUniform(i32x3u(cast<i32>(sourcePixel.x), cast<i32>(sourcePixel.y), 0)));
-        const VectorSingle packedSample = VectorSingle(refractionInstance.loadUniform(texel));
-        if(NwbAvboitUnpackRefractionEntityId(f32x2u(packedSample.x, packedSample.y)) != NwbAvboitUnpackRefractionEntityId(f32x2u(packedSource.x, packedSource.y)))
+        const f32 packedSource = refractionInstance.loadUniform(i32x3u(cast<i32>(sourcePixel.x), cast<i32>(sourcePixel.y), 0)).x;
+        const f32 packedSample = refractionInstance.loadUniform(texel).x;
+        if(NwbAvboitUnpackRefractionEntityId(packedSample) != NwbAvboitUnpackRefractionEntityId(packedSource))
             return opaque;
     }
     return NwbRefractionCompositeBehindBackground(avboitAccumColor, avboitForegroundExtinction, texel, opaque, behindExtinction);

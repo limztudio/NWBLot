@@ -323,7 +323,7 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
         }
 #if NWB_REFRACTION_CSG_DEFERRED_RESUME && !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
         const NwbRtInstanceMaterial primaryMat = NwbHeapRtInstanceMaterials(materialContext.instanceMaterial.slot).loadUniform(streamState.primaryInstance);
-        outEntry.primaryEntityId = NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(primaryMat.meshInstanceIndex).entityId;
+        outEntry.primaryEntityId = NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(primaryMat.meshInstanceIndex).entityId);
 #endif
         return true;
     }
@@ -969,7 +969,7 @@ b8 NwbRefractionTryResolveHardware(
                 if(geometry.hit){
                     const NwbRtInstanceMaterial gMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance);
                     const b8 gIsCsg = (gMat.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-                    const u32 gEntity = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(gMat.meshInstanceIndex).entityId;
+                    const u32 gEntity = NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(gMat.meshInstanceIndex).entityId);
                     if(!gIsCsg || gEntity != entry.primaryEntityId){
                         needEntryScan = true;
                     }
@@ -994,7 +994,7 @@ b8 NwbRefractionTryResolveHardware(
                             break;
                         const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, NWB_REFR_HDR(csgHeader), ai);
                         const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
-                        if((candMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == entry.primaryEntityId){
+                        if((candMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u && NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId) == entry.primaryEntityId){
                             streamInst = candInst;
                             if(geometry.hit)
                                 streamMax = geometry.distance;
@@ -1253,7 +1253,7 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_DIAGNOSTICS
                 if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u)
                     return false;
-                if(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId != entry.primaryEntityId)
+                if(NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId) != entry.primaryEntityId)
                     return false;
                 association.valid = true;
                 association.primaryInstance = geometry.instance;
@@ -1399,7 +1399,7 @@ b8 NwbRefractionTryResolveHardware(
                 NwbRefractionCount(s_ShaderRefractionCounterEntryAssociationMisses);
                 return false;
             }
-            if(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId != entry.primaryEntityId){
+            if(NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex).entityId) != entry.primaryEntityId){
                 NwbRefractionCount(s_ShaderRefractionCounterEntryWrongEntities);
                 return false;
             }

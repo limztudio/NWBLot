@@ -90,10 +90,10 @@ class RefractionResolveScreenPipeline{
                 if(refractionDepth.loadUniform(resolvedTexel).x >= 1.0f)
                     allowTransparency = false;
                 else{
-                    const VectorSingle pixelPacked = VectorSingle(refractionInstance.loadUniform(pixelTexel));
-                    const VectorSingle resolvedPacked = VectorSingle(refractionInstance.loadUniform(resolvedTexel));
-                    const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(pixelPacked.x, pixelPacked.y));
-                    if(NwbAvboitUnpackRefractionEntityId(f32x2u(resolvedPacked.x, resolvedPacked.y)) != primaryEntityId)
+                    const f32 pixelPacked = refractionInstance.loadUniform(pixelTexel).x;
+                    const f32 resolvedPacked = refractionInstance.loadUniform(resolvedTexel).x;
+                    const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(pixelPacked);
+                    if(NwbAvboitUnpackRefractionEntityId(resolvedPacked) != primaryEntityId)
                         allowTransparency = false;
                 }
             }

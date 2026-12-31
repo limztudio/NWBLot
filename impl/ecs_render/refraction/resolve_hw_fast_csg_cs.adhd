@@ -628,7 +628,7 @@ VectorHalf NwbRefractionResolveFastTir(
             && entryGeom.frontFace
             && (entryMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u
             && (entryMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u
-            && NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(entryMat.meshInstanceIndex).entityId == rec.primaryEntityId;
+            && NwbAvboitRefractionEntityKey(NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(entryMat.meshInstanceIndex).entityId) == rec.primaryEntityId;
         if(!entryMatched){
             NwbRefractionFallbackRecord fallbackRecord;
             fallbackRecord.packedPixel = 0u;

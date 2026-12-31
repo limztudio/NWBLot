@@ -2,38 +2,41 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderAvboitEntityIdChannelBits = 16u;
+const u32 s_ShaderAvboitEntityIdChannelBits = 27u;
 const u32 s_ShaderAvboitEntityIdChannelMask = (1u << s_ShaderAvboitEntityIdChannelBits) - 1u;
 const u32 s_ShaderAvboitRefractionFrontBoundaryBit = 1u << s_ShaderAvboitEntityIdChannelBits;
 const u32 s_ShaderAvboitRefractionCapBoundaryBit = 1u << (s_ShaderAvboitEntityIdChannelBits + 1u);
+const u32 s_ShaderAvboitRefractionFloatExponentTag = 0x40000000u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32x2u NwbAvboitPackRefractionIdentity(const u32 entityId, const b8 frontBoundary){
+u32 NwbAvboitRefractionEntityKey(const u32 entityId){
+    return entityId & s_ShaderAvboitEntityIdChannelMask;
+}
+
+f32 NwbAvboitPackRefractionIdentity(const u32 entityId, const b8 frontBoundary){
     u32 boundaryBit = 0u;
     if(frontBoundary)
         boundaryBit = s_ShaderAvboitRefractionFrontBoundaryBit;
-    const u32 low = (entityId & s_ShaderAvboitEntityIdChannelMask) | boundaryBit;
-    return f32x2u(cast<f32>(low), cast<f32>(entityId >> s_ShaderAvboitEntityIdChannelBits));
+    return bit_cast<f32>(s_ShaderAvboitRefractionFloatExponentTag | NwbAvboitRefractionEntityKey(entityId) | boundaryBit);
 }
 
-f32x2u NwbAvboitPackRefractionCapIdentity(const u32 entityId){
-    const u32 low = (entityId & s_ShaderAvboitEntityIdChannelMask) | s_ShaderAvboitRefractionCapBoundaryBit;
-    return f32x2u(cast<f32>(low), cast<f32>(entityId >> s_ShaderAvboitEntityIdChannelBits));
+f32 NwbAvboitPackRefractionCapIdentity(const u32 entityId){
+    return bit_cast<f32>(s_ShaderAvboitRefractionFloatExponentTag | NwbAvboitRefractionEntityKey(entityId) | s_ShaderAvboitRefractionCapBoundaryBit);
 }
 
-b8 NwbAvboitUnpackRefractionFrontBoundary(const f32x2u channels){
-    return (cast<u32>(channels.x) & s_ShaderAvboitRefractionFrontBoundaryBit) != 0u;
+b8 NwbAvboitUnpackRefractionFrontBoundary(const f32 packed){
+    return (bit_cast<u32>(packed) & s_ShaderAvboitRefractionFrontBoundaryBit) != 0u;
 }
 
-b8 NwbAvboitUnpackRefractionCapBoundary(const f32x2u channels){
-    return (cast<u32>(channels.x) & s_ShaderAvboitRefractionCapBoundaryBit) != 0u;
+b8 NwbAvboitUnpackRefractionCapBoundary(const f32 packed){
+    return (bit_cast<u32>(packed) & s_ShaderAvboitRefractionCapBoundaryBit) != 0u;
 }
 
-u32 NwbAvboitUnpackRefractionEntityId(const f32x2u channels){
-    return (cast<u32>(channels.x) & s_ShaderAvboitEntityIdChannelMask) | (cast<u32>(channels.y) << s_ShaderAvboitEntityIdChannelBits);
+u32 NwbAvboitUnpackRefractionEntityId(const f32 packed){
+    return bit_cast<u32>(packed) & s_ShaderAvboitEntityIdChannelMask;
 }
 
 

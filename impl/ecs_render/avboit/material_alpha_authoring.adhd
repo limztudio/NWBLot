@@ -28,9 +28,9 @@ b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(c
         const u32 ty = Min(cast<u32>(fullUv.y * cast<f32>(fullHeight)), fullHeight - 1u);
         const i32x3u fullTexel = i32x3u(cast<i32>(tx), cast<i32>(ty), 0);
         if(resources.refractionDepth.loadUniform(fullTexel).x < s_SceneBackgroundDepth){
-            const f32x4 idSample = resources.refractionInstance.loadUniform(fullTexel);
-            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
-            if(primaryEntityId == NwbMeshLoadInstance(materialContext).entityId)
+            const f32 idSample = resources.refractionInstance.loadUniform(fullTexel).x;
+            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(idSample);
+            if(primaryEntityId == NwbAvboitRefractionEntityKey(NwbMeshLoadInstance(materialContext).entityId))
                 return false;
         }
     }

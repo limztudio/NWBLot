@@ -43,9 +43,9 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
     if(NwbAvboitRefractionEnabled(push)){
         refractionDepth = resources.refractionDepth.loadUniform(fullTexel).x;
         if(refractionDepth < s_SceneBackgroundDepth){
-            const f32x4 idSample = resources.refractionInstance.loadUniform(fullTexel);
-            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(f32x2u(idSample.x, idSample.y));
-            if(primaryEntityId == NwbMeshLoadInstance(materialContext).entityId)
+            const f32 idSample = resources.refractionInstance.loadUniform(fullTexel).x;
+            const u32 primaryEntityId = NwbAvboitUnpackRefractionEntityId(idSample);
+            if(primaryEntityId == NwbAvboitRefractionEntityKey(NwbMeshLoadInstance(materialContext).entityId))
                 discard;
         }
     }

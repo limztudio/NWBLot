@@ -96,6 +96,9 @@ template<class T>
 inline constexpr b8 IsStandardLayout_V = std::is_standard_layout_v<T>;
 
 template<class T>
+inline constexpr b8 IsAggregate_V = std::is_aggregate_v<T>;
+
+template<class T>
 inline constexpr b8 IsTriviallyCopyable_V = std::is_trivially_copyable_v<T>;
 
 template<class T>
@@ -161,6 +164,17 @@ inline constexpr b8 IsTriviallyDestructible_V = std::is_trivially_destructible_v
 
 template<class T>
 inline constexpr b8 IsTriviallyMoveConstructible_V = std::is_trivially_move_constructible_v<T>;
+
+#if defined(__cpp_lib_is_implicit_lifetime) && (__cpp_lib_is_implicit_lifetime >= 202302L)
+template<class T>
+inline constexpr b8 IsImplicitLifetime_V = std::is_implicit_lifetime_v<T>;
+#elif __has_builtin(__builtin_is_implicit_lifetime)
+template<class T>
+inline constexpr b8 IsImplicitLifetime_V = __builtin_is_implicit_lifetime(T);
+#else
+template<class T>
+inline constexpr b8 IsImplicitLifetime_V = IsScalar_V<T> || IsArray_V<T> || (IsAggregate_V<T> && IsTriviallyDestructible_V<T>);
+#endif
 
 template<class T>
 using IsNothrowDefaultConstructible = std::is_nothrow_default_constructible<T>;

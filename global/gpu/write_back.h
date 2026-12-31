@@ -12,7 +12,6 @@
 #include <global/simd/convert_store.h>
 
 #include <cstring>
-#include <memory>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,7 +19,7 @@
 
 template<typename T, typename DeviceT, typename BufferT>
 class GpuMappedReadback final : NoCopy{
-    static_assert(IsTriviallyCopyable_V<T> && IsStandardLayout_V<T>);
+    static_assert(IsTriviallyCopyable_V<T> && IsStandardLayout_V<T> && IsImplicitLifetime_V<T>);
 
 
 public:
@@ -38,12 +37,14 @@ public:
         const void* const source = *mapped;
         if(!source)
             return;
-        if(reinterpret_cast<usize>(source) % alignof(T) != 0u){
-            FOUNDATION_MEMCPY(alignedStorage.data(), alignedStorage.size_bytes(), source, alignedStorage.size_bytes());
-            m_values = alignedStorage;
-            return;
+        if constexpr(s_HasConstStartLifetimeAsArray){
+            if(reinterpret_cast<usize>(source) % alignof(T) == 0u){
+                m_values = Span<const T>(StartLifetimeAsArray<T>(source, alignedStorage.size()), alignedStorage.size());
+                return;
+            }
         }
-        m_values = Span<const T>(std::start_lifetime_as_array<T>(source, alignedStorage.size()), alignedStorage.size());
+        FOUNDATION_MEMCPY(alignedStorage.data(), alignedStorage.size_bytes(), source, alignedStorage.size_bytes());
+        m_values = alignedStorage;
     }
     ~GpuMappedReadback()noexcept(noexcept(m_device.unmapBuffer(m_buffer))){
         if(m_mapped)

@@ -480,9 +480,24 @@ NwbWoopRay NwbMakeWoopRay(const VectorSingle origin, const VectorSingle directio
     return woop;
 }
 
+b8 NwbGBufferHasValidNormal(const VectorSingle packed){
+    return Abs(packed.x) <= 1.5f && Abs(packed.y) <= 1.5f;
+}
+
+VectorSingle NwbGBufferUnpackOctNormal(const VectorSingle packed){
+    if(!NwbGBufferHasValidNormal(packed))
+        return VectorSingle(0.0f);
+    return VectorSingle(packed.x, packed.y, 0.0f, 0.0f);
+}
+
+VectorSingle NwbGBufferDecodeValidNormal(const VectorSingle packed){
+    return NwbOctDecodeNormal(packed);
+}
+
 VectorSingle NwbGBufferDecodeNormal(const VectorSingle packed, const VectorSingle fallback){
-    const VectorSingle decoded = VectorSingle(packed.xyz, 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-    return NwbSafeNormalize(decoded, fallback);
+    if(!NwbGBufferHasValidNormal(packed))
+        return fallback;
+    return NwbGBufferDecodeValidNormal(packed);
 }
 
 VectorSingle NwbGBufferDecodeNormal(const VectorSingle packed){

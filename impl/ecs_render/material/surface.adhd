@@ -46,10 +46,10 @@ VectorHalf NwbPackMeshSurfaceReflection(const VectorHalf specularF0, const f16 p
     return VectorHalf(validSpecularF0.x, validSpecularF0.y, validSpecularF0.z, validRoughness);
 }
 
-VectorHalf NwbGBufferEncodeNormal(const VectorSingle normal){
+VectorSingle NwbGBufferEncodeNormal(const VectorSingle normal){
     const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const VectorSingle encoded = normalVector * 0.5f + VectorSingle(0.5f);
-    return VectorHalf(cast<f16>(encoded.x), cast<f16>(encoded.y), cast<f16>(encoded.z), 0.0h);
+    const VectorSingle encoded = NwbOctEncodeNormal(normalVector);
+    return VectorSingle(encoded.x, encoded.y, 0.0f, 0.0f);
 }
 
 NwbMeshSurface NwbMakeMeshSurface(const VectorHalf albedo, const VectorSingle normal, const f16 specular, const f16 roughness){

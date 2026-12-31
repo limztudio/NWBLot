@@ -159,10 +159,10 @@ class DeferredLightingPipeline{
             const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) << factorShift, fullWidth - 1u));
             const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) << factorShift, fullHeight - 1u));
             const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
-            const VectorSingle tapRawNormal = VectorSingle(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)).xyz, 0.0f);
+            const VectorSingle tapRawNormal = VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord));
             f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
-            if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
-                const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
+            if(NwbGBufferHasValidNormal(tapRawNormal)){
+                const VectorSingle decoded = NwbGBufferDecodeValidNormal(tapRawNormal);
                 packedNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 1.0h);
             }
             g_NwbLightingSurfelNormal[lane] = packedNormal;
@@ -223,11 +223,9 @@ class DeferredLightingPipeline{
         surface.isBackground = pixelIsBackground;
         if(!pixelIsBackground){
             const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
-#if NWB_DEFERRED_SURFEL_FACTOR >= 2
-            const VectorSingle rawNormal = VectorSingle(normalSample.xyz, 0.0f);
-            const VectorSingle normal = NwbGBufferDecodeNormal(rawNormal);
-#else
-            const VectorSingle normal = NwbGBufferDecodeNormalSample(normalSample);
+            const b8 hasValidNormal = NwbGBufferHasValidNormal(normalSample);
+            const VectorSingle normal = NwbGBufferDecodeNormal(normalSample);
+#if NWB_DEFERRED_SURFEL_FACTOR < 2
             if(!needFullWorldLds)
                 selfWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
 #endif
@@ -236,14 +234,14 @@ class DeferredLightingPipeline{
             const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
             surface.shadingModel = preloadedShadingModel;
             surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
-            surface.param0 = cast<f16>(normalSample.w);
+            surface.param0 = 0.0h;
             surface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);
             surface.param1 = cast<f16>(selfWorldLoad.w);
             surface.viewVector = f32x4(viewVector.x, viewVector.y, viewVector.z, 0.0f);
 
             f32 sharedRawWorldSpacingSq = -1.0f;
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2
-            if(Dot(rawNormal.xyz, rawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
+            if(hasValidNormal){
                 sharedRawWorldSpacingSq = NwbDeferredWorldSpacingSq(groupThreadID, worldPosition);
                 const f32 spacingSq = Max(sharedRawWorldSpacingSq, s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
                 const f32 invTwoSigmaWorldSqLog2E = (0.5f * s_DeferredLightingLog2E) / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);

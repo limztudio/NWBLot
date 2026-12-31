@@ -140,7 +140,7 @@ class ReflectionSpatialPipeline{
     const u32x2u tilePixel = u32x2u(groupPixel.x + s_ReflectionSpatialCacheRadius, groupPixel.y + s_ReflectionSpatialCacheRadius);
     const u32 centerIndex = tilePixel.y * s_ReflectionSpatialTileWidth + tilePixel.x;
     VectorSingle centerPositionDepth = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-    VectorSingle centerRawNormal = VectorSingle(0.0f);
+    VectorSingle centerRawNormal = VectorSingle(2.0f, 2.0f, 0.0f, 0.0f);
     if(insideImage && center.w > 0.0h){
         const i32x3u sourceTexel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
         const VectorSingle loadedPos = VectorSingle(resources.gbufferWorldPosition.loadUniform(sourceTexel));

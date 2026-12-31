@@ -14,7 +14,7 @@ VectorSingle NwbGBufferQuantizeSampleXYZ(const VectorSingle sample){
 }
 
 VectorSingle NwbGBufferDecodeNormalSample(const VectorSingle sample){
-    return NwbGBufferDecodeNormal(NwbGBufferQuantizeSampleXYZ(sample));
+    return NwbGBufferDecodeNormal(sample);
 }
 
 VectorHalf NwbSchlickFresnel(const VectorHalf f0, const f16 cosine){

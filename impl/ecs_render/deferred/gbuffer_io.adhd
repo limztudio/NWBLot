@@ -26,13 +26,13 @@ class NwbMeshGBufferOutput{
 
 NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(const NwbMeshSurface surface, const NwbMeshSurfaceInputs inputs){
     const VectorHalf clampedColor = Clamp(VectorHalf(surface.albedo), VectorHalf(0.0h), VectorHalf(1.0h));
-    const VectorHalf encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
+    const VectorSingle encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
     const VectorSingle worldPosition = VectorSingle(inputs.worldPosition);
     const VectorHalf reflection = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 
     NwbMeshGBufferOutput output;
     output.baseColor = f32x4(cast<f32>(clampedColor.x), cast<f32>(clampedColor.y), cast<f32>(clampedColor.z), cast<f32>(inputs.material.shadingModelId) * (1.0f / 255.0f));
-    output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
+    output.normal = f32x4(encodedNormal.x, encodedNormal.y, encodedNormal.z, cast<f32>(surface.param0));
     output.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, cast<f32>(surface.param1));
     output.specularRoughness = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));
     return output;

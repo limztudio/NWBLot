@@ -131,7 +131,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     createdTargets.width = width;
     createdTargets.height = height;
     createdTargets.albedoFormat = SelectGBufferBaseColorFormat(device);
-    createdTargets.normalFormat = SelectGBufferAlbedoFormat(device);
+    createdTargets.normalFormat = SelectGBufferNormalFormat(device);
     createdTargets.worldPositionFormat = SelectGBufferAlbedoFormat(device);
     createdTargets.specularRoughnessFormat = SelectGBufferSpecularRoughnessFormat(device);
     createdTargets.opaqueColorFormat = SelectDeferredOpaqueColorFormat(device);

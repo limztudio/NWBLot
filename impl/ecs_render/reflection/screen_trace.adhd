@@ -213,10 +213,9 @@ b8 NwbReflectionTestScreenHitCell(
     }
     const VectorSingle maxVal = VectorSingle(s_FloatMax);
     const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.loadUniform(texel));
-    const VectorSingle packedNormal = VectorSingle(loadedNorm.xyz, 0.0f);
-    if(!All(Abs(packedNormal).xyz <= maxVal.xyz))
+    if(!NwbGBufferHasValidNormal(loadedNorm))
         return false;
-    const VectorSingle candNormal = NwbGBufferDecodeNormal(packedNormal);
+    const VectorSingle candNormal = NwbGBufferDecodeValidNormal(loadedNorm);
 
     outIncidence = Dot(candNormal.xyz, surfaceDir.xyz);
     if(Abs(outIncidence) < s_ReflectionScreenIncidenceMin)

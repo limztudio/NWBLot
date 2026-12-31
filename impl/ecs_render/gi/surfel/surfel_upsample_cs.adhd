@@ -49,11 +49,11 @@ class SurfelUpsamplePipeline{
             const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) * factor, fullWidth - 1u));
             const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) * factor, fullHeight - 1u));
             const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
-            const VectorSingle tapRawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.loadUniform(tapFullCoord)));
+            const VectorSingle tapRawNormal = VectorSingle(normalTex.loadUniform(tapFullCoord));
             f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             f16x4 packedWorld = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
-            if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
-                const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
+            if(NwbGBufferHasValidNormal(tapRawNormal)){
+                const VectorSingle decoded = NwbGBufferDecodeValidNormal(tapRawNormal);
                 packedNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 1.0h);
                 const VectorSingle tapWorldLoad = VectorSingle(worldPositionTex.loadUniform(tapFullCoord));
                 packedWorld = f16x4(cast<f16>(tapWorldLoad.x), cast<f16>(tapWorldLoad.y), cast<f16>(tapWorldLoad.z), 0.0h);
@@ -86,12 +86,12 @@ class SurfelUpsamplePipeline{
             return;
 
         const i32x3u fullCoord = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.loadUniform(fullCoord)));
-        if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
+        const VectorSingle rawNormal = VectorSingle(normalTex.loadUniform(fullCoord));
+        if(!NwbGBufferHasValidNormal(rawNormal)){
             output.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
-        const VectorSingle centerNormal = NwbGBufferDecodeNormal(rawNormal);
+        const VectorSingle centerNormal = NwbGBufferDecodeValidNormal(rawNormal);
         const u32 fullLdsBase = groupThreadID.y * s_SurfelUpsampleFullWorldSide + groupThreadID.x;
         const f16x4 centerWorldSample = g_NwbSurfelUpsampleFullWorld[fullLdsBase];
         const f16x4 rightWorldSample = g_NwbSurfelUpsampleFullWorld[fullLdsBase + 1u];

@@ -250,13 +250,14 @@ b8 NwbOpticalBootstrap(
         return false;
     }
 #endif
+    b8 probeCuts = true;
     if(config.csgContext.valid() && csgContextReady){
         f32 probeCutEntryT = 0.0f;
 #if NWB_CSG_RAY_USE_LDS_HEADER
-        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
+        probeCuts = NwbCsgRayTransparentCutterEntryT(g_NwbCsgRayLdsHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
             && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, g_NwbCsgRayLdsHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance);
 #else
-        b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
+        probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT)
             && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance);
 #endif
         if(probeCuts){
@@ -322,8 +323,7 @@ b8 NwbOpticalBootstrap(
 #else
     const NwbCsgRayContextHeader csgHeader = probeCsgHeader;
 #endif
-    f32 cutEntryT = 0.0f;
-    const b8 cutsPossible = !csgContextReady || NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, cutEntryT);
+    const b8 cutsPossible = !csgContextReady || probeCuts;
     const b8 skipOrdinaryQuery = cutsPossible && csgContextReady && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u;
 #else
     const b8 skipOrdinaryQuery = false;

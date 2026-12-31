@@ -72,14 +72,14 @@ class SurfelSpawnPipeline{
             return;
 
         const i32x3u loadCoord = i32x3u(cast<i32>(pixelX), cast<i32>(pixelY), 0);
-        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.load(loadCoord)));
-        if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
+        const VectorSingle rawNormal = VectorSingle(normalTex.load(loadCoord));
+        if(!NwbGBufferHasValidNormal(rawNormal))
             return;
 
         const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
         const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-        const VectorSingle worldNormal = NwbGBufferDecodeNormal(rawNormal);
+        const VectorSingle worldNormal = NwbGBufferDecodeValidNormal(rawNormal);
 
         const f32 cellSize = constants.cellSize;
         const u32 cellCount = constants.hashCellCount;

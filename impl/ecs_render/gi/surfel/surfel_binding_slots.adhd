@@ -6,7 +6,6 @@ const u32 s_ShaderSurfelResolveGroupSize = 8u;
 
 const u32 s_ShaderSurfelUpsampleGroupSize = 16u;
 const f32 s_ShaderSurfelUpsampleNormalGate = 0.5f;
-const f32 s_ShaderSurfelGbufferNormalLengthSquaredMin = 0.01f;
 const f32 s_ShaderSurfelHashCellSizeMin = 1e-6f;
 const f32 s_ShaderSurfelRadiusMin = 1e-4f;
 const f32 s_ShaderSurfelGatherWeightEpsilon = 1e-4f;

@@ -205,7 +205,7 @@ b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground,
     const VectorSingle decNormal = NwbGBufferDecodeNormalSample(rawNormal);
     if(storeGeometry && depth < s_SceneBackgroundDepth && geometryStorage.valid()){
         const VectorSingle world = NwbGBufferQuantizeSampleXYZ(rawWorldPos);
-        const VectorSingle octNormal = NwbOctEncodeNormal(decNormal);
+        const VectorSingle octNormal = NwbGBufferUnpackOctNormal(rawNormal);
         const VectorSingle cameraPos = NwbSceneCameraPosition(deferred.sceneShading);
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
         geometryStorage.storeUniform(pixel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));

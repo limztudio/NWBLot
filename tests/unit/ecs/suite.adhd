@@ -535,6 +535,86 @@ void VerifyEcs_ViewAndMessageConsumersPreserveCallbackExceptionContracts(){
     EXPECT_EQ(testWorld.world.messageCount<u32>(), 1u);
 }
 
+void VerifyEcs_MessageBatchesOwnValuesAndKeepQueueOrder(){
+    EcsTestWorld test;
+    mut World world = test.world;
+    Array<u32, 3u> events(2u, 3u, 4u);
+    world.postMessages<u32>(Span<u32>());
+    world.postMessage(1u);
+    world.postMessages<u32>(Span<u32>(events));
+    events[0u] = 6u;
+    events[1u] = 7u;
+    events[2u] = 8u;
+    world.emplaceMessage<u32>(5u);
+    world.postMessages<u32>(Span<u32>(events));
+    events[0u] = 9u;
+    world.postMessages<u32>(Span<u32>(events.data(), 1u));
+    EXPECT_EQ(world.messageCount<u32>(), 0u);
+    world.swapMessageBuffers();
+    ASSERT_EQ(world.messageCount<u32>(), 9u);
+    for(u32 consumer = 0u; consumer < 2u; ++consumer){
+        u32 expected = 1u;
+        world.consumeMessages<u32>(lambda[mut expected](const u32 message) -> void{
+            EXPECT_EQ(message, expected);
+            ++expected;
+        });
+        EXPECT_EQ(expected, 10u);
+    }
+    world.postMessages<u32>(Span<u32>(events));
+    world.clearMessages();
+    EXPECT_EQ(world.messageCount<u32>(), 0u);
+    world.swapMessageBuffers();
+    EXPECT_EQ(world.messageCount<u32>(), 0u);
+    for(u32 round = 0u; round < 5u; ++round){
+        events[0u] = round;
+        world.postMessages<u32>(Span<u32>(events));
+        world.swapMessageBuffers();
+        ASSERT_EQ(world.messageCount<u32>(), 3u);
+        usize index = 0u;
+        world.consumeMessages<u32>(lambda[mut index, const events](const u32 message) -> void{
+            EXPECT_EQ(message, events[index]);
+            ++index;
+        });
+        EXPECT_EQ(index, 3u);
+    }
+    world.swapMessageBuffers();
+    EXPECT_EQ(world.messageCount<u32>(), 0u);
+}
+
+void VerifyEcs_ConcurrentMessageBatchesRemainContiguous(){
+    HeapStorage arena(s_EcsTestParallelArenaName);
+    CpuTaskScheduler scheduler(3u);
+    World world(arena, scheduler);
+    const auto submitted = ParallelForCpuTaskForTest(world.taskScope(), cast<usize>(0u), cast<usize>(256u), lambda[mut world](const usize index) -> void{
+        const u32 base = 3u * cast<u32>(index);
+        const Array<u32, 3u> batch(base, base + 1u, base + 2u);
+        world.postMessages<u32>(Span<u32>(batch));
+    });
+    ASSERT_TRUE(submitted.has_value());
+    world.swapMessageBuffers();
+    ASSERT_EQ(world.messageCount<u32>(), 768u);
+    Array<b8, 256u> seen;
+    for(usize i = 0u; i < seen.size(); ++i)
+        seen[i] = false;
+    u32 position = 0u;
+    u32 base = 0u;
+    world.consumeMessages<u32>(lambda[mut seen, mut position, mut base](const u32 message) -> void{
+        ASSERT_LT(message, 768u);
+        const u32 lane = position % 3u;
+        if(lane == 0u){
+            base = message;
+            EXPECT_EQ(base % 3u, 0u);
+            EXPECT_FALSE(seen[base / 3u]);
+            seen[base / 3u] = true;
+        }
+        EXPECT_EQ(message, base + lane);
+        ++position;
+    });
+    EXPECT_EQ(position, 768u);
+    for(usize i = 0u; i < seen.size(); ++i)
+        EXPECT_TRUE(seen[i]);
+}
+
 void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
     EcsTestWorld testWorld = EcsTestWorld();
     const ArenaMemoryStats initialMemory = testWorld.arena.memoryStats();
@@ -983,6 +1063,10 @@ NWB_ADHD_GTEST(Ecs, ComponentStoragePreservesOverAlignment, VerifyEcs_ComponentS
 NWB_ADHD_GTEST(Ecs, StoredComponentLookupBypassesThrowingAddressOperators, VerifyEcs_StoredComponentLookupBypassesThrowingAddressOperators)
 
 NWB_ADHD_GTEST(Ecs, ViewAndMessageConsumersPreserveCallbackExceptionContracts, VerifyEcs_ViewAndMessageConsumersPreserveCallbackExceptionContracts)
+
+NWB_ADHD_GTEST(Ecs, MessageBatchesOwnValuesAndKeepQueueOrder, VerifyEcs_MessageBatchesOwnValuesAndKeepQueueOrder)
+
+NWB_ADHD_GTEST(Ecs, ConcurrentMessageBatchesRemainContiguous, VerifyEcs_ConcurrentMessageBatchesRemainContiguous)
 
 NWB_ADHD_GTEST(Ecs, EmptyViewDoesNotAllocateComponentPools, VerifyEcs_EmptyViewDoesNotAllocateComponentPools)
 

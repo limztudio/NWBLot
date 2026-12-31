@@ -9,7 +9,7 @@ python -m launcher run nwb_particle_benchmark --config fin --working-directory .
 python tests/performance/particles/report.py __artifacts/particles/samples.xml > __artifacts/particles/summary.csv
 ```
 
-The [workload](benchmark.adhd) exercises motion without events, one emission per 64 particles, and one per particle. It sweeps the serial CPU boundary and larger workloads up to 262,144 particles. Every sample includes one request that cannot fit. A wrong live count, event count, transfer size or rejected birth count fails the run.
+The [workload](benchmark.adhd) exercises motion without events, one emission per 64 particles, and one per particle. It sweeps the serial CPU boundary and larger workloads up to 262,144 particles. Every sample includes one request that cannot fit. A wrong live count, event count, transfer size or rejected birth count fails the run. After timing, the benchmark swaps the final message buffer and checks the delivered particle IDs in order.
 
 Each case warms up for four steps, then records eleven. Each XML property identifies the mode, event interval (0 for motion only) and particle count. Each pipe-delimited sample records CPU particles, GPU particles, time to issue the tick, time through delivery preparation, GPU duration, timed GPU batches, wait duration, upload bytes, readback bytes and rejected births. Raw times are nanoseconds.
 

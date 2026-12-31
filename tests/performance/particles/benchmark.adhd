@@ -129,6 +129,17 @@ void MeasureParticleBatch(const u32 count, const u32 interval, const b8 automati
         }
     }
     ASSERT_TRUE(system.detachGraphics());
+    test.world.swapMessageBuffers();
+    ASSERT_EQ(test.world.messageCount<BenchmarkEvent>(), expected);
+    u32 delivered = 0u;
+    b8 ordered = true;
+    test.world.consumeMessages<BenchmarkEvent>(lambda[mut delivered, mut ordered, const interval](const BenchmarkEvent message) -> void{
+        if(message.id != delivered * interval)
+            ordered = false;
+        ++delivered;
+    });
+    EXPECT_TRUE(ordered);
+    EXPECT_EQ(delivered, expected);
     const String label = StringFormat("particles_{}_{}_{}", mode, interval, count);
     RecordTestProperty(label, samples);
 }

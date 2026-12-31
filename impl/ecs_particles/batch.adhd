@@ -169,14 +169,42 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
 
 
     private void publish(mut World world, mut ParticleStatistics stats){
-        for(usize i = 0u; i < this.m_cpu.counts.size(); ++i){
-            const u32 count = this.m_cpu.counts[i];
-            if(count == 0u)
-                continue;
-            world.postMessage(this.m_cpu.payloads[i]);
-            ++stats.stepMessages;
-            stats.excessEmissions += count - 1u;
+        usize emitted = 0u;
+        u64 excess = 0u;
+        const Span<u32> counts(this.m_cpu.counts);
+        const usize blockSize = 16u;
+        for(usize first = 0u; first < counts.size(); first += blockSize){
+            const usize end = Min(first + blockSize, counts.size());
+            if(end - first == blockSize){
+                u32 combined = 0u;
+                u32 common = u32.max;
+                for(usize lane = 0u; lane < blockSize; ++lane){
+                    const u32 count = counts[first + lane];
+                    combined |= count;
+                    common &= count;
+                }
+                if(combined == 0u)
+                    continue;
+                if(first == emitted && combined == 1u && common == 1u){
+                    emitted += blockSize;
+                    continue;
+                }
+            }
+            for(usize i = first; i < end; ++i){
+                const u32 count = counts[i];
+                if(count == 0u)
+                    continue;
+                if(emitted != i)
+                    this.m_cpu.payloads[emitted] = this.m_cpu.payloads[i];
+                ++emitted;
+                excess += count - 1u;
+            }
         }
+        if(emitted == 0u)
+            return;
+        world.postMessages<E>(Span<E>(this.m_cpu.payloads.data(), emitted));
+        stats.stepMessages += emitted;
+        stats.excessEmissions += excess;
     }
 
 

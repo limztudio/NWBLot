@@ -9,6 +9,8 @@
 
 #include <global/allocation_size.h>
 #include <global/bit.h>
+#include <global/scope_exit.h>
+#include <global/span.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -47,9 +49,18 @@ private:
     template<typename T>
     class MessageChannel final : public IMessageChannel{
     private:
+        struct BatchTag{};
+
+
+    private:
+        static constexpr b8 s_CanBatch = IsTriviallyCopyable_V<T> && IsCopyConstructible_V<T> && IsAssignable_V<T&, const T&>;
+
+
+    private:
         class PendingMessage{
         public:
             PendingMessage()noexcept = default;
+            explicit PendingMessage(BatchTag)noexcept{}
             PendingMessage(const PendingMessage&) = delete;
             PendingMessage(PendingMessage&& rhs)noexcept(IsNothrowMoveConstructible_V<T>){
                 moveFrom(Move(rhs));
@@ -74,6 +85,8 @@ private:
 
 
         public:
+            [[nodiscard]] b8 isBatch()const noexcept{ return !m_value.has_value(); }
+
             T& value()noexcept{
                 FOUNDATION_ASSERT(m_value.has_value());
                 return *m_value;
@@ -100,6 +113,8 @@ private:
         explicit MessageChannel(Alloc::GlobalArena& arena)
             : m_pending(arena)
             , m_readBuffer(arena)
+            , m_batchMessages(arena)
+            , m_batchEnds(arena)
         {}
 
 
@@ -110,6 +125,27 @@ private:
 
         void post(T&& message){
             m_pending.emplace(s_InPlace, Move(message));
+        }
+
+        void postBatch(const Span<const T> messages) requires s_CanBatch{
+            if(messages.size() == 1u){
+                post(messages.front());
+                return;
+            }
+
+            ScopedLock lock(m_batchMutex);
+            const usize first = m_batchMessages.size();
+            ContainerDetail::ReserveGrowingCapacity(m_batchMessages, AddSize(first, messages.size()));
+            m_batchMessages.insert(m_batchMessages.end(), messages.data(), messages.data() + messages.size());
+            ScopeExit rollbackMessages([this, first]()noexcept{
+                while(m_batchMessages.size() > first)
+                    m_batchMessages.pop_back();
+            });
+            m_batchEnds.push_back(m_batchMessages.size());
+            ScopeExit rollbackBatch([this]()noexcept{ m_batchEnds.pop_back(); });
+            m_pending.emplace(BatchTag{});
+            rollbackBatch.release();
+            rollbackMessages.release();
         }
 
         template<typename... Args>
@@ -129,27 +165,60 @@ private:
     public:
         virtual b8 swapBuffers()override{
             m_readBuffer.clear();
-            drainPending([this](T& message){ m_readBuffer.push_back(Move(message)); });
+            drainPending<true>();
             return !m_readBuffer.empty();
         }
 
         virtual void clear()override{
             m_readBuffer.clear();
-            drainPending([](T&)noexcept{});
+            drainPending<false>();
         }
 
         virtual void discardForDestruction()noexcept override{
             m_readBuffer.clear();
             m_pending.clear();
+            resetBatches();
         }
 
 
     private:
-        template<typename Func>
-        void drainPending(Func&& func){
+        void resetBatches()noexcept{
+            m_batchMessages.clear();
+            m_batchEnds.clear();
+            m_nextBatch = 0u;
+        }
+
+        template<b8 Publish>
+        void drainBatch() requires s_CanBatch{
+            ScopedLock lock(m_batchMutex);
+            FOUNDATION_ASSERT(m_nextBatch < m_batchEnds.size());
+            if constexpr(Publish){
+                if(m_readBuffer.empty() && m_batchEnds.size() == 1u)
+                    m_readBuffer.swap(m_batchMessages);
+                else{
+                    if(m_nextBatch == 0u)
+                        ContainerDetail::ReserveGrowingCapacity(m_readBuffer, AddSize(m_readBuffer.size(), m_batchMessages.size()));
+                    const usize first = m_nextBatch == 0u ? 0u : m_batchEnds[m_nextBatch - 1u];
+                    const usize last = m_batchEnds[m_nextBatch];
+                    m_readBuffer.insert(m_readBuffer.end(), m_batchMessages.begin() + first, m_batchMessages.begin() + last);
+                }
+            }
+            if(++m_nextBatch == m_batchEnds.size())
+                resetBatches();
+        }
+
+        template<b8 Publish>
+        void drainPending(){
             PendingMessage message;
             while(m_pending.try_pop(message)){
-                func(message.value());
+                if constexpr(s_CanBatch){
+                    if(message.isBatch()){
+                        drainBatch<Publish>();
+                        continue;
+                    }
+                }
+                if constexpr(Publish)
+                    m_readBuffer.push_back(Move(message.value()));
                 message.reset();
             }
         }
@@ -158,6 +227,10 @@ private:
     private:
         ParallelQueue<PendingMessage, Alloc::GlobalArena> m_pending;
         Vector<T, Alloc::GlobalArena> m_readBuffer;
+        Futex m_batchMutex;
+        Vector<T, Alloc::GlobalArena> m_batchMessages;
+        Vector<usize, Alloc::GlobalArena> m_batchEnds;
+        usize m_nextBatch = 0u;
     };
 
 
@@ -195,6 +268,16 @@ public:
         const MessageTypeId typeId = MessageType<MessageT>();
         auto& channel = getOrCreateChannel<MessageT>(typeId);
         channel.post(Forward<T>(message));
+        markWriteDirty(typeId);
+    }
+
+    template<typename T>
+    void postBatch(const Span<const T> messages){
+        if(messages.empty())
+            return;
+        const MessageTypeId typeId = MessageType<T>();
+        auto& channel = getOrCreateChannel<T>(typeId);
+        channel.postBatch(messages);
         markWriteDirty(typeId);
     }
 

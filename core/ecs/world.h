@@ -13,6 +13,7 @@
 #include <global/not_null.h>
 #include <global/optional.h>
 #include <global/scope_exit.h>
+#include <global/span.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -177,6 +178,12 @@ public:
     void postMessage(T&& message){
         using MessageT = Decay_T<T>;
         m_messageBus.post<MessageT>(Forward<T>(message));
+    }
+
+    template<typename T>
+    void postMessages(const Span<const T> messages){
+        using MessageT = Decay_T<T>;
+        m_messageBus.postBatch<MessageT>(messages);
     }
 
     template<typename T, typename... Args>

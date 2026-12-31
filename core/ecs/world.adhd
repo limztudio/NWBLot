@@ -34,6 +34,7 @@ extern class World{
     T makeSystemResource<T>()const;
     usize messageCount(...)const;
     void postMessage(...);
+    void postMessages<T>(const Span<T> messages);
     void removeComponent(...);
     b8 removeComponentById<T>(const EntityID entityId, const ComponentInstanceId id);
     void swapMessageBuffers(...);

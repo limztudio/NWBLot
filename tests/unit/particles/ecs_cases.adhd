@@ -155,6 +155,42 @@ void VerifyBurstPrecedesSameTypeOnExpiry(){
     EXPECT_EQ(order, 301u);
 }
 
+void VerifySparseEventsKeepBirthOrderAcrossRetiringGroups(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    mut ParticleEmitterComponent config = component.value();
+    config.program = s_Impact;
+    const u32 groupSize = 17u;
+    const Array<f32, 5u> lifetimes(2.0f, 1.0f, 2.0f, 0.5f, 2.0f);
+    for(const f32 lifetime : lifetimes){
+        config.lifetime = lifetime;
+        ASSERT_TRUE(particles.burst(emitter, groupSize));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    }
+    EXPECT_EQ(particles.statistics().stepMessages, groupSize * 2u);
+    EXPECT_EQ(particles.statistics().excessEmissions, 0u);
+    EXPECT_EQ(config.liveCount(), groupSize * 3u);
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    ASSERT_EQ(test.world.messageCount<Shake>(), groupSize * 2u);
+    u32 expected = groupSize;
+    test.world.consumeMessages<Shake>(lambda[mut expected](const Shake shake) -> void{
+        EXPECT_EQ(shake.id, expected);
+        ++expected;
+        if(expected == groupSize * 2u)
+            expected = groupSize * 3u;
+    });
+    EXPECT_EQ(expected, groupSize * 4u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(particles.statistics().stepMessages, 0u);
+}
+
 void VerifyStaleBurstHandleCannotTargetReusedSlot(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -232,6 +268,7 @@ NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialB
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
 NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)
+NWB_ADHD_GTEST(Particles, SparseEventsKeepBirthOrderAcrossRetiringGroups, VerifySparseEventsKeepBirthOrderAcrossRetiringGroups)
 NWB_ADHD_GTEST(Particles, StaleBurstHandleCannotTargetReusedSlot, VerifyStaleBurstHandleCannotTargetReusedSlot)
 NWB_ADHD_GTEST(Particles, FractionalCreditAndZeroDeltaDoNotRepeatEvents, VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents)
 

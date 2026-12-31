@@ -152,7 +152,7 @@ Expected<GpuTaskId> BuildParticleSmoke(
         const u32 jobs = Max(blocks * s_SmokeTiles, s_SmokeColumns);
         if(!GpuGraphDispatch(batch, NwbSmokePrepare, jobs, first, frame.puffs.span(), frame.bounds.span(), frame.masks.span(), frame.blockers.span()))
             return MakeUnexpected(Failure());
-        if(first == 0u && !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span()))
+        if(first == 0u && !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, MatrixSingle(resources.viewState.worldToClip), resources.width, resources.height, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span()))
             return MakeUnexpected(Failure());
         if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, blocks, frame.volume.span(), frame.puffs.span(), frame.masks.span())
             || !GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, first, blocks, VectorSingle(frame.phaseFrequency), strength, frame.volume.span(), frame.puffs.span(), frame.masks.span(), frame.density.span()))

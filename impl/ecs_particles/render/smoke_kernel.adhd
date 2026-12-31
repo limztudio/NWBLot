@@ -56,6 +56,7 @@ class NwbSmokeDomain{
     public f32x4 forward = f32x4(0.0f);
     public f32x4 sunlight = f32x4(0.0f, 0.0f, 0.0f, -1.0f);
     public u32x4u additional = u32x4u(0u, 0u, 0u, 0u);
+    public u32x4u pixelBounds = u32x4u(0u, 0u, 0u, 0u);
 }
 
 
@@ -99,6 +100,25 @@ NwbSmokeDomain NwbSmokeGrid(const NwbSmokeBounds limits, const VectorSingle toLi
     volume.forward = f32x4(forward);
     volume.sunlight = f32x4(illumination);
     return volume;
+}
+
+u32x4u NwbSmokePixelBounds(const NwbSmokeDomain volume, const MatrixSingle worldToClip, const u32 width, const u32 height){
+    if(volume.centerScale.w <= 0.0f)
+        return u32x4u(0u, 0u, 0u, 0u);
+    const VectorSingle center = Mul(worldToClip, VectorSingle(VectorSingle(volume.centerScale).xyz, 1.0f));
+    const f32 halfSide = 0.5f * cast<f32>(s_SmokeWidth) / volume.centerScale.w;
+    const VectorSingle extent = (Abs(Mul(worldToClip, VectorSingle(volume.right))) + Abs(Mul(worldToClip, VectorSingle(volume.up))) + Abs(Mul(worldToClip, VectorSingle(volume.forward)))) * halfSide;
+    const VectorSingle low = center - extent;
+    const VectorSingle high = center + extent;
+    if(low.w <= 1.0e-5f || !IsFinite(low) || !IsFinite(high))
+        return u32x4u(0u, 0u, width, height);
+    const VectorSingle a = NwbNdcToUv(Min(low / low.w, low / high.w));
+    const VectorSingle b = NwbNdcToUv(Max(high / low.w, high / high.w));
+    const VectorSingle size(cast<f32>(width), cast<f32>(height), 0.0f, 0.0f);
+    const VectorSingle start = Clamp(Floor(Min(a, b) * size) - VectorSingle(1.0f), VectorSingle(0.0f), size);
+    const VectorSingle end = Clamp(Ceil(Max(a, b) * size) + VectorSingle(1.0f), VectorSingle(0.0f), size);
+    const VectorSingle span = end - start;
+    return u32x4u(cast<u32>(start.x), cast<u32>(start.y), cast<u32>(span.x), cast<u32>(span.y));
 }
 
 
@@ -146,12 +166,16 @@ void NwbSmokePrepare(const u32 firstPuff, const GpuSpan<NwbSmokePuff> puffs, out
 }
 
 [gpu_kernel(1)]
-void NwbSmokeSetup(const GpuSpan<NwbSmokeBounds> ranges, const GpuConstant<NwbSceneShadingBuffer> scene, const GpuBuffer<NwbSceneLight> lights, out GpuSpan<NwbSmokeDomain> domains){
+void NwbSmokeSetup(const MatrixSingle worldToClip, const u32 width, const u32 height, const GpuSpan<NwbSmokeBounds> ranges, const GpuConstant<NwbSceneShadingBuffer> scene, const GpuBuffer<NwbSceneLight> lights, out GpuSpan<NwbSmokeDomain> domains){
     VectorSingle low(1.0e30f);
     VectorSingle high(-1.0e30f);
     for(u32 i = 0u; i < cast<u32>(ranges.size()); ++i){
         low = Min(low, VectorSingle(ranges[i].low));
         high = Max(high, VectorSingle(ranges[i].high));
+    }
+    if(high.x < low.x){
+        domains[0u] = NwbSmokeDomain();
+        return;
     }
     NwbSmokeBounds limits;
     limits.low = f32x4(low);
@@ -195,6 +219,7 @@ void NwbSmokeSetup(const GpuSpan<NwbSmokeBounds> ranges, const GpuConstant<NwbSc
                 volume.additional.y |= 1u << (i - 32u);
         }
     }
+    volume.pixelBounds = NwbSmokePixelBounds(volume, worldToClip, width, height);
     domains[0u] = volume;
 }
 
@@ -202,6 +227,8 @@ void NwbSmokeSetup(const GpuSpan<NwbSmokeBounds> ranges, const GpuConstant<NwbSc
 void NwbSmokeBin(const u32 firstPuff, const u32 blocks, const GpuSpan<NwbSmokeDomain> domains, mut GpuSpan<NwbSmokePuff> puffs, mut GpuSpan<u32> masks){
     const u32 index = GpuIndex();
     const NwbSmokeDomain volume = domains[0u];
+    if(volume.centerScale.w <= 0.0f)
+        return;
     NwbSmokePuff puff = puffs[firstPuff + index];
     const VectorSingle original(puff.sphere);
     const f32 gridRadius = original.w * volume.centerScale.w;
@@ -299,6 +326,9 @@ VectorSingle NwbSmokeTurbulence(const NwbSmokeDomain volume, const VectorSingle 
 
 [gpu_kernel]
 void NwbSmokeDensity(const u32 firstPuff, const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
+    const NwbSmokeDomain volume = domains[0u];
+    if(volume.centerScale.w <= 0.0f)
+        return;
     const u32 lane = GpuIndex();
     const u32 tile = lane / (s_SmokeTile * s_SmokeTile * s_SmokeTile);
     const u32 x = (tile % s_SmokeTilesPerAxis) * s_SmokeTile + lane % s_SmokeTile;
@@ -322,7 +352,7 @@ void NwbSmokeDensity(const u32 firstPuff, const u32 blocks, const VectorSingle p
             sum += VectorSingle(puff.color) * (falloff * falloff);
         }
     }
-    sum = NwbSmokeTurbulence(domains[0u], center, sum, phaseFrequency, strength);
+    sum = NwbSmokeTurbulence(volume, center, sum, phaseFrequency, strength);
     cells[index] = f32x4(sum);
 }
 
@@ -441,13 +471,15 @@ void NwbApplySmokeShadow(const u32x3u address, const f32 transmitted, mut GpuRWT
 
 [gpu_kernel]
 void NwbSmokeIlluminate(const GpuSpan<NwbSmokeDomain> domains, const GpuBuffer<NwbSceneLight> lights, const GpuSpan<u32> blockers, const GpuSpan<f32x4> cells, out GpuRWTexture3D<f32x4> medium, out GpuRWTexture3D<f32> transmittance){
+    const NwbSmokeDomain volume = domains[0u];
+    if(volume.centerScale.w <= 0.0f)
+        return;
     const u32 job = GpuIndex();
     const u32 slice = job / s_SmokeColumns;
     const u32 column = job % s_SmokeColumns;
     const u32 x = column % s_SmokeWidth;
     const u32 y = column / s_SmokeWidth;
     const f32 blocker = bit_cast<f32>(blockers[column]);
-    const NwbSmokeDomain volume = domains[0u];
     const VectorSingle light = VectorSingle(VectorSingle(volume.sunlight).xyz, 0.0f);
     const u32 first = slice * s_SmokeSliceDepth;
     f32 opticalDepth = 0.0f;
@@ -559,11 +591,12 @@ void NwbSmokeComposite(
     mut GpuRWTexture2D<f32x4> composite
 ){
     const NwbSmokeDomain volume = domains[0u];
-    if(volume.centerScale.w <= 0.0f)
-        return;
     const u32 i = first + GpuIndex();
+    const u32x4u bounds = volume.pixelBounds;
+    if(i >= bounds.z * bounds.w)
+        return;
     const u32x2u dims = depth.getDimensions();
-    const u32x2u pixel(i % dims.x, i / dims.x);
+    const u32x2u pixel(bounds.x + i % bounds.z, bounds.y + i / bounds.z);
     const i32x3u texel(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle uv = VectorSingle((cast<f32>(pixel.x) + 0.5f) / cast<f32>(dims.x), (cast<f32>(pixel.y) + 0.5f) / cast<f32>(dims.y), 0.0f, 0.0f);
     const VectorSingle ndc = NwbUvToNdc(uv);

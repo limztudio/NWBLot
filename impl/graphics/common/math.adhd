@@ -425,8 +425,6 @@ class NwbWoopRay{
     public f32x2u shear = f32x2u(0.0f);
     public f32 dirZ = 1.0f;
     public f32 invDirZ = 1.0f;
-    public u32 x = 0u;
-    public u32 y = 1u;
     public u32 z = 2u;
     public b8 valid = false;
 }
@@ -442,14 +440,10 @@ NwbWoopRay NwbMakeWoopRay(const VectorSingle origin, const VectorSingle directio
     f32 dx = direction.x;
     f32 dy = direction.y;
     f32 dz = direction.z;
-    u32 x = 0u;
-    u32 y = 1u;
     u32 z = 2u;
     if(absoluteDirection.x > absoluteDirection.y){
         if(absoluteDirection.x > absoluteDirection.z){
             z = 0u;
-            x = 1u;
-            y = 2u;
             dz = direction.x;
             dx = direction.y;
             dy = direction.z;
@@ -457,22 +451,15 @@ NwbWoopRay NwbMakeWoopRay(const VectorSingle origin, const VectorSingle directio
     }
     else if(absoluteDirection.y > absoluteDirection.z){
         z = 1u;
-        x = 2u;
-        y = 0u;
         dz = direction.y;
         dx = direction.z;
         dy = direction.x;
     }
     if(dz < 0.0f){
-        const u32 tmpIdx = x;
-        x = y;
-        y = tmpIdx;
         const f32 tmpVal = dx;
         dx = dy;
         dy = tmpVal;
     }
-    woop.x = x;
-    woop.y = y;
     woop.z = z;
     woop.dirZ = dz;
     woop.invDirZ = 1.0f / dz;

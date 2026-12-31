@@ -308,6 +308,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
         const Ptr<u32x3u> indexBuffer = materialPtrs.indicesVecPtr;
         const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
         const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDir);
+        if(woopRay.valid){
         const VectorSingle invDir3 = VectorSingle(meshInvDir.xyz, 0.0f);
         const VectorSingle minBias3 = VectorSingle(meshMinBias.xyz, 0.0f);
         const VectorSingle maxBias3 = VectorSingle(meshMaxBias.xyz, 0.0f);
@@ -451,6 +452,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                     tos = farChild;
                 }
             }
+        }
         }
     }
 

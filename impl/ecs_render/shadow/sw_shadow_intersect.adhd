@@ -56,7 +56,7 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(const Nwb
         relKy = tx;
         relKz = ty;
     }
-    if(ray.dirZ < 0.0f){
+    if(ray.invDirZ < 0.0f){
         const VectorSingle tmp = relKx;
         relKx = relKy;
         relKy = tmp;
@@ -72,7 +72,7 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(const Nwb
     if(det == 0.0f)
         return result;
 
-    const f32 tScaled = Dot(uvw.xyz, (ray.invDirZ * relKz).xyz);
+    const f32 tScaled = Dot(uvw.xyz, relKz.xyz) * ray.invDirZ;
     f32 detSign = 1.0f;
     if(det < 0.0f)
         detSign = -1.0f;

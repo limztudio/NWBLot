@@ -304,6 +304,21 @@ b8 NwbReflectionLoadSurface(const GpuConstant<ReflectionFrameParameters> framePa
     return NwbReflectionLoadSurface(frameParameters, pixel, glass, surface, stableTraceEligible);
 }
 
+b8 NwbReflectionLoadSurfaceWithParams(const ReflectionFrameParameters params, const DeferredBindlessResourceSlots resources, const u32x2u pixel, const b8 glass, mut NwbReflectionSurface surface){
+    const NwbMeshViewBuffer view = params.view.loadUniform();
+    b8 stableTraceEligible = false;
+    if(glass)
+        return NwbReflectionLoadSurface<true>(params, resources, view, pixel, surface, stableTraceEligible);
+    return NwbReflectionLoadSurface<false>(params, resources, view, pixel, surface, stableTraceEligible);
+}
+
+b8 NwbReflectionLoadSurfaceWithView(const ReflectionFrameParameters params, const DeferredBindlessResourceSlots resources, const NwbMeshViewBuffer view, const u32x2u pixel, const b8 glass, mut NwbReflectionSurface surface){
+    b8 stableTraceEligible = false;
+    if(glass)
+        return NwbReflectionLoadSurface<true>(params, resources, view, pixel, surface, stableTraceEligible);
+    return NwbReflectionLoadSurface<false>(params, resources, view, pixel, surface, stableTraceEligible);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

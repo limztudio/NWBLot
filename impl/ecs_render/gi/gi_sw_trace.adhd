@@ -501,6 +501,8 @@ void NwbGiSwPlanarInstanceClosest(const NwbRayTraceMaterialContextSlots slots, c
     const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
     const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return;
     const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
     [loop] for(u32 primitive = 0u; primitive < instance.primitiveCount; ++primitive){
@@ -612,6 +614,8 @@ void NwbGiSwInstanceClosest(
     const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
     const VectorSingle meshMinBias = -localOrigin * meshInvDir;
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return;
     const Ptr<f32x4u> meshNodes = materialPtrs.nodesVecPtr;
     const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
@@ -1060,6 +1064,8 @@ b8 NwbGiSwInstanceOccluded(
     const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
     const VectorSingle meshMinBias = -localOrigin * meshInvDir;
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return false;
     const Ptr<f32x4u> meshNodes = materialPtrs.nodesVecPtr;
     const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
@@ -1225,6 +1231,8 @@ b8 NwbGiSwInstanceOccludedFast(
     if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, effMin, maximum, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), rootEntry))
         return false;
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return false;
     NwbBvhNode meshNode = rootNode;
     b8 hasNode = true;
     u32 meshSp = 0u;
@@ -1267,6 +1275,8 @@ b8 NwbGiSwInstanceOccludedFast(
     }
 #else
     const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return false;
     NwbGiSwMeshStackWrite(lane, 0u);
     u32 meshSp = 1u;
     b8 sawUncertifiedCut = false;

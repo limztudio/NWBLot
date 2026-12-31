@@ -483,22 +483,17 @@ u32 NwbCsgTryFastCutterObbInterval(const VectorSingle rayOrigin, const VectorSin
     return s_CsgIntervalResultOk;
 }
 
-b8 NwbCsgFastCutterClearOnWindow(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, const f32 winMin, const f32 winMax){
-    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
-    if((flags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
-        return false;
-    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
-    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
-    const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
-    if(!All(Max(Abs(origin), Abs(direction)).xyz <= VectorSingle(s_FloatMax).xyz) || !(dirLenSq > 0.0f))
-        return false;
-    VectorSingle halfExtents = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
-    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
-        halfExtents = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
-    f32 entry = -s_FloatMax;
-    f32 exitT = s_FloatMax;
-    if(!NwbBvhRayConservativeAabbInterval(origin, direction, -s_FloatMax, s_FloatMax, -halfExtents, halfExtents, entry, exitT))
-        return true;
+b8 NwbCsgFastSphereCapsuleClearInShape(
+    const u32 flags,
+    const NwbCsgCutter cutter,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 dirLenSq,
+    const f32 entry,
+    const f32 exitT,
+    const f32 winMin,
+    const f32 winMax
+){
     if(!(exitT > entry && exitT > winMin && entry < winMax))
         return true;
     if((flags & (s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) == 0u || !(dirLenSq > 1.0e-30f))
@@ -537,6 +532,25 @@ b8 NwbCsgFastCutterClearOnWindow(const VectorSingle rayOrigin, const VectorSingl
     const f32 coordMag = (Abs(origin.x) + Abs(origin.y) + Abs(origin.z)) + maxAbsT * (Abs(direction.x) + Abs(direction.y) + Abs(direction.z)) + radius + halfHeight + 1.0f;
     const f32 rPad = radius + 64.0f * s_FloatEpsilon * coordMag;
     return minDistSq > rPad * rPad;
+}
+
+b8 NwbCsgFastCutterClearOnWindow(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, const f32 winMin, const f32 winMax){
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
+        return false;
+    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
+    const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
+    if(!All(Max(Abs(origin), Abs(direction)).xyz <= VectorSingle(s_FloatMax).xyz) || !(dirLenSq > 0.0f))
+        return false;
+    VectorSingle halfExtents = NwbUnpackHalf3(cutter.localHalfExtentsXY, cutter.localHalfExtentsZFlags);
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
+        halfExtents = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
+    f32 entry = -s_FloatMax;
+    f32 exitT = s_FloatMax;
+    if(!NwbBvhRayConservativeAabbInterval(origin, direction, -s_FloatMax, s_FloatMax, -halfExtents, halfExtents, entry, exitT))
+        return true;
+    return NwbCsgFastSphereCapsuleClearInShape(flags, cutter, origin, direction, dirLenSq, entry, exitT, winMin, winMax);
 }
 
 #if !NWB_CSG_EXACT_BOX_ONLY && !NWB_CSG_BUILTIN_ANALYTIC_ONLY

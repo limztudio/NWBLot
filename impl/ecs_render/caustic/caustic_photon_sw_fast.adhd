@@ -234,6 +234,8 @@ void NwbCausticSwFastTraceInstance(
     const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
     const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
     const NwbWoopRay woopRay = NwbMakeWoopRay(origin, direction);
+    if(!woopRay.valid)
+        return;
 
     [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){

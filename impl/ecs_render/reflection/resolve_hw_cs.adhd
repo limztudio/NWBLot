@@ -468,9 +468,10 @@ class ReflectionResolveHwPipeline{
 #endif
 #if NWB_REFLECTION_DIAGNOSTICS
     if(params.diagnosticsEnabled != 0u && groupThreadId.x == 0u){
+        GpuBuffer<u32> groupCounters(params.counter.slot);
 #if NWB_REFLECTION_OPTICAL_CSG_FAST
 #if NWB_OPTICAL_CSG_CERT_ONLY
-        NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterOpticalGroups, 1u);
+        groupCounters.atomicAdd(s_ShaderReflectionCounterOpticalGroups >> 2u, 1u);
 #endif
 #elif NWB_REFLECTION_OPTICAL_TRANSPORT == 1
 #if NWB_REFLECTION_DEFERRED_SHADE
@@ -480,9 +481,9 @@ class ReflectionResolveHwPipeline{
 #endif
         if(push.rayOffset != 0u)
             counter = s_ShaderReflectionCounterCsgOpticalGroups;
-        NwbReflectionRecordDiagnostic(frameParameters, counter, 1u);
+        groupCounters.atomicAdd(counter >> 2u, 1u);
 #else
-        NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPrimaryGroups, 1u);
+        groupCounters.atomicAdd(s_ShaderReflectionCounterPrimaryGroups >> 2u, 1u);
 #endif
     }
 #endif
@@ -586,7 +587,7 @@ class ReflectionResolveHwPipeline{
         const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
 
         NwbReflectionSurface surface;
-        const b8 surfaceValid = NwbReflectionLoadSurface(frameParameters, pixel, glass, surface);
+        const b8 surfaceValid = NwbReflectionLoadSurfaceWithView(params, NwbReflectionResources(frameParameters), view, pixel, glass, surface);
         const VectorHalf surfaceWeight = VectorHalf(surface.weight);
         if(surfaceValid && Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) > 0.0h && surface.bias < params.maxRayDistance){
             const VectorSingle traceOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
@@ -853,17 +854,16 @@ class ReflectionResolveHwPipeline{
                                     deferFastMissCached = true;
                                 }
                                 else{
-                                    const VectorHalf radiance = NwbReflectionEnvironment(frameParameters, direction);
-                                    NwbReflectionStore(frameParameters, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
+                                    const VectorHalf radiance = NwbReflectionEnvironment(params, direction);
+                                    NwbReflectionStore(params, pixel, glass, radiance * surfaceWeight, cast<f16>(s_ShaderReflectionSourceFallback));
 #if NWB_REFLECTION_DIAGNOSTICS
-                                    NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                     if(params.diagnosticsEnabled != 0u){
-                                        u32 exteriorCount = 0u;
+                                        counters.atomicAdd(s_ShaderReflectionCounterHardwareRays >> 2u, 1u);
                                         if(exterior)
-                                            exteriorCount = 1u;
-                                        NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
+                                            counters.atomicAdd(s_ShaderReflectionCounterExteriorEligibleRays >> 2u, 1u);
+                                        if(requiredQueries != 0u)
+                                            counters.atomicAdd(s_ShaderReflectionCounterQueryBudgetUnits >> 2u, requiredQueries);
                                     }
-                                    NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
 #endif
                                 }
                             }
@@ -942,16 +942,15 @@ class ReflectionResolveHwPipeline{
                                             shadeRecord.weight = surface.weight;
                                             shadeRecord.distance = segmentDistance;
 #if NWB_REFLECTION_DIAGNOSTICS
-                                            NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareRays, 1u);
                                             if(params.diagnosticsEnabled != 0u){
-                                                u32 exteriorCount = 0u;
+                                                counters.atomicAdd(s_ShaderReflectionCounterHardwareRays >> 2u, 1u);
                                                 if(exterior)
-                                                    exteriorCount = 1u;
-                                                NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
+                                                    counters.atomicAdd(s_ShaderReflectionCounterExteriorEligibleRays >> 2u, 1u);
+                                                if(requiredQueries != 0u)
+                                                    counters.atomicAdd(s_ShaderReflectionCounterQueryBudgetUnits >> 2u, requiredQueries);
+                                                counters.atomicAdd(s_ShaderReflectionCounterHardwareHits >> 2u, 1u);
+                                                counters.atomicAdd(s_ShaderReflectionCounterFallbackPixels >> 2u, s_ShaderReflectionCounterSubtractOne);
                                             }
-                                            NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
-                                            NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
-                                            NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
 #endif
                                         }
                                     }
@@ -1088,7 +1087,7 @@ class ReflectionResolveHwPipeline{
         const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
 
         NwbReflectionSurface surface;
-        const b8 surfaceValid = NwbReflectionLoadSurface(frameParameters, pixel, glass, surface);
+        const b8 surfaceValid = NwbReflectionLoadSurfaceWithView(params, NwbReflectionResources(frameParameters), view, pixel, glass, surface);
         const VectorHalf surfaceWeight = VectorHalf(surface.weight);
         if(surfaceValid && Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) > 0.0h && surface.bias < params.maxRayDistance){
             const VectorSingle traceOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
@@ -1577,7 +1576,7 @@ class ReflectionResolveHwPipeline{
                 streamInitialHitMode = 2u;
             }
             NwbReflectionSurface surface;
-            surfaceValid = NwbReflectionLoadSurface(frameParameters, pixel, glass, surface);
+            surfaceValid = NwbReflectionLoadSurfaceWithParams(params, NwbReflectionResources(frameParameters), pixel, glass, surface);
             if(surfaceValid){
                 const VectorHalf loadedWeight = VectorHalf(surface.weight);
                 packedSurfaceWeight = NwbPackHalf4Half(loadedWeight);
@@ -1600,7 +1599,7 @@ class ReflectionResolveHwPipeline{
         const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
 
         NwbReflectionSurface surface;
-        const b8 surfaceValid = NwbReflectionLoadSurface(frameParameters, pixel, glass, surface);
+        const b8 surfaceValid = NwbReflectionLoadSurfaceWithParams(params, NwbReflectionResources(frameParameters), pixel, glass, surface);
         u32x2u packedSurfaceWeight = u32x2u(0u);
         b8 surfaceWeightPositive = false;
         VectorSingle surfaceDirection = VectorSingle(0.0f);
@@ -1709,7 +1708,7 @@ class ReflectionResolveHwPipeline{
                     f16 source = cast<f16>(s_ShaderReflectionSourceFallback);
                     if(result.surfaceHit)
                         source = cast<f16>(s_ShaderReflectionSourceHardware);
-                    NwbReflectionStore(frameParameters, pixel, glass, radiance * unpackedSurfaceWeight, source);
+                    NwbReflectionStore(params, pixel, glass, radiance * unpackedSurfaceWeight, source);
 #if NWB_REFLECTION_DIAGNOSTICS
                     if(result.surfaceHit){
                         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
@@ -1888,7 +1887,7 @@ class ReflectionResolveHwPipeline{
 
         NwbReflectionSurface surface;
         if(!hasResumeState){
-            surfaceValid = NwbReflectionLoadSurface(frameParameters, pixel, glass, surface);
+            surfaceValid = NwbReflectionLoadSurfaceWithParams(params, NwbReflectionResources(frameParameters), pixel, glass, surface);
             if(surfaceValid){
                 const VectorHalf loadedWeight = VectorHalf(surface.weight);
                 packedSurfaceWeight = NwbPackHalf4Half(loadedWeight);
@@ -2003,7 +2002,7 @@ class ReflectionResolveHwPipeline{
                 f16 source = cast<f16>(s_ShaderReflectionSourceFallback);
                 if(result.surfaceHit)
                     source = cast<f16>(s_ShaderReflectionSourceHardware);
-                NwbReflectionStore(frameParameters, pixel, glass, radiance * unpackedSurfaceWeight, source);
+                NwbReflectionStore(params, pixel, glass, radiance * unpackedSurfaceWeight, source);
 #if NWB_REFLECTION_DIAGNOSTICS
                 if(result.surfaceHit){
                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);

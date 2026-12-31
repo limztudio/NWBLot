@@ -158,7 +158,7 @@ Expected<GpuTaskId> BuildParticleSmoke(
             return MakeUnexpected(Failure());
         firstPixel += work;
     }
-    if(!GpuGraphDispatch(batch, NwbSmokeIlluminate, s_SmokeColumns, frame.volume.span(), frame.blockers.span(), frame.density.span(), frame.medium.writable(), frame.sunlight.writable()))
+    if(!GpuGraphDispatch(batch, NwbSmokeIlluminate, s_SmokeColumns, frame.volume.span(), resources.lightList, frame.blockers.span(), frame.density.span(), frame.medium.writable(), frame.sunlight.writable()))
         return MakeUnexpected(Failure());
     return batch.finish();
 }
@@ -174,7 +174,10 @@ Expected<GpuTaskId> CastParticleSmoke(const GpuTaskId dependency, const Renderer
     u32 firstPixel = 0u;
     while(firstPixel < pixels){
         const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
-        if(!GpuGraphDispatch(batch, NwbSmokeCast, work, firstPixel, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.sunlight.sampled(), resources.linearSampler, resources.shadowVisibilityStorage))
+        if(!GpuGraphDispatch(batch, NwbSmokeCast, work, firstPixel,
+            frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.sunlight.sampled(), frame.medium.sampled(),
+            resources.lightList, resources.linearSampler, resources.shadowVisibilityStorage
+        ))
             return MakeUnexpected(Failure());
         firstPixel += work;
     }

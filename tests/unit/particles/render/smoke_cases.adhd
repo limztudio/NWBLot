@@ -18,6 +18,16 @@ const u32 s_SmokeTestCenter = s_SmokeTestWidth * (s_SmokeTestWidth / 2u) + s_Smo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class SmokeTestLights{
+    public SmokeTestLights(){
+        for(usize i = 1u; i < this.sources.size(); ++i)
+            this.sources[i].colorIntensity = f32x4(0.0f);
+    }
+
+
+    public Array<NwbSceneLight, 34u> sources;
+}
+
 class ParticleSmokeScene : NoCopy{
     public ParticleSmokeScene(mut Device device){
         this.m_heap = device.getDescriptorHeap();
@@ -28,7 +38,7 @@ class ParticleSmokeScene : NoCopy{
     }
 
 
-    public b8 begin(const f32 surface, const f32 lightSlot, mut ParticleTestFrame frame, mut GraphicsRuntime graphics){
+    public b8 begin(const f32 surface, const SmokeTestLights key, mut ParticleTestFrame frame, mut GraphicsRuntime graphics){
         if(!frame.begin(s_SmokeTestWidth, s_SmokeTestWidth, graphics))
             return false;
         mut Device device = graphics.getDevice();
@@ -57,12 +67,9 @@ class ParticleSmokeScene : NoCopy{
             || !this.clear(this.m_shadow, Name("smoke.test.visibility"), 2u, Color(0.8f, 0.6f, 0.4f, 0.75f), frame.graph, resources.currentShadowVisibility))
             return false;
         NwbSceneShadingBuffer shading;
-        shading.cameraPosition.w = 1.0f;
-        NwbSceneLight key;
-        key.direction = f32x4(0.0f, 0.0f, -1.0f, 0.0f);
-        key.params.z = lightSlot;
+        shading.cameraPosition.w = cast<f32>(key.sources.size());
         if(!this.upload<NwbSceneShadingBuffer>(Name("smoke.test.shading"), shading, true, frame.graph, device, this.m_shading, resources.sceneShading)
-            || !this.upload<NwbSceneLight>(Name("smoke.test.lights"), key, false, frame.graph, device, this.m_lights, resources.lights))
+            || !this.upload<Array<NwbSceneLight, 34u>>(Name("smoke.test.lights"), key.sources, false, frame.graph, device, this.m_lights, resources.lights))
             return false;
         return AssignDescriptorHandle(this.m_descriptors.registerConstant<NwbSceneShadingBuffer>(this.m_heap, this.m_shading), resources.sceneShadingConstant)
             && AssignDescriptorHandle(this.m_descriptors.registerBuffer<NwbSceneLight>(this.m_heap, this.m_lights), resources.lightList);
@@ -95,7 +102,7 @@ class ParticleSmokeScene : NoCopy{
         if(uniform)
             desc.setIsConstantBuffer(true).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
         else
-            desc.setStructStride(cast<u32>(size_of<T>())).enableAutomaticStateTracking(ResourceStates::ShaderResource);
+            desc.setStructStride(cast<u32>(size_of<NwbSceneLight>())).enableAutomaticStateTracking(ResourceStates::ShaderResource);
         const auto created = device.createBuffer(desc);
         if(!created.has_value())
             return false;
@@ -132,18 +139,24 @@ class ParticleSmokeScene : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CheckSmokeFrame(const f32 surface, const f32 lightSlot, const b8 readShadow, const u32 layer, const b8 resident, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut ParticleSmokeFrame volume, mut Vector<f32x4> result){
+void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 readShadow, const u32 layer, const b8 resident, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut ParticleSmokeFrame volume, mut Vector<f32x4> result){
     mut Device device = graphics.getDevice();
     ParticleTestFrame frame;
     ParticleSmokeScene scene(device);
-    ASSERT_TRUE(scene.begin(surface, lightSlot, frame, graphics));
+    ASSERT_TRUE(scene.begin(surface, key, frame, graphics));
     ASSERT_TRUE(cache.beginFrame());
     ASSERT_TRUE(cache.ensureBindingLayout());
     Particle puff;
     puff.position = f32x3u(0.0f, 0.0f, 0.4f);
     puff.size = 0.5f;
-    puff.color = f32x4(0.8f, 0.4f, 0.2f, 0.5f);
-    Array<Particle, 1u> cloud(puff);
+    u32 count = 1u;
+    if(resident)
+        count = 65u;
+    puff.color = f32x4(0.8f, 0.4f, 0.2f, 0.5f / cast<f32>(count));
+    Vector<Particle> cloud;
+    cloud.resize(count);
+    for(mut Particle member : cloud)
+        member = puff;
     GpuOwnedDualBuffer<Particle> buffer;
     ParticleDrawReaders readers;
     const auto prepared = TestParticleStream(Span<Particle>(cloud), resident, device, buffer, readers);
@@ -153,7 +166,7 @@ void CheckSmokeFrame(const f32 surface, const f32 lightSlot, const b8 readShadow
     first.blend = ParticleBlend::Smoke;
     streams.push_back(first);
     ParticleDrawStream second;
-    second.count = 1u;
+    second.count = count;
     second.host = Span<Particle>(cloud);
     second.blend = ParticleBlend::Smoke;
     streams.push_back(second);
@@ -217,6 +230,57 @@ void VerifySmokeBinsRetainPartialMasks(){
     EXPECT_EQ(cells[0u].w, 0.0f);
 }
 
+void VerifySmokeLimitsShadowRaysToEachLight(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        CompiledTestShaderLibrary shaders("smoke_kernel");
+        GpuKernelPipelineCache cache(fixture.graphics());
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        ParticleSmokeFrame volume;
+        Vector<f32x4> pixels;
+        SmokeTestLights rig;
+        mut NwbSceneLight light = rig.sources[0u];
+        light.params = f32x4(2.0f, 1.0f, 1.0f, -1.0f);
+        light.position = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        CheckSmokeFrame(0.8f, rig, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        ASSERT_EQ(pixels.size(), s_SmokeTestWidth * s_SmokeTestWidth);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, 0.8f * Exp(-1.0f), 0.02f);
+        CheckSmokeFrame(0.8f, rig, false, 0u, true, fixture.graphics(), cache, volume, pixels);
+        const f32 lit = pixels[s_SmokeTestCenter].x;
+        light.position.z = 0.72f;
+        CheckSmokeFrame(0.8f, rig, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.8f);
+        light.position.z = 0.4f;
+        CheckSmokeFrame(0.8f, rig, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, 0.8f * Exp(-0.5f), 0.02f);
+        light.position = f32x4(0.0f, 0.0f, 0.0f, 0.95f);
+        light.params.y = 2.0f;
+        light.direction = f32x4(0.0f, 0.0f, 1.0f, 0.85f);
+        CheckSmokeFrame(0.8f, rig, true, 1u, true, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, 0.8f * Exp(-1.0f), 0.02f);
+        light.direction.z = -1.0f;
+        CheckSmokeFrame(0.8f, rig, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.8f);
+        CheckSmokeFrame(0.8f, rig, false, 0u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_LT(pixels[s_SmokeTestCenter].x, lit);
+
+        light.direction = f32x4(0.0f, 0.0f, -1.0f, 0.0f);
+        light.params = f32x4(0.0f, 0.0f, 0.0f, -1.0f);
+        mut NwbSceneLight second = rig.sources[33u];
+        second.position = f32x4(0.0f, 0.0f, 0.4f, 1.0f);
+        second.params = f32x4(2.0f, 1.0f, 1.0f, -1.0f);
+        second.colorIntensity = f32x4(1.0f);
+        CheckSmokeFrame(0.8f, rig, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, 0.8f * Exp(-0.5f), 0.02f);
+        CheckSmokeFrame(0.8f, rig, true, 0u, false, fixture.graphics(), cache, volume, pixels);
+        EXPECT_NEAR(pixels[s_SmokeTestCenter].x, 0.8f * Exp(-1.0f), 0.02f);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -228,20 +292,25 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
         ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
         ParticleSmokeFrame volume;
         Vector<f32x4> pixels;
-        CheckSmokeFrame(0.8f, 1.0f, true, 1u, true, fixture.graphics(), cache, volume, pixels);
+        SmokeTestLights key;
+        key.sources[0u].direction = f32x4(0.0f, 0.0f, -1.0f, 0.0f);
+        key.sources[0u].params.z = 1.0f;
+        SmokeTestLights inactive = key;
+        inactive.sources[0u].params.z = -1.0f;
+        CheckSmokeFrame(0.8f, key, true, 1u, true, fixture.graphics(), cache, volume, pixels);
         ASSERT_EQ(pixels.size(), s_SmokeTestWidth * s_SmokeTestWidth);
         const f32x4 shadow = pixels[s_SmokeTestCenter];
         EXPECT_NEAR(shadow.x, 0.8f * Exp(-1.0f), 0.02f);
         EXPECT_NEAR(shadow.y, 0.6f * Exp(-1.0f), 0.02f);
         EXPECT_NEAR(shadow.z, 0.4f * Exp(-1.0f), 0.02f);
         EXPECT_EQ(shadow.w, 0.75f);
-        CheckSmokeFrame(0.8f, 1.0f, true, 0u, false, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.8f, key, true, 0u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.8f);
-        CheckSmokeFrame(0.05f, 1.0f, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.05f, key, true, 1u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.8f);
-        CheckSmokeFrame(0.8f, -1.0f, true, 1u, false, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.8f, inactive, true, 1u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.8f);
-        CheckSmokeFrame(0.8f, 1.0f, false, 0u, true, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.8f, key, false, 0u, true, fixture.graphics(), cache, volume, pixels);
         const f32x4 center = pixels[s_SmokeTestCenter];
         EXPECT_GT(center.x, 0.25f);
         EXPECT_LT(center.x, 0.51f);
@@ -249,10 +318,10 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
         EXPECT_GT(center.y, center.z);
         EXPECT_EQ(center.w, 0.5f);
         EXPECT_EQ(pixels[0u].x, 0.0f);
-        CheckSmokeFrame(0.4f, 1.0f, false, 0u, false, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.4f, key, false, 0u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_GT(pixels[s_SmokeTestCenter].x, 0.0f);
         EXPECT_LT(pixels[s_SmokeTestCenter].x, center.x);
-        CheckSmokeFrame(0.05f, 1.0f, false, 0u, false, fixture.graphics(), cache, volume, pixels);
+        CheckSmokeFrame(0.05f, key, false, 0u, false, fixture.graphics(), cache, volume, pixels);
         EXPECT_EQ(pixels[s_SmokeTestCenter].x, 0.0f);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
@@ -263,6 +332,7 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
 
 
 NWB_ADHD_GTEST(ParticleDraw, SmokeBinsRetainPartialMasks, VerifySmokeBinsRetainPartialMasks)
+NWB_ADHD_GTEST(ParticleDraw, SmokeLimitsShadowRaysToEachLight, VerifySmokeLimitsShadowRaysToEachLight)
 NWB_ADHD_GTEST(ParticleDraw, SmokeTransmitsLightAndStopsAtOpaqueDepth, VerifySmokeTransmitsLightAndStopsAtOpaqueDepth)
 
 

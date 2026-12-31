@@ -14,10 +14,17 @@ def parse_runs(path):
     runs = {}
     for prop in result.iter("property"):
         key = prop.get("name", "")
-        if not key.startswith("particles_"):
+        if key.startswith("particles_"):
+            _, mode, interval, count = key.split("_")
+            segments = 0
+        elif key.startswith("trails_"):
+            _, length, mode, interval, count = key.split("_")
+            segments = int(length)
+            if not 1 <= segments <= 32:
+                raise ValueError(f"Invalid trail length in {key}")
+        else:
             continue
-        _, mode, interval, count = key.split("_")
-        scenario = (mode, int(interval), int(count))
+        scenario = (mode, int(interval), int(count), segments)
         if scenario[1] < 0 or scenario[2] <= 0:
             raise ValueError(f"Invalid particle workload {key}")
         if mode not in ("auto", "host") or scenario in runs:
@@ -39,17 +46,18 @@ def microseconds(samples, column):
 
 
 def summarize(runs):
-    for interval, count in sorted({key[1:] for key in runs}):
-        reference = runs.get(("host", interval, count))
-        automatic = runs.get(("auto", interval, count))
+    for segments, interval, count in sorted({(length, interval, count) for _, interval, count, length in runs}):
+        reference = runs.get(("host", interval, count, segments))
+        automatic = runs.get(("auto", interval, count, segments))
         if not reference or not automatic or len(reference) != len(automatic):
-            raise ValueError(f"Missing or mismatched samples for interval {interval} and size {count}")
+            raise ValueError(f"Missing or mismatched samples for interval {interval}, size {count} and trail length {segments}")
         timed = [row for row in automatic if row[5] != 0]
         durations = sorted(row[3] for row in automatic)
         p95 = durations[math.ceil(len(durations) * 0.95) - 1]
         devices = {"GPU" if row[1] else "CPU" for row in automatic}
         yield {
             "particles": count,
+            "trail_segments": segments,
             "events_per_step": (count + interval - 1) // interval if interval else 0,
             "backend": "/".join(sorted(devices)),
             "samples": len(automatic),

@@ -24,12 +24,14 @@ class ParticleBatchPlan{
     public void beginStep(){
         this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
         this.groups.clear();
+        this.livePrefix.clear();
         this.work = 0u;
         this.survivors = 0u;
     }
 
 
     public Vector<NwbParticleGroup> groups;
+    public Vector<u32> livePrefix;
     public u32 trailSegments = 0u;
     public u32 remainingBirths = 0u;
     public u32 work = 0u;

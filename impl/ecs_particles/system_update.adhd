@@ -87,12 +87,14 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
             }
             selected = compute;
         }
-        if(!binding.batch.deref().advance(binding.plan, delta, selected, this.m_statistics)){
+        if(!binding.batch.deref().advance(world, binding.plan, delta, selected, this.m_statistics)){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
             [essential] warning("Particle simulation failed to commit a batch for '{}'", binding.name.resolvedText());
             continue;
         }
+        if(!binding.plan.livePrefix.empty())
+            this.compactCohorts(binding.name, Span<u32>(binding.plan.livePrefix));
         for(const UniquePtr<IParticleBurstMessage> message : binding.messages)
             message.deref().publish(world);
         this.m_statistics.burstMessages += binding.messages.size();
@@ -109,6 +111,28 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
         }
     }
     return Expected<void, CpuTaskAdmissionError>();
+}
+
+void ParticleSystem::compactCohorts(const Name program, const Span<u32> prefix){
+    this.m_world.view<ParticleEmitterComponent>().each(lambda[const program, const prefix](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
+        if(emitter.m_bound != program)
+            return;
+        usize write = 0u;
+        emitter.m_live = 0u;
+        for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
+            ParticleCohort cohort = emitter.m_cohorts[i];
+            const u32 first = prefix[cohort.source];
+            const u32 end = prefix[cohort.source + cohort.count];
+            if(end == first)
+                continue;
+            cohort.source = first;
+            cohort.count = end - first;
+            emitter.m_live += cohort.count;
+            emitter.m_cohorts[write] = cohort;
+            ++write;
+        }
+        emitter.m_cohorts.resize(write);
+    });
 }
 
 void ParticleSystem::invalidate(mut ParticleBinding binding){

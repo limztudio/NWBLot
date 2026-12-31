@@ -21,6 +21,138 @@ const Name s_Flash = "particles/test/flash";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class CullEvenBirths : IParticleResponse<ImpactState, Shake>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut ImpactState state, mut ParticleEvents<Shake> events)const override{
+        if(path.terminal){
+            events.emit(Shake());
+            return ParticleAction::Retire;
+        }
+        if(p.step == 0u && (p.id & 1u) == 0u){
+            Shake hit;
+            hit.id = p.id;
+            hit.strength = path.end.y - path.start.y;
+            events.emit(hit);
+            return ParticleAction::Retire;
+        }
+        state.velocity = f32x4(VectorSingle(state.velocity) * 0.5f);
+        return ParticleAction::Keep;
+    }
+}
+
+class KeepEveryThird : IParticleResponse<f32, NoParticleEvent>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut f32 state, mut ParticleEvents<NoParticleEvent> events)const override{
+        if(p.id % 3u != 1u)
+            return ParticleAction::Retire;
+        state += 1.0f;
+        return ParticleAction::Keep;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyInteractiveRetirementPreservesEventsAndNeighborState(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerInteractive<ImpactState, Shake, Impact, CullEvenBirths>(s_Impact));
+    EXPECT_FALSE(system.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    ASSERT_TRUE(system.setTrail(s_Impact, 2u));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle first(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle second(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> a = entity.borrowComponentById<ParticleEmitterComponent>(first.instance);
+    const Optional<mut ParticleEmitterComponent> b = entity.borrowComponentById<ParticleEmitterComponent>(second.instance);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    a.value().program = s_Impact;
+    a.value().capacity = 5u;
+    a.value().speed = 4.0f;
+    a.value().lifetime = 0.75f;
+    b.value().program = s_Impact;
+    b.value().capacity = 4u;
+    b.value().speed = 8.0f;
+    b.value().lifetime = 0.5f;
+    ASSERT_TRUE(system.burstAt(first, 5u, VectorSingle(100.0f), Pulse()));
+    ASSERT_TRUE(system.burstAt(second, 4u, VectorSingle(200.0f)));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().retiredEarly, 5u);
+    EXPECT_EQ(system.statistics().alive, 4u);
+    EXPECT_EQ(a.value().liveCount(), 2u);
+    EXPECT_EQ(b.value().liveCount(), 2u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    a.value().lifetime = 2.0f;
+    ASSERT_TRUE(system.burstAt(first, 4u, VectorSingle(300.0f)));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 1u);
+    ASSERT_EQ(test.world.messageCount<Shake>(), 5u);
+    const Array<u32, 5u> ids(0u, 2u, 4u, 0u, 2u);
+    usize seen = 0u;
+    test.world.consumeMessages<Shake>(lambda[mut seen, const ids](const Shake event) -> void{
+        EXPECT_EQ(event.id, ids[seen]);
+        EXPECT_EQ(event.strength, Select(seen < 3u, 1.0f, 2.0f));
+        ++seen;
+    });
+    EXPECT_EQ(system.statistics().births, 3u);
+    EXPECT_EQ(system.statistics().rejected, 1u);
+    EXPECT_EQ(system.statistics().retiredEarly, 1u);
+    EXPECT_EQ(system.statistics().excessEmissions, 2u);
+    EXPECT_EQ(a.value().liveCount(), 4u);
+    EXPECT_EQ(b.value().liveCount(), 0u);
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    ASSERT_EQ(streams[0u].hostTrail.size(), 8u);
+    EXPECT_EQ(streams[0u].hostTrail[0u].y, 101.0f);
+    EXPECT_EQ(streams[0u].hostTrail[1u].y, 100.0f);
+    EXPECT_EQ(streams[0u].hostTrail[4u].y, 300.0f);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 101.5f);
+    EXPECT_EQ(streams[0u].host[3u].id, 7u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    ASSERT_EQ(test.world.messageCount<Shake>(), 3u);
+    seen = 0u;
+    const Array<u32, 3u> finalIds(6u, 1u, 3u);
+    test.world.consumeMessages<Shake>(lambda[mut seen, const finalIds](const Shake event) -> void{
+        EXPECT_EQ(event.id, finalIds[seen]);
+        if(seen > 0u)
+            EXPECT_EQ(event.strength, 203.0f);
+        ++seen;
+    });
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(system.copyParticles(s_Impact, snapshot));
+    ASSERT_EQ(snapshot.size(), 2u);
+    EXPECT_EQ(snapshot[0u].id, 5u);
+    EXPECT_EQ(snapshot[1u].id, 7u);
+    EXPECT_EQ(snapshot[1u].position.y, 301.5f);
+}
+
+void VerifyInteractiveParallelMotionCompactsStableIds(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerInteractive<f32, NoParticleEvent, Drift, KeepEveryThird>(s_Drift));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
+    ASSERT_TRUE(found.has_value());
+    found.value().program = s_Drift;
+    found.value().capacity = 12289u;
+    found.value().speed = 3.0f;
+    ASSERT_TRUE(system.burst(handle, 12289u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(found.value().liveCount(), 4096u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(system.copyParticles(s_Drift, snapshot));
+    ASSERT_EQ(snapshot.size(), 4096u);
+    for(usize i = 0u; i < snapshot.size(); ++i){
+        EXPECT_EQ(snapshot[i].id, i * 3u + 1u);
+        EXPECT_EQ(snapshot[i].size, 2.0f);
+        EXPECT_EQ(snapshot[i].step, 2u);
+    }
+    EXPECT_EQ(system.statistics().retiredEarly, 0u);
+    EXPECT_EQ(system.statistics().stepMessages, 0u);
+    EXPECT_EQ(system.statistics().readbackBytes, 0u);
+}
+
 void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -437,6 +569,8 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(Particles, InteractiveRetirementPreservesEventsAndNeighborState, VerifyInteractiveRetirementPreservesEventsAndNeighborState)
+NWB_ADHD_GTEST(Particles, InteractiveParallelMotionCompactsStableIds, VerifyInteractiveParallelMotionCompactsStableIds)
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
 NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistoryTracksStepsWithoutDraws)
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)

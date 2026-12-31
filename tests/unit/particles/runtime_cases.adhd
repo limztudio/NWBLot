@@ -43,6 +43,46 @@ ParticleEmitterHandle SpawnTestEmitter(mut World world, const Name program, cons
     return handle;
 }
 
+class RejectParticleQuery : IParticleQuery{
+    public b8 trace(mut World world, const Span<ParticleTravel> paths, mut Span<ParticleContact> contacts)override{
+        if(!contacts.empty())
+            contacts[0u].hit = true;
+        return false;
+    }
+}
+
+class SignalParticleHit : IParticleResponse<ImpactState, Shake>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut ImpactState state, mut ParticleEvents<Shake> events)const override{
+        if(contact.hit)
+            events.emit(Shake());
+        return ParticleAction::Keep;
+    }
+}
+
+void VerifyRejectedQueryDiscardsUncommittedMessages(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    UniquePtr<IParticleQuery> query = MakeUnique<RejectParticleQuery>();
+    ASSERT_FALSE(system.registerInteractive<ImpactState, Shake, Impact, SignalParticleHit>(s_NameNone, query));
+    ASSERT_TRUE(query.valid());
+    ASSERT_TRUE(system.registerInteractive<ImpactState, Shake, Impact, SignalParticleHit>(s_GpuImpact, query));
+    EXPECT_FALSE(query.valid());
+    const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuImpact, 0.25f);
+    ASSERT_TRUE(system.burst(emitter, 6u, Pulse()));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().failedBatches, 1u);
+    EXPECT_EQ(system.statistics().alive, 0u);
+    EXPECT_EQ(system.statistics().stepMessages, 0u);
+    EXPECT_EQ(system.statistics().burstMessages, 0u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(system.statistics().failedBatches, 0u);
+    EXPECT_TRUE(logger.sawMessageContainingUtf8("failed to commit a batch"));
+}
+
 void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -543,6 +583,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(Particles, RejectedQueryDiscardsUncommittedMessages, VerifyRejectedQueryDiscardsUncommittedMessages)
 NWB_ADHD_GTEST(ParticleDispatch, TrailHistorySurvivesDeviceChangesAndRetirement, VerifyTrailHistorySurvivesDeviceChangesAndRetirement)
 NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, VerifyPositionedGpuBurstsRetainCommittedEvents)
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)

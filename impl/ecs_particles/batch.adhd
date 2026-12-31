@@ -14,6 +14,8 @@ class ParticleStatistics{
     public u64 births = 0u;
     public u64 rejected = 0u;
     public u64 alive = 0u;
+    public u64 retiredEarly = 0u;
+    public u64 contacts = 0u;
     public u64 burstMessages = 0u;
     public u64 stepMessages = 0u;
     public u64 excessEmissions = 0u;
@@ -29,13 +31,67 @@ class ParticleStatistics{
 
 interface IParticleBatch{
     b8 wantsDevice(const ParticleBatchPlan plan, const b8 drawRequested)const;
-    b8 advance(const ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats);
+    b8 advance(mut World world, mut ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats);
     b8 publishPending(mut World world, mut ParticleStatistics stats);
     ParticleDrawStream drawStream();
     b8 copyParticles(mut Vector<Particle> output);
     b8 detach();
     void clear();
 }
+
+void PublishParticleEvents<E>(mut Vector<E> scratch, const Span<u32> counts, const Span<E> source, mut World world, mut ParticleStatistics stats){
+    usize emitted = 0u;
+    u64 excess = 0u;
+    b8 compacted = false;
+    const usize blockSize = 16u;
+    for(usize first = 0u; first < counts.size(); first += blockSize){
+        const usize end = Min(first + blockSize, counts.size());
+        if(end - first == blockSize){
+            u32 combined = 0u;
+            u32 common = u32.max;
+            for(usize lane = 0u; lane < blockSize; ++lane){
+                const u32 count = counts[first + lane];
+                combined |= count;
+                common &= count;
+            }
+            if(combined == 0u)
+                continue;
+            if(first == emitted && combined == 1u && common == 1u){
+                emitted += blockSize;
+                continue;
+            }
+        }
+        for(usize i = first; i < end; ++i){
+            const u32 count = counts[i];
+            if(count == 0u)
+                continue;
+            if(emitted != i){
+                if(!compacted){
+                    if(emitted > 0u && !SameAddress(source[0u], scratch[0u])){
+                        for(usize j = 0u; j < emitted; ++j)
+                            scratch[j] = source[j];
+                    }
+                    compacted = true;
+                }
+                scratch[emitted] = source[i];
+            }
+            ++emitted;
+            excess += count - 1u;
+        }
+    }
+    if(emitted == 0u)
+        return;
+    if(compacted)
+        world.postMessages<E>(Span<E>(scratch.data(), emitted));
+    else
+        world.postMessages<E>(source.subspan(0u, emitted));
+    stats.stepMessages += emitted;
+    stats.excessEmissions += excess;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCopy{
     public b8 wantsDevice(const ParticleBatchPlan plan, const b8 drawRequested)const override{
@@ -50,7 +106,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         return plan.work >= s_ParticleDispatchWork;
     }
 
-    public b8 advance(const ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats)override{
+    public b8 advance(mut World world, mut ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats)override{
         if(this.m_pending)
             return false;
         if(plan.work == 0u){
@@ -125,11 +181,11 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                 GpuMappedReadback<E, Device, Buffer> payloads(device, result.payloads.deref(), this.m_cpu.payloads);
                 if(counts.values().empty() || payloads.values().empty())
                     return false;
-                this.publish(counts.values(), payloads.values(), world, stats);
+                PublishParticleEvents<E>(this.m_cpu.payloads, counts.values(), payloads.values(), world, stats);
                 return true;
             }
         }
-        this.publish(Span<u32>(this.m_cpu.counts), Span<E>(this.m_cpu.payloads), world, stats);
+        PublishParticleEvents<E>(this.m_cpu.payloads, Span<u32>(this.m_cpu.counts), Span<E>(this.m_cpu.payloads), world, stats);
         return true;
     }
 
@@ -243,57 +299,6 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         output.trailSegments = plan.trailSegments;
         return true;
     }
-
-    private void publish(const Span<u32> counts, const Span<E> source, mut World world, mut ParticleStatistics stats){
-        usize emitted = 0u;
-        u64 excess = 0u;
-        b8 compacted = false;
-        const usize blockSize = 16u;
-        for(usize first = 0u; first < counts.size(); first += blockSize){
-            const usize end = Min(first + blockSize, counts.size());
-            if(end - first == blockSize){
-                u32 combined = 0u;
-                u32 common = u32.max;
-                for(usize lane = 0u; lane < blockSize; ++lane){
-                    const u32 count = counts[first + lane];
-                    combined |= count;
-                    common &= count;
-                }
-                if(combined == 0u)
-                    continue;
-                if(first == emitted && combined == 1u && common == 1u){
-                    emitted += blockSize;
-                    continue;
-                }
-            }
-            for(usize i = first; i < end; ++i){
-                const u32 count = counts[i];
-                if(count == 0u)
-                    continue;
-                if(emitted != i){
-                    if(!compacted){
-                        if(emitted > 0u && !SameAddress(source[0u], this.m_cpu.payloads[0u])){
-                            for(usize j = 0u; j < emitted; ++j)
-                                this.m_cpu.payloads[j] = source[j];
-                        }
-                        compacted = true;
-                    }
-                    this.m_cpu.payloads[emitted] = source[i];
-                }
-                ++emitted;
-                excess += count - 1u;
-            }
-        }
-        if(emitted == 0u)
-            return;
-        if(compacted)
-            world.postMessages<E>(Span<E>(this.m_cpu.payloads.data(), emitted));
-        else
-            world.postMessages<E>(source.subspan(0u, emitted));
-        stats.stepMessages += emitted;
-        stats.excessEmissions += excess;
-    }
-
 
     private Driver m_driver;
     private ParticleCpuBuffers<S, E> m_cpu;

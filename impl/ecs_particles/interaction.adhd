@@ -1,0 +1,206 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "batch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> ParticleAction{
+    Keep,
+    Retire,
+}
+
+class ParticleTravel{
+    public f32x3u start = f32x3u(0.0f);
+    public f32 seconds = 0.0f;
+    public f32x3u end = f32x3u(0.0f);
+    public b8 terminal = false;
+}
+
+class ParticleContact{
+    public f32x3u point = f32x3u(0.0f);
+    public f32 fraction = 1.0f;
+    public f32x3u normal = f32x3u(0.0f);
+    public b8 hit = false;
+    public EntityID entity = s_InvalidEntityId;
+}
+
+interface IParticleQuery{
+    b8 trace(mut World world, const Span<ParticleTravel> paths, mut Span<ParticleContact> contacts);
+}
+
+interface IParticleResponse<S, E>{
+    ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut S state, mut ParticleEvents<E> events)const;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response : IParticleResponse<S, E>> : IParticleBatch, NoCopy{
+    public ParticleInteractionBatch(mut UniquePtr<IParticleQuery> query){
+        MoveInto<UniquePtr<IParticleQuery>>(this.m_query, query);
+    }
+
+
+    public b8 wantsDevice(const ParticleBatchPlan plan, const b8 drawRequested)const override{ return false; }
+
+    public b8 advance(mut World world, mut ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats)override{
+        if(this.m_pending)
+            return false;
+        if(plan.work == 0u){
+            this.clear();
+            return true;
+        }
+        this.m_cpu.prepare(plan.work, plan.work);
+        this.m_paths.resize(plan.work);
+        this.m_cpu.trace(plan);
+        for(usize g = 0u; g < plan.groups.size(); ++g){
+            const NwbParticleGroup group = plan.groups[g];
+            u32 end = plan.work;
+            if(g + 1u < plan.groups.size())
+                end = plan.groups[g + 1u].first;
+            const u32 count = end - group.first;
+            if(count >= s_ParticleParallelWork){
+                parallel_for(u32 offset = 0u; offset < count; ++offset){
+                    this.integrate(group, offset, dt);
+                }
+            }
+            else{
+                for(u32 offset = 0u; offset < count; ++offset)
+                    this.integrate(group, offset, dt);
+            }
+        }
+        if(this.m_query.valid()){
+            this.m_contacts.clear();
+            this.m_contacts.resize(plan.work);
+            mut Span<ParticleContact> contacts(this.m_contacts.data(), this.m_contacts.size());
+            if(!this.m_query.deref().trace(world, Span<ParticleTravel>(this.m_paths), contacts))
+                return false;
+        }
+        this.resolve(plan, stats);
+        this.m_cpu.commit();
+        this.m_pending = true;
+        stats.cpuParticles += plan.work;
+        return true;
+    }
+
+    public b8 publishPending(mut World world, mut ParticleStatistics stats)override{
+        if(this.m_pending){
+            this.m_pending = false;
+            PublishParticleEvents<E>(this.m_cpu.payloads, Span<u32>(this.m_cpu.counts), Span<E>(this.m_cpu.payloads), world, stats);
+        }
+        return true;
+    }
+
+    public ParticleDrawStream drawStream()override{
+        ParticleDrawStream stream;
+        stream.host = Span<Particle>(this.m_cpu.current);
+        stream.count = cast<u32>(stream.host.size());
+        stream.trailSegments = this.m_cpu.trailSegments;
+        stream.hostTrail = Span<f32x3u>(this.m_cpu.trail);
+        return stream;
+    }
+
+    public b8 copyParticles(mut Vector<Particle> output)override{
+        return TryCopyVector<Particle>(output, Span<Particle>(this.m_cpu.current));
+    }
+
+    public b8 detach()override{ return true; }
+
+    public void clear()override{
+        this.m_pending = false;
+        this.m_cpu.current.clear();
+        this.m_cpu.states.clear();
+        this.m_cpu.clearTrail();
+        this.m_paths.clear();
+        this.m_contacts.clear();
+    }
+
+
+    private void integrate(const NwbParticleGroup group, const u32 offset, const f32 dt){
+        const u32 index = group.first + offset;
+        const Program program = Program();
+        Particle p;
+        S state = S();
+        if(group.source == u32.max)
+            NwbSpawnParticle<S, E, Program>(group, offset, program, p, state);
+        else{
+            p = this.m_cpu.current[group.source + offset];
+            state = this.m_cpu.states[group.source + offset];
+        }
+        ParticleTravel path;
+        path.start = p.position;
+        path.terminal = group.destination == u32.max;
+        ParticleEvents<E> events;
+        path.seconds = NwbUpdateParticle<S, E, Program>(group, dt, program, p, state, events);
+        path.end = p.position;
+        this.m_paths[index] = path;
+        this.m_cpu.next[index] = p;
+        this.m_cpu.nextStates[index] = state;
+        this.m_cpu.payloads[index] = events.payload;
+        this.m_cpu.counts[index] = events.count;
+    }
+
+    private void resolve(mut ParticleBatchPlan plan, mut ParticleStatistics stats){
+        plan.livePrefix.resize(cast<usize>(plan.survivors) + 1u);
+        plan.livePrefix[0u] = 0u;
+        const Response response = Response();
+        u32 original = 0u;
+        u32 kept = 0u;
+        for(u32 i = 0u; i < plan.work; ++i){
+            ParticleContact contact;
+            if(this.m_query.valid())
+                contact = this.m_contacts[i];
+            if(contact.hit)
+                ++stats.contacts;
+            ParticleEvents<E> events;
+            events.payload = this.m_cpu.payloads[i];
+            events.count = this.m_cpu.counts[i];
+            mut Particle p = this.m_cpu.next[i];
+            mut S state = this.m_cpu.nextStates[i];
+            const ParticleAction action = response.afterStep(this.m_paths[i], contact, p, state, events);
+            this.m_cpu.payloads[i] = events.payload;
+            this.m_cpu.counts[i] = events.count;
+            if(this.m_paths[i].terminal)
+                continue;
+            if(action == ParticleAction::Keep){
+                ++p.step;
+                if(kept != i){
+                    this.m_cpu.next[kept] = p;
+                    this.m_cpu.nextStates[kept] = state;
+                }
+                if(kept != original){
+                    const usize length = plan.trailSegments;
+                    for(usize k = 0u; k < length; ++k)
+                        this.m_cpu.trail[kept * length + k] = this.m_cpu.trail[original * length + k];
+                }
+                ++kept;
+            }
+            ++original;
+            plan.livePrefix[original] = kept;
+        }
+        assert(original == plan.survivors);
+        if(original == kept)
+            plan.livePrefix.clear();
+        stats.retiredEarly += original - kept;
+        plan.survivors = kept;
+        this.m_cpu.next.resize(kept);
+        this.m_cpu.nextStates.resize(kept);
+        this.m_cpu.trail.resize(cast<usize>(kept) * plan.trailSegments);
+    }
+
+
+    private UniquePtr<IParticleQuery> m_query;
+    private ParticleCpuBuffers<S, E> m_cpu;
+    private Vector<ParticleTravel> m_paths;
+    private Vector<ParticleContact> m_contacts;
+    private b8 m_pending = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

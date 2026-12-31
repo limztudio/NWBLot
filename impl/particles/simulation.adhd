@@ -47,6 +47,30 @@ u32 NwbParticleGroupAt(const u32 index, const GpuSpan<NwbParticleGroup> groups){
     return low;
 }
 
+void NwbSpawnParticle<S, E, Program : IParticleProgram<S, E>>(const NwbParticleGroup group, const u32 offset, const Program program, mut Particle p, mut S state){
+    p.position = f32x3u(VectorSingle(group.origin));
+    p.id = group.firstId + offset;
+    p.seed = group.seed;
+    p.lifetime = group.lifetime;
+    ParticleSpawn birth;
+    birth.direction = f32x4(NwbParticleBirthDirection(p.seed, p.id, group.coneCos, VectorSingle(group.orientation)));
+    birth.speed = group.speed;
+    program.spawn(p, state, birth);
+}
+
+f32 NwbUpdateParticle<S, E, Program : IParticleProgram<S, E>>(const NwbParticleGroup group, const f32 dt, const Program program, mut Particle p, mut S state, mut ParticleEvents<E> events){
+    const f32 stepTime = Clamp(group.lifetime - p.age, 0.0f, dt);
+    p.age += stepTime;
+    if(group.destination == u32.max){
+        p.age = group.lifetime;
+        p.normalizedAge = 1.0f;
+    }
+    else
+        p.normalizedAge = Min(p.age / group.lifetime, bit_cast<f32>(0x3f7fffffu));
+    program.update(p, state, stepTime, events);
+    return stepTime;
+}
+
 void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     const u32 index,
     const f32 dt,
@@ -63,28 +87,13 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     Particle p;
     S state = S();
     if(group.source == u32.max){
-        p.position = f32x3u(VectorSingle(group.origin));
-        p.id = group.firstId + offset;
-        p.seed = group.seed;
-        p.lifetime = group.lifetime;
-        ParticleSpawn birth;
-        birth.direction = f32x4(NwbParticleBirthDirection(p.seed, p.id, group.coneCos, VectorSingle(group.orientation)));
-        birth.speed = group.speed;
-        program.spawn(p, state, birth);
+        NwbSpawnParticle<S, E, Program>(group, offset, program, p, state);
     }
     else{
         p = previous[group.source + offset];
         state = previousStates[group.source + offset];
     }
-    const f32 stepTime = Clamp(group.lifetime - p.age, 0.0f, dt);
-    p.age += stepTime;
-    if(group.destination == u32.max){
-        p.age = group.lifetime;
-        p.normalizedAge = 1.0f;
-    }
-    else
-        p.normalizedAge = Min(p.age / group.lifetime, bit_cast<f32>(0x3f7fffffu));
-    program.update(p, state, stepTime, events);
+    NwbUpdateParticle<S, E, Program>(group, dt, program, p, state, events);
     if(group.destination != u32.max){
         ++p.step;
         particles[group.destination + offset] = p;

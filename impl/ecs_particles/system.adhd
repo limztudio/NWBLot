@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "batch.adhd"
+#include "interaction.adhd"
 #include "components.adhd"
 
 #include <impl/ecs_scene/components.adhd>
@@ -32,6 +32,18 @@ class ParticleSystem{
             return false;
         UniquePtr<IParticleBatch> batch = MakeUnique<ParticleBatch<S, NoParticleEvent, ParticleMotionDriver<S, Program>>>(this.m_world.arena());
         return this.addBinding(name, batch);
+    }
+
+    public b8 registerInteractive<S, E, Program : IParticleProgram<S, E>, Response : IParticleResponse<S, E>>(const Name name, mut UniquePtr<IParticleQuery> query){
+        if(name == s_NameNone || this.m_indices.contains(name))
+            return false;
+        UniquePtr<IParticleBatch> batch = MakeUnique<ParticleInteractionBatch<S, E, Program, Response>>(this.m_world.arena(), query);
+        return this.addBinding(name, batch);
+    }
+
+    public b8 registerInteractive<S, E, Program : IParticleProgram<S, E>, Response : IParticleResponse<S, E>>(const Name name){
+        UniquePtr<IParticleQuery> query;
+        return this.registerInteractive<S, E, Program, Response>(name, query);
     }
 
     public b8 burst(const ParticleEmitterHandle emitter, const u32 count){
@@ -147,6 +159,7 @@ class ParticleSystem{
 
 
     private void invalidate(mut ParticleBinding binding);
+    private void compactCohorts(const Name program, const Span<u32> prefix);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
     private Optional<mut ParticleEmitterComponent> resolve(const ParticleEmitterHandle emitter);
     private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message);

@@ -88,6 +88,26 @@ world.consumeMessages<CameraShake>(lambda[mut strength](const CameraShake shake)
 });
 ```
 
+## Respond to movement and retire particles early
+
+Use `registerInteractive<State, Event, Program, Response>(name)` when an effect needs a per-particle decision after motion. The same ADHD `spawn` and `update` functions run first. A response sees the actual segment from the position after spawn to the proposed end, the time used by the update, and the contact returned by an optional scene query.
+
+```cpp
+class RetireOnLanding : IParticleResponse<SparkState, CameraShake>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut SparkState state, mut ParticleEvents<CameraShake> events)const override{
+        if(path.start.y > 0.0f && path.end.y <= 0.0f)
+            return ParticleAction::Retire;
+        return ParticleAction::Keep;
+    }
+}
+```
+
+Register this response under its own program name. For example, `particles.registerInteractive<SparkState, CameraShake, Spark, RetireOnLanding>("project/landing_sparks")` retires the spark on the same crossing that emits the shake above. For silent effects use `NoParticleEvent` as the event type.
+
+[Interactive programs](../impl/ecs_particles/interaction.adhd) stay on the host so they can query the world and reclaim capacity before the next tick. Large groups integrate in parallel. Responses run in particle order and can change position, custom state and events. The first emission from either callback wins. Natural expiration always retires the particle even when the response returns `Keep`. Both early and natural retirement preserve the final event.
+
+An optional `UniquePtr<IParticleQuery>` passed by mutable reference to registration supplies a query implementation. Its `trace` method receives every segment in one batch. Write hits at the corresponding indices. Missing hits default to `hit == false`. Returning false rejects the step and its burst attachments. The system owns the query after successful registration.
+
 ## Configure an emitter in a scene or prefab
 
 Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) uses the following arrangement.
@@ -145,7 +165,7 @@ A headless caller can install `world.addSystem<ParticleSystem>(world)` and use `
 
 ## Measuring a step
 
-`ParticleSystem.statistics()` exposes the CPU and GPU work counts, admitted and rejected births, event counts, excess writes, failed batches, logical simulation transfer bytes and completion wait time. After attaching graphics, enable `setGpuTimingEnabled(true)` to collect device timestamps. Read the previous step after `prepareTick()` and before the next world tick. `timedGpuBatches` counts valid samples contributing to `gpuNs`. Timing also resolves motion-only batches at the pre-tick boundary. Leave it disabled for ordinary playback.
+`ParticleSystem.statistics()` exposes the CPU and GPU work counts, admitted and rejected births, early retirements, contacts, event counts, excess writes, failed batches, logical simulation transfer bytes and completion wait time. After attaching graphics, enable `setGpuTimingEnabled(true)` to collect device timestamps. Read the previous step after `prepareTick()` and before the next world tick. `timedGpuBatches` counts valid samples contributing to `gpuNs`. Timing also resolves motion-only batches at the pre-tick boundary. Leave it disabled for ordinary playback.
 
 The [particle benchmark](../tests/performance/particles/README.md) compares the automatic path with the CPU runner and produces per-workload CSV data.
 

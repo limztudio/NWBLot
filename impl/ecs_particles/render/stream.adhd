@@ -38,7 +38,15 @@ b8 ImportParticleInstances(const ParticleDrawStream stream, mut GpuTaskGraph gra
         return false;
     GpuGraphResourceDesc desc = BufferResourceDesc(FormatIndexedIdentityName("particles.sprites", identity), "Particle instances");
     desc.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setInitialAvailabilityCompletion(ready.value());
-    return graph.importBuffer(stream.buffer, desc).has_value();
+    if(!graph.importBuffer(stream.buffer, desc).has_value())
+        return false;
+    if(stream.trailSegments == 0u)
+        return true;
+    if(!stream.trailBuffer.valid() || !stream.trail.valid() || stream.trail.size() != cast<usize>(stream.count) * stream.trailSegments)
+        return false;
+    GpuGraphResourceDesc trail = BufferResourceDesc(FormatIndexedIdentityName("particles.trail", stream.trailBuffer.identity()), "Particle trails");
+    trail.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setInitialAvailabilityCompletion(ready.value());
+    return graph.importBuffer(stream.trailBuffer, trail).has_value();
 }
 
 void BindParticleTarget(mut GpuGraphGraphicsPass pass, const FramebufferHandle framebuffer){
@@ -71,7 +79,7 @@ Expected<GpuTaskId> DeclareParticleDraw(
     mut GpuGraphicsPipelineCache cache
 ){
     const FramebufferHandle framebuffer = resources.compositeDepthFramebuffer;
-    if(stream.count == 0u || !framebuffer.valid())
+    if(stream.count == 0u || !framebuffer.valid() || stream.trailSegments > s_ParticleMaxTrailSegments)
         return MakeUnexpected(Failure());
     const b8 resident = stream.buffer.valid();
     if(resident && !ImportParticleInstances(stream, graph))
@@ -104,6 +112,14 @@ Expected<GpuTaskId> DeclareParticleDraw(
         return GpuGraphDraw(pass, NwbParticleMeshPipeline, vertices, stream.count, 0u, 0u, worldToClip, axis, stream.host, mesh.positions, mesh.indices);
     }
     const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
+    if(stream.trailSegments != 0u){
+        const u32 vertices = 2u * (stream.trailSegments + 1u);
+        if(resident)
+            return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.instances, stream.trail);
+        if(stream.hostTrail.size() != cast<usize>(stream.count) * stream.trailSegments)
+            return MakeUnexpected(Failure());
+        return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.host, stream.hostTrail);
+    }
     if(resident)
         return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
     return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);

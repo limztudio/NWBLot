@@ -187,3 +187,57 @@ class NwbParticleMeshPipeline{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+VectorSingle NwbParticleTrailPoint(const Particle p, const u32 base, const u32 point, const MatrixSingle worldToClip, const GpuSpan<f32x3u> history){
+    if(point == 0u)
+        return Mul(worldToClip, VectorSingle(p.position, 1.0f));
+    return Mul(worldToClip, VectorSingle(history[base + point - 1u], 1.0f));
+}
+
+[
+    topology("TriangleStrip"),
+    raster(cull = "None", depth_clip = true),
+    depth_stencil(test = true, write = false, func = "LessOrEqual"),
+    blend(target = 0, enable = true, src = "One", dst = "One", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")
+]
+class NwbParticleTrailPipeline{
+    public NwbParticleVertex vertex(
+        [semantic("SV_VertexID")] const u32 vertexId,
+        [semantic("SV_InstanceID")] const u32 instanceId,
+        const MatrixSingle worldToClip,
+        const VectorSingle scale,
+        const u32 segments,
+        const GpuSpan<Particle> particles,
+        const GpuSpan<f32x3u> history
+    ){
+        const Particle p = particles[instanceId];
+        const u32 base = instanceId * segments;
+        const u32 last = Min(segments, Max(p.step, 1u));
+        const u32 point = Min(vertexId / 2u, last);
+        const u32 previous = Max(point, 1u) - 1u;
+        const u32 next = Min(point + 1u, last);
+        const VectorSingle position = NwbParticleTrailPoint(p, base, point, worldToClip, history);
+        const VectorSingle a = NwbParticleTrailPoint(p, base, previous, worldToClip, history);
+        const VectorSingle b = NwbParticleTrailPoint(p, base, next, worldToClip, history);
+        const VectorSingle tangent = (a * b.w - b * a.w) * VectorSingle(scale.y, scale.x, 0.0f, 0.0f);
+        const VectorSingle normal = VectorSingle(-tangent.y, tangent.x, 0.0f, 0.0f) * Rsqrt(Max(LengthSq(tangent), 1.0e-20f));
+        const f32 side = cast<f32>(vertexId & 1u) * 2.0f - 1.0f;
+        const f32 fade = 1.0f - cast<f32>(point) / cast<f32>(last);
+        const VectorSingle offset = normal * scale * (Max(0.0f, p.size) * side * fade);
+        NwbParticleVertex output;
+        output.position = f32x4(position + offset);
+        output.color = p.color;
+        output.uv = f32x2u(side * fade, fade);
+        return output;
+    }
+
+    public f32x4 fragment(const NwbParticleVertex input){
+        const f32 side = input.uv.x / Max(input.uv.y, 1.0e-6f);
+        const f32 intensity = Saturate(1.0f - side * side) * Saturate(input.uv.y) * Saturate(input.color.w);
+        return f32x4((VectorSingle(input.color) * intensity).xyz, 0.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

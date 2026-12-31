@@ -159,6 +159,12 @@ Additive billboards draw after the alpha pass. Both modes depth-test against opa
 
 CPU batches stage the sprite data for drawing. Resident batches expose the existing instance buffer and its producer token to the frame graph. A frame retains its storage until all accepted draws finish. Once the last particles expire, the feature unregisters so the renderer can present directly again. Simulation and event delivery continue without a camera or a rendered frame.
 
+### Trails
+
+Call `particles.setTrail(program, segments)` with 1 to 32 segments. The system records the spawn position and then the previous position at each positive simulation step, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. History retires with its particle. Select a mesh or billboard to disable trails.
+
+The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail kernel](../impl/particles/simulation.adhd) follows the simulation's placement and uses the same source and destination ranges. A device-resident draw consumes the history buffer directly.
+
 ### Mesh particles
 
 Call `particles.setMesh(program, positions, indices, rotationAxis)` with a span of local `f32x3u` positions, a span of `u32` triangle indices and a nonzero axis. The system owns a copy and validates the entire replacement before changing the program. An emitter can keep running while its geometry changes between frames.

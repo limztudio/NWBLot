@@ -73,10 +73,11 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     const u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
                     GpuGraphComputeBatch batch(gpu.scope.prepareBatch());
                     if(this.m_driver.runAuto(plan, dt, batch, gpu, this.m_cpu)){
-                        if(!gpu.submit(batch, compute.value().profiling))
+                        if(!this.trace(plan, gpu, batch, stats) || !gpu.submit(batch, compute.value().profiling))
                             return false;
                         this.m_cpu.current.clear();
                         this.m_cpu.states.clear();
+                        this.m_cpu.clearTrail();
                         if(gpu.onGpu){
                             stats.gpuParticles += plan.work;
                             stats.uploadBytes += upload;
@@ -94,6 +95,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             return false;
         this.m_cpu.prepare(plan.survivors, eventSlots);
         this.m_driver.runCpu(plan, dt, this.m_cpu);
+        this.m_cpu.trace(plan);
         this.m_cpu.commit();
         stats.cpuParticles += plan.work;
         this.m_pending = eventSlots != 0u;
@@ -136,19 +138,29 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         if(!this.m_gpu.valid()){
             stream.host = Span<Particle>(this.m_cpu.current);
             stream.count = cast<u32>(stream.host.size());
+            stream.trailSegments = this.m_cpu.trailSegments;
+            stream.hostTrail = Span<f32x3u>(this.m_cpu.trail);
             return stream;
         }
         mut ParticleGpuBuffers<S> gpu = this.m_gpu.deref();
         mut ParticleGpuFrame<S> frame = gpu.current();
         stream.count = frame.count;
+        stream.trailSegments = frame.trailSegments;
         if(gpu.onGpu){
             stream.buffer = frame.particles.gpuBuffer();
             stream.instances = frame.particles.gpuSpan();
+            if(frame.trailSegments != 0u){
+                stream.trailBuffer = frame.trail.gpuBuffer();
+                stream.trail = frame.trail.gpuSpan();
+            }
             stream.ready = frame.ready;
             stream.readers = Optional<mut ParticleDrawReaders>(frame.readers);
         }
-        else
+        else{
             stream.host = Span<Particle>(frame.particles.readCpu());
+            if(frame.trailSegments != 0u)
+                stream.hostTrail = Span<f32x3u>(frame.trail.readCpu());
+        }
         return stream;
     }
 
@@ -176,6 +188,11 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         if(input.count > 0u && input.particles.valid() && input.states.valid()){
             if(!input.readers.retire() || !input.particles.syncFromGpu() || !input.states.syncFromGpu())
                 return false;
+            if(input.trailSegments != 0u){
+                if(!input.trail.syncFromGpu() || !TryCopyVector<f32x3u>(this.m_cpu.trail, Span<f32x3u>(input.trail.readCpu())))
+                    return false;
+                this.m_cpu.trailSegments = input.trailSegments;
+            }
             if(!TryCopyVector<Particle>(this.m_cpu.current, Span<Particle>(input.particles.readCpu())) || !TryCopyVector<S>(this.m_cpu.states, Span<S>(input.states.readCpu())))
                 return false;
         }
@@ -188,8 +205,44 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         this.m_gpu.reset();
         this.m_cpu.current.clear();
         this.m_cpu.states.clear();
+        this.m_cpu.clearTrail();
     }
 
+
+    private b8 trace(const ParticleBatchPlan plan, mut ParticleGpuBuffers<S> gpu, mut GpuGraphComputeBatch batch, mut ParticleStatistics stats){
+        mut ParticleGpuFrame<S> output = gpu.target();
+        output.trailSegments = 0u;
+        if(plan.trailSegments == 0u || plan.survivors == 0u){
+            if(output.trail.valid())
+                output.trail.release(gpu.scope.graphics().getDevice().getDescriptorHeap());
+            return true;
+        }
+        mut Device device = gpu.scope.graphics().getDevice();
+        mut ParticleGpuFrame<S> input = gpu.current();
+        if(!input.trail.valid()){
+            if(!input.trail.resizeForOverwrite(device, Max<usize>(1u, this.m_cpu.trail.size()), s_ParticleTrailBuffer))
+                return false;
+            if(!this.m_cpu.trail.empty() && !input.trail.setCpuData(Span<f32x3u>(this.m_cpu.trail)))
+                return false;
+            input.trailSegments = this.m_cpu.trailSegments;
+        }
+        const usize count = cast<usize>(plan.trailSegments) * plan.survivors;
+        if(!output.trail.resizeForOverwrite(device, count, s_ParticleTrailBuffer))
+            return false;
+        if(batch.lastOutcome() == GpuDispatchOutcome::GpuScheduled){
+            const u64 upload = input.trail.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
+            if(!GpuGraphDispatch(batch, NwbParticleTrace, plan.work, plan.trailSegments, input.trailSegments, plan.groups, input.particles.gpuSpan(), input.trail, output.trail))
+                return false;
+            stats.uploadBytes += upload;
+        }
+        else{
+            if(!input.trail.syncFromGpu())
+                return false;
+            TraceParticlesOnCpu(plan, input.trailSegments, Span<Particle>(input.particles.readCpu()), Span<f32x3u>(input.trail.readCpu()), output.trail.acquireCpuWrite(true));
+        }
+        output.trailSegments = plan.trailSegments;
+        return true;
+    }
 
     private void publish(const Span<u32> counts, const Span<E> source, mut World world, mut ParticleStatistics stats){
         usize emitted = 0u;

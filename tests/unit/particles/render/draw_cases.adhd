@@ -280,6 +280,90 @@ void CheckMeshInstances(const b8 resident, mut GraphicsRuntime graphics, mut Gpu
     EXPECT_EQ(pixels[(width / 2u) * width + width / 2u].x, 0.0f);
 }
 
+void CheckParticleRibbon(const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
+    ParticleTestFrame frame;
+    const u32 width = 65u;
+    ASSERT_TRUE(frame.begin(width, width, graphics));
+    Array<Particle, 2u> instances;
+    instances[0u].position = f32x3u(0.75f, 0.0f, 0.25f);
+    instances[0u].size = 0.4f;
+    instances[0u].step = 3u;
+    instances[0u].color = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+    instances[1u] = instances[0u];
+    instances[1u].position = f32x3u(0.75f, 0.5f, 0.75f);
+    instances[1u].color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);
+    Array<f32x3u, 6u> path;
+    for(u32 i = 0u; i < 3u; ++i){
+        const f32 x = 0.25f - 0.5f * cast<f32>(i);
+        path[i] = f32x3u(x, 0.0f, 0.25f);
+        path[i + 3u] = f32x3u(x, 0.5f, 0.75f);
+    }
+    mut Device device = graphics.getDevice();
+    GpuOwnedDualBuffer<Particle> buffer;
+    GpuOwnedDualBuffer<f32x3u> trail;
+    ParticleDrawReaders readers;
+    const auto prepared = TestParticleStream(Span<Particle>(instances), resident, device, buffer, readers);
+    ASSERT_TRUE(prepared.has_value());
+    ParticleDrawStream stream = prepared.value();
+    stream.trailSegments = 3u;
+    if(resident){
+        ASSERT_TRUE(trail.resize(device, path.size(), Name("tests/particles/path")));
+        ASSERT_TRUE(trail.setCpuData(Span<f32x3u>(path)));
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const auto list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value());
+        mut CommandList command = list.value().deref();
+        command.open();
+        trail.syncToGpu(command);
+        command.close();
+        QueueSubmissionDesc submit;
+        const auto receipt = device.executeCommandLists(command, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submit);
+        ASSERT_TRUE(receipt.has_value());
+        stream.ready = receipt.value().token;
+        stream.trail = trail.gpuSpan();
+        stream.trailBuffer = trail.gpuBuffer();
+    }
+    else
+        stream.hostTrail = Span<f32x3u>(path);
+    ASSERT_TRUE(cache.beginFrame());
+    ASSERT_TRUE(DeclareParticleDraw(stream, 0u, frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
+    Vector<f32x4> result;
+    ASSERT_TRUE(frame.capture(graphics, result));
+    ASSERT_TRUE(readers.retire());
+    const usize center = cast<usize>(width / 2u) * width + width / 2u;
+    EXPECT_NEAR(result[center].x, 0.5f, 0.001f);
+    EXPECT_GT(result[center + 16u].x, 0.8f);
+    EXPECT_LT(result[center - 16u].x, 0.2f);
+    EXPECT_GT(result[center - 16u].x, 0.1f);
+    EXPECT_EQ(result[center + 5u * width - 16u].x, 0.0f);
+    EXPECT_GT(result[center + 4u * width + 16u].x, 0.0f);
+    for(const f32x4 pixel : result){
+        EXPECT_EQ(pixel.y, 0.0f);
+        EXPECT_EQ(pixel.w, 0.5f);
+    }
+}
+
+void VerifyTrailsTaperAndRespectDepth(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        mut Device device = fixture.device();
+        CompiledTestShaderLibrary shaders("billboard");
+        ASSERT_TRUE(shaders.initialized());
+        GpuGraphicsPipelineCache cache(fixture.graphics());
+        ASSERT_TRUE(cache.ensureBindingLayout());
+        cache.setDeclaredShaderLoader(lambda[mut shaders, mut device](const Name shader, const StringView variant, const ShaderType stage, const ShaderLoadOptions options) -> Expected<ShaderHandle>{
+            return shaders.createShader(device, shader, stage);
+        });
+        CheckParticleRibbon(false, fixture.graphics(), cache);
+        CheckParticleRibbon(true, fixture.graphics(), cache);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyIndexedMeshesShareGeometryAndRespectDepth(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -371,6 +455,7 @@ void VerifyMissingDepthCannotProduceCompositeFramebuffer(){
 
 
 NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResize, VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize)
+NWB_ADHD_GTEST(ParticleDraw, TrailsTaperAndRespectDepth, VerifyTrailsTaperAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, IndexedMeshesShareGeometryAndRespectDepth, VerifyIndexedMeshesShareGeometryAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, AlphaUsesOneStableOrderAcrossStreams, VerifyAlphaUsesOneStableOrderAcrossStreams)
 NWB_ADHD_GTEST(ParticleDraw, MissingDepthCannotProduceCompositeFramebuffer, VerifyMissingDepthCannotProduceCompositeFramebuffer)

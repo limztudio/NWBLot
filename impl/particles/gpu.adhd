@@ -12,6 +12,7 @@
 
 const Name s_ParticleBuffer = "particles/instances";
 const Name s_ParticleStateBuffer = "particles/state";
+const Name s_ParticleTrailBuffer = "particles/trail";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -191,6 +192,10 @@ enum<u8> ParticleBlend{
 class ParticleDrawStream{
     public Optional<mut ParticleMesh> mesh;
     public ParticleBlend blend = ParticleBlend::Additive;
+    public u32 trailSegments = 0u;
+    public Span<f32x3u> hostTrail;
+    public BufferHandle trailBuffer;
+    public GpuSpan<f32x3u> trail;
     public Span<Particle> host;
     public BufferHandle buffer;
     public GpuSpan<Particle> instances;
@@ -214,6 +219,8 @@ class ParticleGpuFrame<S> : NoCopy{
 
     public GpuOwnedDualBuffer<Particle> particles;
     public GpuOwnedDualBuffer<S> states;
+    public GpuOwnedDualBuffer<f32x3u> trail;
+    public u32 trailSegments = 0u;
     public u32 count = 0u;
     public QueueSubmissionToken ready;
     public ParticleDrawReaders readers;

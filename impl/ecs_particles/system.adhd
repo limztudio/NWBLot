@@ -68,6 +68,17 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public b8 setTrail(const Name program, const u32 segments){
+        const auto found = this.m_indices.find(program);
+        if(found == this.m_indices.end() || segments == 0u || segments > s_ParticleMaxTrailSegments)
+            return false;
+        mut ParticleBinding binding = this.m_bindings[found.value()];
+        binding.mesh.reset();
+        binding.blend = ParticleBlend::Additive;
+        binding.plan.trailSegments = segments;
+        return true;
+    }
+
     public b8 setMesh(const Name program, const Span<f32x3u> vertices, const Span<u32> indices, const VectorSingle rotationAxis){
         const auto found = this.m_indices.find(program);
         if(found == this.m_indices.end())
@@ -77,6 +88,7 @@ class ParticleSystem{
             return false;
         mut ParticleBinding binding = this.m_bindings[found.value()];
         MoveInto<UniquePtr<ParticleMesh>>(binding.mesh, mesh);
+        binding.plan.trailSegments = 0u;
         binding.blend = ParticleBlend::Additive;
         return true;
     }
@@ -87,6 +99,7 @@ class ParticleSystem{
             return false;
         mut ParticleBinding binding = this.m_bindings[found.value()];
         binding.mesh.reset();
+        binding.plan.trailSegments = 0u;
         binding.blend = blend;
         return true;
     }
@@ -104,6 +117,8 @@ class ParticleSystem{
                 ParticleDrawStream stream = binding.batch.deref().drawStream();
                 if(binding.mesh.valid())
                     stream.mesh = Optional<mut ParticleMesh>(binding.mesh.deref());
+                if(stream.trailSegments != binding.plan.trailSegments)
+                    stream.trailSegments = 0u;
                 stream.blend = binding.blend;
                 streams.push_back(stream);
             }

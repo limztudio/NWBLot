@@ -34,6 +34,19 @@ VectorSingle NwbParticleBirthDirection(const u32 seed, const u32 id, const f32 c
     return NwbRotateVectorByQuaternion(VectorSingle(radius * Cos(azimuth), y, radius * Sin(azimuth), 0.0f), orientation);
 }
 
+u32 NwbParticleGroupAt(const u32 index, const GpuSpan<NwbParticleGroup> groups){
+    u32 low = 0u;
+    u32 high = cast<u32>(groups.size());
+    while(high - low > 1u){
+        const u32 middle = low + (high - low) / 2u;
+        if(groups[middle].first <= index)
+            low = middle;
+        else
+            high = middle;
+    }
+    return low;
+}
+
 void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     const u32 index,
     const f32 dt,
@@ -44,16 +57,7 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     mut GpuSpan<S> states,
     mut ParticleEvents<E> events
 ){
-    u32 low = 0u;
-    u32 high = cast<u32>(groups.size());
-    while(high - low > 1u){
-        const u32 middle = low + (high - low) / 2u;
-        if(groups[middle].first <= index)
-            low = middle;
-        else
-            high = middle;
-    }
-    const NwbParticleGroup group = groups[low];
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     const u32 offset = index - group.first;
     const Program program = Program();
     Particle p;
@@ -91,6 +95,41 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[gpu_kernel]
+void NwbParticleTrace(
+    const u32 segments,
+    const u32 previousSegments,
+    const GpuSpan<NwbParticleGroup> groups,
+    const GpuSpan<Particle> previous,
+    const GpuSpan<f32x3u> previousTrail,
+    out GpuSpan<f32x3u> trail
+){
+    const u32 index = GpuIndex();
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
+    if(group.destination == u32.max)
+        return;
+    const u32 offset = index - group.first;
+    const u32 target = (group.destination + offset) * segments;
+    if(group.source == u32.max){
+        const f32x3u origin = f32x3u(VectorSingle(group.origin));
+        for(u32 i = 0u; i < segments; ++i)
+            trail[target + i] = origin;
+        return;
+    }
+
+    const u32 source = group.source + offset;
+    const f32x3u point = previous[source].position;
+    trail[target] = point;
+    const u32 retained = Min(previousSegments, segments - 1u);
+    for(u32 i = 0u; i < retained; ++i)
+        trail[target + 1u + i] = previousTrail[source * previousSegments + i];
+    f32x3u tail = point;
+    if(retained > 0u)
+        tail = previousTrail[source * previousSegments + retained - 1u];
+    for(u32 i = retained + 1u; i < segments; ++i)
+        trail[target + i] = tail;
+}
 
 [gpu_kernel]
 void NwbParticleStep<S, E, Program : IParticleProgram<S, E>>(

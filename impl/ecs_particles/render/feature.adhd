@@ -54,9 +54,12 @@ class ParticleRenderer : IRendererFeature{
         b8 hasAlpha = false;
         b8 hasAdditive = false;
         b8 hasMesh = false;
+        b8 hasTrail = false;
         for(const ParticleDrawStream stream : streams){
             if(stream.blend == ParticleBlend::Alpha)
                 hasAlpha = true;
+            else if(stream.trailSegments != 0u)
+                hasTrail = true;
             else if(stream.mesh.has_value())
                 hasMesh = true;
             else
@@ -88,7 +91,9 @@ class ParticleRenderer : IRendererFeature{
             return MakeUnexpected(Failure());
         if(hasMesh && !this.pipeline(GpuShaderId(NwbParticleMeshPipeline, "vertex"), GpuShaderId(NwbParticleMeshPipeline, "fragment"), GpuPipelineStateKey(NwbParticleMeshPipeline), GpuBuildPipelineDesc(NwbParticleMeshPipeline), info))
             return MakeUnexpected(Failure());
-        if(hasAdditive || hasMesh){
+        if(hasTrail && !this.pipeline(GpuShaderId(NwbParticleTrailPipeline, "vertex"), GpuShaderId(NwbParticleTrailPipeline, "fragment"), GpuPipelineStateKey(NwbParticleTrailPipeline), GpuBuildPipelineDesc(NwbParticleTrailPipeline), info))
+            return MakeUnexpected(Failure());
+        if(hasAdditive || hasMesh || hasTrail){
             for(usize i = 0u; i < streams.size(); ++i){
                 if(streams[i].blend != ParticleBlend::Additive)
                     continue;

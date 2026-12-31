@@ -59,6 +59,50 @@ void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
 }
 
+void VerifyTrailHistoryTracksStepsWithoutDraws(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    EXPECT_FALSE(system.setTrail(s_Impact, 3u));
+    ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    ASSERT_TRUE(system.setTrail(s_Impact, 3u));
+    EXPECT_FALSE(system.setTrail(s_Impact, 0u));
+    EXPECT_FALSE(system.setTrail(s_Impact, s_ParticleMaxTrailSegments + 1u));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    found.value().program = s_Impact;
+    found.value().speed = 4.0f;
+    found.value().lifetime = 3.0f;
+    ASSERT_TRUE(system.burstAt(emitter, 1u, VectorSingle(0.0f)));
+    for(u32 step = 0u; step < 4u; ++step)
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    ASSERT_EQ(streams[0u].hostTrail.size(), 3u);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 4.0f);
+    EXPECT_EQ(streams[0u].hostTrail[0u].y, 3.0f);
+    EXPECT_EQ(streams[0u].hostTrail[2u].y, 1.0f);
+    ASSERT_TRUE(system.setTrail(s_Impact, 5u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams[0u].hostTrail.size(), 5u);
+    EXPECT_EQ(streams[0u].hostTrail[0u].y, 4.0f);
+    EXPECT_EQ(streams[0u].hostTrail[4u].y, 1.0f);
+    ASSERT_TRUE(system.setTrail(s_Impact, 1u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams[0u].hostTrail.size(), 1u);
+    EXPECT_EQ(streams[0u].hostTrail[0u].y, 5.0f);
+    ASSERT_TRUE(system.setBillboardBlend(s_Impact, ParticleBlend::Additive));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    system.collectDrawStreams(streams);
+    EXPECT_EQ(streams[0u].trailSegments, 0u);
+    EXPECT_TRUE(streams[0u].hostTrail.empty());
+    EXPECT_EQ(streams[0u].host[0u].step, 7u);
+}
+
 void VerifyMeshRegistrationValidatesBeforeReplacing(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
@@ -394,6 +438,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 
 
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistoryTracksStepsWithoutDraws)
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
 NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)

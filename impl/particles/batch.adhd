@@ -14,6 +14,7 @@ const u32 s_ParticleDrawDispatchWork = 3072u;
 const u32 s_ParticleDispatchWork = 8192u;
 const u32 s_ParticleEventDispatchWork = 12288u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
+const u32 s_ParticleMaxTrailSegments = 32u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -29,9 +30,17 @@ class ParticleBatchPlan{
 
 
     public Vector<NwbParticleGroup> groups;
+    public u32 trailSegments = 0u;
     public u32 remainingBirths = 0u;
     public u32 work = 0u;
     public u32 survivors = 0u;
+}
+
+void TraceParticlesOnCpu(const ParticleBatchPlan plan, const u32 previousSegments, const Span<Particle> particles, const Span<f32x3u> previous, mut Vector<f32x3u> trail){
+    if(plan.work >= s_ParticleParallelWork)
+        GpuRunCpuParallel(NwbParticleTrace, plan.work, plan.trailSegments, previousSegments, plan.groups, particles, previous, trail);
+    else
+        GpuRunCpu(NwbParticleTrace, plan.work, plan.trailSegments, previousSegments, plan.groups, particles, previous, trail);
 }
 
 class ParticleCpuBuffers<S, E>{
@@ -40,6 +49,23 @@ class ParticleCpuBuffers<S, E>{
         this.nextStates.resize(survivors);
         this.payloads.resize(eventSlots);
         this.counts.resize(eventSlots);
+    }
+
+    public void trace(const ParticleBatchPlan plan){
+        if(plan.trailSegments == 0u || plan.survivors == 0u){
+            this.clearTrail();
+            return;
+        }
+        this.nextTrail.resize(cast<usize>(plan.trailSegments) * plan.survivors);
+        TraceParticlesOnCpu(plan, this.trailSegments, Span<Particle>(this.current), Span<f32x3u>(this.trail), this.nextTrail);
+        this.trail.swap(this.nextTrail);
+        this.trailSegments = plan.trailSegments;
+    }
+
+    public void clearTrail(){
+        this.trail.clear();
+        this.nextTrail.clear();
+        this.trailSegments = 0u;
     }
 
     public void commit(){
@@ -54,6 +80,9 @@ class ParticleCpuBuffers<S, E>{
     public Vector<S> nextStates;
     public Vector<E> payloads;
     public Vector<u32> counts;
+    public Vector<f32x3u> trail;
+    public Vector<f32x3u> nextTrail;
+    public u32 trailSegments = 0u;
 }
 
 interface IParticleDriver<S, E>{

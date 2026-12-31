@@ -153,7 +153,7 @@ void MeasureParticleDispatch(){
         CompiledTestShaderLibrary shaders("benchmark");
         GpuKernelPipelineCache cache(fixture.graphics());
         ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
-        const Array<u32, 9u> sizes(8u, 256u, 1024u, 2047u, 2048u, 4096u, 16384u, 65536u, 262144u);
+        const Array<u32, 15u> sizes(8u, 256u, 1024u, 2047u, 2048u, 3072u, 4096u, 8191u, 8192u, 10240u, 12287u, 12288u, 16384u, 65536u, 262144u);
         const Array<u32, 3u> intervals(0u, 64u, 1u);
         for(const u32 interval : intervals){
             for(const u32 count : sizes){

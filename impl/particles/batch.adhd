@@ -10,6 +10,9 @@
 
 
 const u32 s_ParticleParallelWork = 2048u;
+const u32 s_ParticleDrawDispatchWork = 3072u;
+const u32 s_ParticleDispatchWork = 8192u;
+const u32 s_ParticleEventDispatchWork = 12288u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
 
 

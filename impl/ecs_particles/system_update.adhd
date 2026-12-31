@@ -17,6 +17,7 @@ b8 ParticleSystem::attachGraphics(mut GraphicsRuntime graphics, mut GpuKernelPip
 
 b8 ParticleSystem::detachGraphics(){
     this.m_prepared = false;
+    this.m_drawRequested = false;
     b8 ok = true;
     for(mut ParticleBinding binding : this.m_bindings){
         if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics) || !binding.batch.deref().detach()){
@@ -59,6 +60,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
         [essential] warning("Particle system could not recover device state without its pre-tick hook");
     if(!IsFinite(delta) || delta <= 0.0f)
         return Expected<void, CpuTaskAdmissionError>();
+    const b8 drawRequested = this.m_drawRequested;
+    this.m_drawRequested = false;
     this.m_statistics = ParticleStatistics();
     for(mut ParticleBinding binding : this.m_bindings)
         binding.plan.beginStep();
@@ -69,13 +72,17 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     Optional<mut ParticleCompute> compute;
     b8 prepareDevice = prepared;
     for(mut ParticleBinding binding : this.m_bindings){
-        if(prepareDevice && binding.plan.work > 0u){
-            prepareDevice = false;
-            mut ParticleCompute runtime = this.m_compute.deref();
-            if(runtime.cache.beginFrame() && runtime.cache.ensureBindingLayout())
-                compute = Optional<mut ParticleCompute>(runtime);
+        Optional<mut ParticleCompute> selected;
+        if(prepared && binding.batch.deref().wantsDevice(binding.plan, drawRequested)){
+            if(prepareDevice){
+                prepareDevice = false;
+                mut ParticleCompute runtime = this.m_compute.deref();
+                if(runtime.cache.beginFrame() && runtime.cache.ensureBindingLayout())
+                    compute = Optional<mut ParticleCompute>(runtime);
+            }
+            selected = compute;
         }
-        if(!binding.batch.deref().advance(binding.plan, delta, compute, this.m_statistics)){
+        if(!binding.batch.deref().advance(binding.plan, delta, selected, this.m_statistics)){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
             [essential] warning("Particle simulation failed to commit a batch for '{}'", binding.name.resolvedText());

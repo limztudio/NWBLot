@@ -53,7 +53,12 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public void expectDraw(){
+        this.m_drawRequested = true;
+    }
+
     public void collectDrawStreams(mut Vector<ParticleDrawStream> streams){
+        this.expectDraw();
         streams.clear();
         streams.reserve(this.m_bindings.size());
         for(mut ParticleBinding binding : this.m_bindings){
@@ -97,6 +102,7 @@ class ParticleSystem{
     private ParticleStatistics m_statistics;
     private UniquePtr<ParticleCompute> m_compute;
     private b8 m_prepared = false;
+    private b8 m_drawRequested = false;
 }
 
 

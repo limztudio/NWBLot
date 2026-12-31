@@ -9,7 +9,7 @@ python -m launcher run nwb_particle_benchmark --config fin --working-directory .
 python tests/performance/particles/report.py __artifacts/particles/samples.xml > __artifacts/particles/summary.csv
 ```
 
-The [workload](benchmark.adhd) exercises motion without events, one emission per 64 particles, and one per particle. It sweeps the serial CPU boundary and larger workloads up to 262,144 particles. Every sample includes one request that cannot fit. A wrong live count, event count, transfer size or rejected birth count fails the run. After timing, the benchmark swaps the final message buffer and checks the delivered particle IDs in order.
+The [workload](benchmark.adhd) exercises motion without events, one emission per 64 particles, and one per particle. It samples both sides of the parallel CPU boundary at 2,048 updates and the automatic dispatch boundaries at 8,192 motion updates and 12,288 event-producing updates. The largest workload contains 262,144 particles. This benchmark has no draw consumer. Every sample includes one request that cannot fit. A wrong live count, event count, transfer size or rejected birth count fails the run. After timing, the benchmark swaps the final message buffer and checks the delivered particle IDs in order.
 
 Each case warms up for four steps, then records eleven. Each XML property identifies the mode, event interval (0 for motion only) and particle count. Each pipe-delimited sample records CPU particles, GPU particles, time to issue the tick, time through delivery preparation, GPU duration, timed GPU batches, wait duration, upload bytes, readback bytes and rejected births. Raw times are nanoseconds.
 
@@ -20,6 +20,6 @@ The report uses medians except for the nearest-rank 95th percentile of total ste
 - `host_reference_us` covers a complete step and delivery preparation without graphics.
 - `issue_us` covers the world tick, including message swapping, emission and any graph recording and submission. `step_us` includes completion and message publication before the following tick. The benchmark immediately requests completion so the results include the cost of waiting without overlapping rendering.
 - `gpu_us` is the device timestamp interval around the compute dispatch and any staged result copies. It stays empty for CPU steps or when timestamps are unavailable. `gpu_samples` counts valid measurements.
-- `wait_us` covers joining the pending graph and applying its writebacks. GPU work can overlap host work. Do not add the GPU and host columns together.
+- `wait_us` covers joining the pending graph and resolving its writebacks. Scanning mapped event slots and posting messages contribute to `step_us` after the wait. GPU work can overlap host work. Do not add the GPU and host columns together.
 - Transfer counts are logical bytes for simulation only. They exclude renderer uploads, allocation padding and explicit snapshots. Sparse events still require the full event-slot range.
 - Compare runs on the same adapter and driver. The [ADHD calibration workload](../../unit/ecs_graphics/dispatch/gpu_dispatch_calibration.adhd) measures general dispatch costs. An active device profile can change automatic placement.

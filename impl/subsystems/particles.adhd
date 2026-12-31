@@ -33,8 +33,13 @@ class ParticleSubsystem : ISubsystem{
     }
 
     public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
-        const Optional<mut ParticleSystem> system = context.world().borrowSystem<ParticleSystem>();
-        return system.has_value() && system.value().prepareTick();
+        mut World world = context.world();
+        const Optional<mut ParticleSystem> system = world.borrowSystem<ParticleSystem>();
+        if(!system.has_value() || !system.value().prepareTick())
+            return false;
+        if(context.hasRuntime() && world.borrowSystem<RendererSystem>().has_value())
+            system.value().expectDraw();
+        return true;
     }
 
     public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{

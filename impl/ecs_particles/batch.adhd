@@ -28,6 +28,7 @@ class ParticleStatistics{
 }
 
 interface IParticleBatch{
+    b8 wantsDevice(const ParticleBatchPlan plan, const b8 drawRequested)const;
     b8 advance(const ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats);
     b8 publishPending(mut World world, mut ParticleStatistics stats);
     ParticleDrawStream drawStream();
@@ -37,6 +38,18 @@ interface IParticleBatch{
 }
 
 class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCopy{
+    public b8 wantsDevice(const ParticleBatchPlan plan, const b8 drawRequested)const override{
+        if(plan.work == 0u)
+            return false;
+        if(this.m_gpu.valid() && this.m_gpu.deref().current().count > 0u)
+            return true;
+        if(drawRequested && plan.survivors >= s_ParticleDrawDispatchWork)
+            return true;
+        if(this.m_driver.writesEvents())
+            return plan.work >= s_ParticleEventDispatchWork;
+        return plan.work >= s_ParticleDispatchWork;
+    }
+
     public b8 advance(const ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats)override{
         if(this.m_pending)
             return false;
@@ -47,8 +60,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         u32 eventSlots = 0u;
         if(this.m_driver.writesEvents())
             eventSlots = plan.work;
-        const b8 hasHistory = this.m_gpu.valid() && this.m_gpu.deref().current().count > 0u;
-        if(compute.has_value() && (hasHistory || plan.work >= s_ParticleParallelWork)){
+        if(compute.has_value()){
             if(!this.m_gpu.valid())
                 this.m_gpu = MakeUnique<ParticleGpuBuffers<S>>(compute.value().storage, compute.value());
             if(this.m_gpu.valid()){

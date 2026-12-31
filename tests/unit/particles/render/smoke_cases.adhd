@@ -151,7 +151,7 @@ void CheckSmokeFrame(const f32 surface, const SmokeTestLights key, const b8 read
     puff.size = 0.5f;
     u32 count = 1u;
     if(resident)
-        count = 65u;
+        count = 513u;
     puff.color = f32x4(0.8f, 0.4f, 0.2f, 0.5f / cast<f32>(count));
     Vector<Particle> cloud;
     cloud.resize(count);
@@ -228,6 +228,21 @@ void VerifySmokeBinsRetainPartialMasks(){
     EXPECT_NEAR(cells[center].z, 1.5f, 0.0001f);
     EXPECT_EQ(cells[center + 1u].w, 0.0f);
     EXPECT_EQ(cells[0u].w, 0.0f);
+
+    Vector<NwbSmokePuff> mixed;
+    mixed.resize(1025u);
+    const Array<u32, 5u> ids(0u, 32u, 33u, 1023u, 1024u);
+    for(const u32 id : ids)
+        mixed[id] = puffs[31u];
+    masks.resize(s_SmokeTiles * 33u);
+    GpuRunCpu(NwbSmokeBin, s_SmokeTiles * 33u, 0u, 33u, mixed, masks);
+    EXPECT_EQ(masks[tile * 33u], 0x80000003u);
+    EXPECT_EQ(masks[tile * 33u + 1u], 0x80000000u);
+    EXPECT_EQ(masks[tile * 33u + 32u], 1u);
+    GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 33u, mixed, masks, cells);
+    EXPECT_NEAR(cells[center].w, 2.34375f, 0.0001f);
+    EXPECT_NEAR(cells[center].z, 1.875f, 0.0001f);
+    EXPECT_EQ(cells[center - 1u].w, 0.0f);
 }
 
 void VerifySmokeLimitsShadowRaysToEachLight(){

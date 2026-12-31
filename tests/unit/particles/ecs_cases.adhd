@@ -281,6 +281,47 @@ void VerifyMeshRegistrationValidatesBeforeReplacing(){
     EXPECT_EQ(streams[0u].blend, ParticleBlend::Alpha);
 }
 
+void VerifySmokeCanChangeAppearanceWithoutReset(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(s_Drift));
+    EXPECT_FALSE(system.setSmoke(s_Impact, 1.0f));
+    ASSERT_TRUE(system.setSmoke(s_Drift, 0.7f));
+    EXPECT_FALSE(system.hasActiveSmoke());
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> settings = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(settings.has_value());
+    settings.value().program = s_Drift;
+    ASSERT_TRUE(system.burst(emitter, 3u, Shake()));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_TRUE(system.hasActiveSmoke());
+    EXPECT_FALSE(system.setSmoke(s_Drift, bit_cast<f32>(0x7fc00000u)));
+    EXPECT_FALSE(system.setSmoke(s_Drift, 0.0f));
+    EXPECT_FALSE(system.setSmoke(s_Drift, 32.0f));
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Smoke);
+    EXPECT_EQ(streams[0u].smokeDensity, 0.7f);
+    EXPECT_EQ(streams[0u].count, 3u);
+    ASSERT_TRUE(system.setTrail(s_Drift, 2u));
+    EXPECT_FALSE(system.hasActiveSmoke());
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    ASSERT_TRUE(system.setSmoke(s_Drift, 1.0f));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_EQ(streams[0u].trailSegments, 0u);
+    EXPECT_EQ(streams[0u].host[2u].step, 3u);
+    EXPECT_EQ(streams[0u].host[2u].id, 2u);
+    EXPECT_TRUE(system.hasActiveSmoke());
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_FALSE(system.hasActiveSmoke());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+}
+
 void VerifyBlendSelectionIsLocalToTheProgram(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -639,6 +680,7 @@ NWB_ADHD_GTEST(Particles, InteractiveParallelMotionCompactsStableIds, VerifyInte
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
 NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistoryTracksStepsWithoutDraws)
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
+NWB_ADHD_GTEST(Particles, SmokeCanChangeAppearanceWithoutReset, VerifySmokeCanChangeAppearanceWithoutReset)
 NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, ReclaimedWorkPreservesNeighborUpdates, VerifyReclaimedWorkPreservesNeighborUpdates)

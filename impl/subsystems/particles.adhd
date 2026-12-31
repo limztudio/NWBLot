@@ -51,26 +51,42 @@ class ParticleSubsystem : ISubsystem{
             return true;
         const Optional<mut ParticleSystem> system = world.borrowSystem<ParticleSystem>();
         const b8 active = system.has_value() && system.value().statistics().alive > 0u;
-        if(active == this.m_registered)
-            return true;
-        if(active){
+        if(active && !this.m_registered){
             if(!this.m_feature.valid())
                 this.m_feature = MakeUnique<ParticleRenderer>(world.arena(), system.value(), context.runtime().value().graphics, this.m_cache.deref(), context.assetManager(), this.m_resolver);
             if(!this.m_feature.valid() || !renderer.value().addRenderFeature(this.m_feature.deref()))
                 return false;
+            this.m_registered = true;
         }
-        else{
+        const b8 smoke = active && system.value().hasActiveSmoke();
+        if(smoke != this.m_smokeRegistered){
+            mut ParticleSmokeShadows feature = this.m_feature.deref().smoke;
+            if(smoke){
+                if(!renderer.value().addRenderFeature(feature))
+                    return false;
+            }
+            else{
+                if(!renderer.value().removeRenderFeature(feature))
+                    return false;
+                feature.invalidateResources();
+            }
+            this.m_smokeRegistered = smoke;
+        }
+        if(!active && this.m_registered){
             if(!renderer.value().removeRenderFeature(this.m_feature.deref()))
                 return false;
             this.m_feature.deref().releaseFrames();
+            this.m_registered = false;
         }
-        this.m_registered = active;
         return true;
     }
 
     public void deinitialize(mut SubsystemContext context)override{
         if(this.m_registered){
             const Optional<mut RendererSystem> renderer = context.world().borrowSystem<RendererSystem>();
+            if(this.m_smokeRegistered && renderer.has_value() && !renderer.value().removeRenderFeature(this.m_feature.deref().smoke))
+                warning("Smoke shadow feature was already removed");
+            this.m_smokeRegistered = false;
             if(renderer.has_value() && !renderer.value().removeRenderFeature(this.m_feature.deref()))
                 warning("Particle render feature was already removed");
             this.m_registered = false;
@@ -89,6 +105,7 @@ class ParticleSubsystem : ISubsystem{
     private UniquePtr<GpuKernelPipelineCache> m_cache;
     private UniquePtr<ParticleRenderer> m_feature;
     private b8 m_registered = false;
+    private b8 m_smokeRegistered = false;
 }
 
 

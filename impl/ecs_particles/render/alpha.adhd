@@ -33,7 +33,7 @@ class ParticleRenderBuffer<T> : NoCopy{
             this.m_capacity = cast<u32>(grown);
         }
         this.m_lease.resource.descriptor.handle.count = count;
-        GpuGraphResourceDesc resource = BufferResourceDesc(name, "Particle ordering");
+        GpuGraphResourceDesc resource = BufferResourceDesc(name, "Particle data");
         resource.setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer);
         return graph.importBuffer(this.m_lease.resource.buffer, resource).has_value();
     }
@@ -82,7 +82,7 @@ void SortParticleBillboards(const Span<ParticleDrawStream> streams, const Matrix
     SortSequence<NwbParticleDepth>(frame.order, NwbParticleBefore);
 }
 
-void TrackAlphaPass(mut GpuGraphComputePass pass, mut ParticleDrawReaders readers, mut Device device){
+void TrackParticlePass(mut GpuGraphComputePass pass, mut ParticleDrawReaders readers, mut Device device){
     pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
 }
 
@@ -100,11 +100,11 @@ Expected<GpuTaskId> GatherParticleStream(
     GpuTaskDesc desc;
     desc.setIdentity(FormatIndexedIdentityName("particles.gather", offset)).setMarkerLabel("Gather alpha particles").setDependencies(dependencies);
     GpuGraphComputePass pass(desc, graph, graphics, kernels);
-    TrackAlphaPass(pass, frame.readers, graphics.getDevice());
+    TrackParticlePass(pass, frame.readers, graphics.getDevice());
     if(stream.buffer.valid()){
         if(!ImportParticleInstances(stream, graph))
             return MakeUnexpected(Failure());
-        TrackAlphaPass(pass, stream.readers.value(), graphics.getDevice());
+        TrackParticlePass(pass, stream.readers.value(), graphics.getDevice());
         return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.instances, frame.instances.span(), frame.first.span());
     }
     return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.host, frame.instances.span(), frame.first.span());
@@ -129,7 +129,7 @@ Expected<ParticleDepthOrder> MergeParticleDepths(const u32 count, const GpuTaskI
             desc.setIdentity(FormatIndexedIdentityName("particles.merge", sequence)).setMarkerLabel("Sort alpha particles").setDependencies(dependencies);
             ++sequence;
             GpuGraphComputePass pass(desc, graph, graphics, kernels);
-            TrackAlphaPass(pass, frame.readers, graphics.getDevice());
+            TrackParticlePass(pass, frame.readers, graphics.getDevice());
             const u32 work = Min(count - first, s_ParticleMaxBatchWork);
             const auto merged = GpuGraphDispatch(pass, NwbParticleMerge, work, first, count, width, source, target);
             if(!merged.has_value())

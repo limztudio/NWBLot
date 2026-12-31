@@ -187,6 +187,7 @@ class ParticleMesh : NoCopy{
 enum<u8> ParticleBlend{
     Additive,
     Alpha,
+    Smoke,
 }
 
 class ParticleDrawStream{
@@ -198,6 +199,7 @@ class ParticleDrawStream{
 
     public Optional<mut ParticleMesh> mesh;
     public ParticleBlend blend = ParticleBlend::Additive;
+    public f32 smokeDensity = 1.0f;
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
     public Span<f32x3u> hostTrail;

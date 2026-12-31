@@ -1,0 +1,153 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/shader_library.adhd>
+
+#include <impl/ecs_particles/render/feature.adhd>
+#include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleTestFrame : NoCopy{
+    public b8 begin(const u32 width, const u32 height, mut GraphicsRuntime graphics){
+        mut Device device = graphics.getDevice();
+        if(!this.graph.setUploadDevice(device))
+            return false;
+        this.colorDesc.setWidth(width).setHeight(height).setIsRenderTarget(true).setIsUAV(true).setFormat(Format::RGBA32_FLOAT).setName(Name("tests/particles/color"));
+        TextureDesc depthDesc;
+        depthDesc.setWidth(width).setHeight(height).setIsRenderTarget(true).setFormat(Format::D32).setName(Name("tests/particles/depth"));
+        const auto color = graphics.createTexture(this.colorDesc);
+        const auto depth = graphics.createTexture(depthDesc);
+        if(!color.has_value() || !depth.has_value())
+            return false;
+        this.targets.compositeColor = color.value();
+        this.targets.depth = depth.value();
+        if(!this.targets.ensureCompositeDepthFramebuffer(device))
+            return false;
+
+        GpuGraphResourceDesc colorResource = TextureResourceDesc(Name("tests/particles/color"), "Particles color");
+        GpuGraphResourceDesc depthResource = TextureResourceDesc(Name("tests/particles/depth"), "Particles depth");
+        colorResource.setInitialState(ResourceStates::Unknown);
+        depthResource.setInitialState(ResourceStates::Unknown);
+        const auto colorId = this.graph.importTexture(color.value(), colorResource);
+        const auto depthId = this.graph.importTexture(depth.value(), depthResource);
+        if(!colorId.has_value() || !depthId.has_value())
+            return false;
+        this.resources.width = width;
+        this.resources.height = height;
+        this.resources.compositeColor = colorId.value();
+        this.resources.depth = depthId.value();
+        this.resources.compositeDepthFramebuffer = this.targets.compositeDepthFramebuffer;
+        this.resources.viewState.worldToClip = f32x4x4(MatrixIdentity());
+        this.resources.viewState.clipToWorld = f32x4x4(MatrixIdentity());
+
+        GpuClearTextureTaskDesc clear;
+        clear.destination = colorId.value();
+        clear.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
+        clear.valueType = GpuClearTextureTaskValueType::Float;
+        clear.floatValue = Color(0.0f, 0.0f, 0.0f, 0.5f);
+        GpuTaskDesc colorClear;
+        colorClear.setIdentity(Name("tests/particles/color_clear")).setMarkerLabel("Clear color");
+        if(!this.graph.addClearTextureTask(colorClear, clear).has_value())
+            return false;
+        clear.destination = depthId.value();
+        clear.valueType = GpuClearTextureTaskValueType::DepthStencil;
+        clear.clearDepth = true;
+        clear.clearStencil = false;
+        clear.depthValue = 0.5f;
+        GpuTaskDesc depthClear;
+        depthClear.setIdentity(Name("tests/particles/depth_clear")).setMarkerLabel("Clear depth");
+        const auto cleared = this.graph.addClearTextureTask(depthClear, clear);
+        if(!cleared.has_value())
+            return false;
+        this.cleared = cleared.value();
+        return true;
+    }
+
+    public b8 capture(mut GraphicsRuntime graphics, mut Vector<f32x4> result){
+        return this.captureTexture(this.resources.compositeColor, this.colorDesc, TextureSlice(), graphics, result);
+    }
+
+    public b8 captureTexture(const GpuGraphResourceId resource, const TextureDesc desc, const TextureSlice slice, mut GraphicsRuntime graphics, mut Vector<f32x4> result){
+        mut Device device = graphics.getDevice();
+        GpuTextureReadbackHandle<f32x4> pixels;
+        GpuTaskDesc readback;
+        readback.setIdentity(Name("tests/particles/readback")).setMarkerLabel("Particle readback");
+        const auto copied = pixels.scheduleGraphReadback(readback, resource, desc, slice, this.graph, device);
+        if(!copied.has_value())
+            return false;
+        GpuTaskGraphAnalysis analysis(this.storage.arena);
+        GpuTaskGraphQueueAssignments assignments(this.storage.arena);
+        GpuCompiledGraph compiled(this.storage.arena);
+        GpuRecordedGraph recorded(this.storage.arena);
+        GpuGraphSubmissionTransaction transaction(this.storage.arena);
+        if(!graphics.gpuTasks().scheduleGraph(this.graph, GpuTaskGraphCompileOptions(), analysis, assignments, compiled, recorded, transaction))
+            return false;
+        const b8 executed = graphics.gpuTasks().executeGraph(GpuTaskGraphNormalExecutionDesc(), this.graph, compiled, recorded, transaction);
+        if(recorded.recordingAttemptGeneration() != 0u && !transaction.discardUnaccepted(this.graph, compiled, recorded.recordingAttemptGeneration()))
+            return false;
+        if(!executed)
+            return false;
+        pixels.attachToken(transaction.taskToken(GpuCompiledGraphReadView(compiled), copied.value()));
+        if(!pixels.waitAndRead(device, result))
+            return false;
+        if(!graphics.gpuTasks().wait(transaction))
+            return false;
+        transaction.reset(compiled);
+        recorded.reset(compiled);
+        compiled.reset();
+        assignments.reset();
+        analysis.reset();
+        return this.graph.tryReset() && result.size() == this.resources.width * this.resources.height;
+    }
+
+
+    public HeapStorage storage = HeapStorage(Name("tests/particles/draw"));
+    public GpuTaskGraph graph = GpuTaskGraph(this.storage.arena);
+    public DeferredFrameTargets targets;
+    public TextureDesc colorDesc;
+    public RendererFeatureFrameResources resources;
+    public GpuTaskId cleared;
+}
+
+Expected<ParticleDrawStream> TestParticleStream(const Span<Particle> instances, const b8 resident, mut Device device, mut GpuOwnedDualBuffer<Particle> buffer, mut ParticleDrawReaders readers){
+    ParticleDrawStream stream;
+    stream.count = cast<u32>(instances.size());
+    if(resident){
+        if(!buffer.resize(device, instances.size(), Name("tests/particles/upload")))
+            return MakeUnexpected(Failure());
+        if(!buffer.setCpuData(instances))
+            return MakeUnexpected(Failure());
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const auto list = device.createCommandList(params);
+        if(!list.has_value())
+            return MakeUnexpected(Failure());
+        mut CommandList command = list.value().deref();
+        command.open();
+        buffer.syncToGpu(command);
+        command.close();
+        QueueSubmissionDesc submit;
+        const auto receipt = device.executeCommandLists(command, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submit);
+        if(!receipt.has_value())
+            return MakeUnexpected(Failure());
+        stream.buffer = buffer.gpuBuffer();
+        stream.instances = buffer.gpuSpan();
+        stream.ready = receipt.value().token;
+        stream.readers = Optional<mut ParticleDrawReaders>(readers);
+    }
+    else
+        stream.host = instances;
+    return stream;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

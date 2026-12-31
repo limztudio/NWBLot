@@ -104,6 +104,26 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public b8 setSmoke(const Name program, const f32 density){
+        const auto found = this.m_indices.find(program);
+        if(found == this.m_indices.end() || !IsFinite(density) || density <= 0.0f || density > 16.0f)
+            return false;
+        mut ParticleBinding binding = this.m_bindings[found.value()];
+        binding.mesh.reset();
+        binding.plan.trailSegments = 0u;
+        binding.blend = ParticleBlend::Smoke;
+        binding.smokeDensity = density;
+        return true;
+    }
+
+    public b8 hasActiveSmoke()const{
+        for(const ParticleBinding binding : this.m_bindings){
+            if(binding.plan.survivors != 0u && binding.blend == ParticleBlend::Smoke)
+                return true;
+        }
+        return false;
+    }
+
     public b8 setTrail(const Name program, const u32 segments){
         const auto found = this.m_indices.find(program);
         if(found == this.m_indices.end() || segments == 0u || segments > s_ParticleMaxTrailSegments)
@@ -156,6 +176,7 @@ class ParticleSystem{
                 if(stream.trailSegments != binding.plan.trailSegments)
                     stream.trailSegments = 0u;
                 stream.blend = binding.blend;
+                stream.smokeDensity = binding.smokeDensity;
                 streams.push_back(stream);
             }
         }

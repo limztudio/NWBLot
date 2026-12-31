@@ -1,0 +1,212 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "alpha.adhd"
+#include "smoke_kernel.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_SmokePuffs = "particles.smoke.puffs";
+const Name s_SmokeBounds = "particles.smoke.bounds";
+const Name s_SmokeDomain = "particles.smoke.domain";
+const Name s_SmokeMasks = "particles.smoke.masks";
+const Name s_SmokeDensity = "particles.smoke.density";
+const Name s_SmokeBlockers = "particles.smoke.blockers";
+const Name s_SmokeMedium = "particles.smoke.medium";
+const Name s_SmokeSunlight = "particles.smoke.sunlight";
+const Name s_SmokeBuildTask = "particles.smoke.build";
+const Name s_SmokeCastTask = "particles.smoke.cast";
+const Name s_SmokeCompositeTask = "particles.smoke.composite";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleSmokeTexture<T> : NoCopy{
+    public b8 prepare(const Name name, const Format format, mut Device device, mut GpuTaskGraph graph){
+        if(!this.m_lease.resource.valid()){
+            TextureDesc desc;
+            desc.setWidth(s_SmokeWidth).setHeight(s_SmokeWidth).setDepth(s_SmokeWidth).setFormat(format).setDimension(TextureDimension::Texture3D).setIsUAV(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName(name);
+            const auto created = device.createTexture(desc);
+            if(!created.has_value())
+                return false;
+            const TextureHandle texture = created.value();
+            mut GpuDescriptorHeap heap = device.getDescriptorHeap();
+            auto owned = WrapOwnedGpuRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>(heap, texture, RegisterGpuTexture3D<T>(heap, texture), s_AllSubresources, RegisterGpuRWTexture3D<T>(heap, texture), MakeDefaultUavSubresources());
+            if(!owned.has_value())
+                return false;
+            this.m_lease.adopt(heap, owned.value());
+        }
+        GpuGraphResourceDesc resource = TextureResourceDesc(name, "Smoke volume");
+        resource.setInitialState(ResourceStates::Unknown).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
+        return this.m_lease.resource.importToGraph(graph, resource).has_value();
+    }
+
+    public GpuTexture3D<T> sampled()const{ return this.m_lease.resource.srvHandle(); }
+    public GpuRWTexture3D<T> writable()const{ return this.m_lease.resource.uavHandle(); }
+
+
+    private GpuDescriptorLease<GpuOwnedRwTexture<GpuTexture3D<T>, GpuRWTexture3D<T>>, GpuDescriptorHeap> m_lease;
+}
+
+class ParticleSmokeFrame : NoCopy{
+    public b8 prepare(const u32 count, mut Device device, mut GpuTaskGraph graph){
+        this.prepared = false;
+        this.blocks = DivideUp(count, s_SmokeMaskWidth);
+        return this.readers.retire()
+            && this.puffs.prepare(count, s_SmokePuffs, device, graph)
+            && this.bounds.prepare(DivideUp(count, s_SmokeReductionWidth), s_SmokeBounds, device, graph)
+            && this.volume.prepare(1u, s_SmokeDomain, device, graph)
+            && this.masks.prepare(this.blocks * s_SmokeTiles, s_SmokeMasks, device, graph)
+            && this.density.prepare(s_SmokeCells, s_SmokeDensity, device, graph)
+            && this.blockers.prepare(s_SmokeColumns, s_SmokeBlockers, device, graph)
+            && this.medium.prepare(s_SmokeMedium, Format::RGBA16_FLOAT, device, graph)
+            && this.sunlight.prepare(s_SmokeSunlight, Format::R32_FLOAT, device, graph);
+    }
+
+
+    public ParticleRenderBuffer<NwbSmokePuff> puffs;
+    public ParticleRenderBuffer<NwbSmokeBounds> bounds;
+    public ParticleRenderBuffer<NwbSmokeDomain> volume;
+    public ParticleRenderBuffer<u32> masks;
+    public ParticleRenderBuffer<f32x4> density;
+    public ParticleRenderBuffer<u32> blockers;
+    public ParticleSmokeTexture<f32x4> medium;
+    public ParticleSmokeTexture<f32> sunlight;
+    public ParticleDrawReaders readers;
+    public u32 blocks = 0u;
+    public u64 frameIndex = 0u;
+    public b8 prepared = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> BuildParticleSmoke(
+    const Span<ParticleDrawStream> streams,
+    const GpuTaskId dependency,
+    const RendererFeatureFrameResources resources,
+    mut ParticleSmokeFrame frame,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernels
+){
+    u32 count = 0u;
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Smoke)
+            continue;
+        if(stream.count == 0u || stream.count > s_ParticleMaxBatchWork - count || !IsFinite(stream.smokeDensity) || stream.smokeDensity <= 0.0f)
+            return MakeUnexpected(Failure());
+        if(!stream.buffer.valid() && stream.host.size() != stream.count)
+            return MakeUnexpected(Failure());
+        count += stream.count;
+    }
+    if(count == 0u || resources.width == 0u || resources.height == 0u || resources.width > u32.max / resources.height)
+        return MakeUnexpected(Failure());
+    if(!resources.sceneShadingConstant.valid() || !resources.lightList.valid() || !resources.depthTexture.valid() || !resources.worldPositionTexture.valid() || !resources.shadowVisibilityStorage.valid() || !resources.linearSampler.valid())
+        return MakeUnexpected(Failure());
+    mut Device device = graphics.getDevice();
+    if(!frame.prepare(count, device, graph))
+        return MakeUnexpected(Failure());
+    const Array<GpuTaskId, 1u> dependencies(dependency);
+    GpuTaskDesc desc;
+    desc.setIdentity(s_SmokeBuildTask).setMarkerLabel("Build smoke volume").setDependencies(dependencies);
+    GpuGraphComputePass pass(desc, graph, graphics, kernels);
+    TrackParticlePass(pass, frame.readers, device);
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Smoke || !stream.buffer.valid())
+            continue;
+        if(!ImportParticleInstances(stream, graph))
+            return MakeUnexpected(Failure());
+        TrackParticlePass(pass, stream.readers.value(), device);
+    }
+    GpuGraphComputeBatch batch(pass);
+    u32 offset = 0u;
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Smoke)
+            continue;
+        if(stream.buffer.valid()){
+            if(!GpuGraphDispatch(batch, NwbSmokeGather, stream.count, offset, stream.smokeDensity, stream.instances, frame.puffs.span()))
+                return MakeUnexpected(Failure());
+        }
+        else if(!GpuGraphDispatch(batch, NwbSmokeGather, stream.count, offset, stream.smokeDensity, stream.host, frame.puffs.span()))
+            return MakeUnexpected(Failure());
+        offset += stream.count;
+    }
+    if(!GpuGraphDispatch(batch, NwbSmokeReduce, DivideUp(count, s_SmokeReductionWidth), frame.puffs.span(), frame.bounds.span())
+        || !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span())
+        || !GpuGraphDispatch(batch, NwbSmokeLocalize, count, frame.volume.span(), frame.puffs.span()))
+        return MakeUnexpected(Failure());
+    const u32 bins = s_SmokeTiles * frame.blocks;
+    for(u32 first = 0u; first < bins; first += s_ParticleMaxBatchWork){
+        const u32 work = Min(bins - first, s_ParticleMaxBatchWork);
+        if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, frame.blocks, frame.puffs.span(), frame.masks.span()))
+            return MakeUnexpected(Failure());
+    }
+    if(!GpuGraphDispatch(batch, NwbSmokeDensity, s_SmokeCells, frame.blocks, frame.puffs.span(), frame.masks.span(), frame.density.span())
+        || !GpuGraphDispatch(batch, NwbSmokeClearBlockers, s_SmokeColumns, frame.blockers.span()))
+        return MakeUnexpected(Failure());
+    const u32 pixels = resources.width * resources.height;
+    u32 firstPixel = 0u;
+    while(firstPixel < pixels){
+        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
+        if(!GpuGraphDispatch(batch, NwbSmokeBlockers, work, firstPixel, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.blockers.span()))
+            return MakeUnexpected(Failure());
+        firstPixel += work;
+    }
+    if(!GpuGraphDispatch(batch, NwbSmokeIlluminate, s_SmokeColumns, frame.volume.span(), frame.blockers.span(), frame.density.span(), frame.medium.writable(), frame.sunlight.writable()))
+        return MakeUnexpected(Failure());
+    return batch.finish();
+}
+
+Expected<GpuTaskId> CastParticleSmoke(const GpuTaskId dependency, const RendererFeatureFrameResources resources, mut ParticleSmokeFrame frame, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernels){
+    const Array<GpuTaskId, 1u> dependencies(dependency);
+    GpuTaskDesc desc;
+    desc.setIdentity(s_SmokeCastTask).setMarkerLabel("Cast smoke shadows").setDependencies(dependencies);
+    GpuGraphComputePass pass(desc, graph, graphics, kernels);
+    TrackParticlePass(pass, frame.readers, graphics.getDevice());
+    GpuGraphComputeBatch batch(pass);
+    const u32 pixels = resources.width * resources.height;
+    u32 firstPixel = 0u;
+    while(firstPixel < pixels){
+        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
+        if(!GpuGraphDispatch(batch, NwbSmokeCast, work, firstPixel, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.sunlight.sampled(), resources.linearSampler, resources.shadowVisibilityStorage))
+            return MakeUnexpected(Failure());
+        firstPixel += work;
+    }
+    const auto castTask = batch.finish();
+    if(!castTask.has_value())
+        return MakeUnexpected(Failure());
+    frame.prepared = true;
+    frame.frameIndex = resources.frameIndex;
+    return castTask.value();
+}
+
+Expected<GpuTaskId> CompositeParticleSmoke(const GpuTaskId dependency, const RendererFeatureFrameResources resources, mut ParticleSmokeFrame frame, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernels){
+    if(!frame.prepared || frame.frameIndex != resources.frameIndex || !resources.compositeColorStorage.valid())
+        return MakeUnexpected(Failure());
+    const Array<GpuTaskId, 1u> dependencies(dependency);
+    GpuTaskDesc desc;
+    desc.setIdentity(s_SmokeCompositeTask).setMarkerLabel("Integrate smoke").setDependencies(dependencies);
+    GpuGraphComputePass pass(desc, graph, graphics, kernels);
+    TrackParticlePass(pass, frame.readers, graphics.getDevice());
+    GpuGraphComputeBatch batch(pass);
+    const u32 pixels = resources.width * resources.height;
+    const MatrixSingle inverse(resources.viewState.clipToWorld);
+    u32 firstPixel = 0u;
+    while(firstPixel < pixels){
+        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
+        if(!GpuGraphDispatch(batch, NwbSmokeComposite, work, firstPixel, inverse, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.medium.sampled(), resources.linearSampler, resources.compositeColorStorage))
+            return MakeUnexpected(Failure());
+        firstPixel += work;
+    }
+    return batch.finish();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

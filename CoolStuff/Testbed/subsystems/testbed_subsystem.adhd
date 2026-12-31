@@ -56,6 +56,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
     public AssetRef<PrefabAsset> physicsChassisPrefab;
     public AssetRef<PrefabAsset> physicsWheelPrefab;
     public AssetRef<PrefabAsset> explosionPrefab;
+    public AssetRef<PrefabAsset> smokePrefab;
     public AssetRef<Mesh> explosionDebrisMesh;
 
     public TestbedSubsystem(){
@@ -147,6 +148,10 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             this.m_pendingSceneSwitch = false;
             if(this.m_world.value().alive(this.m_explosion.entity))
                 this.m_world.value().destroyEntity(this.m_explosion.entity);
+            if(this.m_world.value().alive(this.m_smoke.entity))
+                this.m_world.value().destroyEntity(this.m_smoke.entity);
+            this.m_smoke = ParticleEmitterHandle();
+            this.m_pendingSmoke = false;
             this.m_physicsSceneMode = this.m_pendingSceneMode;
             ReleaseTestbedGrabWithWorld(this.m_world.value(), this.m_grabState);
             this.m_selectedEntity = s_InvalidEntityId;
@@ -287,6 +292,11 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             ShootTestbedProjectileTracked(this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_physicsEntities);
             SyncWorldModelRuntimes(this.m_world.value());
         }
+        if(this.m_pendingSmoke){
+            this.m_pendingSmoke = false;
+            if(!this.toggleSmoke())
+                warning("Testbed: could not toggle the smoke source");
+        }
         if(this.m_pendingExplosion){
             this.m_pendingExplosion = false;
             VectorSingle surfaceNormal(0.0f);
@@ -414,6 +424,8 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
                 this.m_pendingShoot = true;
             else if(key == cast<i32>(Key::G))
                 this.m_pendingExplosion = true;
+            else if(key == cast<i32>(Key::H))
+                this.m_pendingSmoke = true;
             else if(key == cast<i32>(Key::F1) && CanEnableDebugRuntime()){
                 this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
                 if(this.m_showPhysicsDebug)
@@ -504,6 +516,28 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.drawUiControls(context);
         this.syncPhysicsDebugState();
         this.paintSparklines(context);
+    }
+
+    private b8 smokeActive()const{
+        if(!this.m_world.has_value() || !this.m_world.value().alive(this.m_smoke.entity))
+            return false;
+        const Optional<mut ParticleEmitterComponent> settings = this.m_world.value().borrowComponentById<ParticleEmitterComponent>(this.m_smoke.entity, this.m_smoke.instance);
+        return settings.has_value() && settings.value().enabled;
+    }
+
+    private b8 toggleSmoke(){
+        mut World world = this.m_world.value();
+        if(this.smokeActive()){
+            const Optional<mut ParticleEmitterComponent> settings = world.borrowComponentById<ParticleEmitterComponent>(this.m_smoke.entity, this.m_smoke.instance);
+            settings.value().enabled = false;
+            return true;
+        }
+        VectorSingle normal(0.0f);
+        const auto target = AimTestbedEffect(true, world, normal);
+        if(!target.has_value())
+            return false;
+        const VectorSingle clear = target.value() + normal * (s_SmokeCollisionRadius + s_SmokeContactSkin);
+        return SetTestbedSmokeSource(clear, this.smokePrefab, this.m_assetManager.value(), world, this.m_smoke);
     }
 
     private TestbedPrefabs testbedPrefabs()const{
@@ -1050,7 +1084,8 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
                 else if(this.m_controlMode == TestbedControlMode::Vehicle)
                     actionKeys = "Space Handbrake  |  . Step  |  R Reset  |  Tab Mode";
                 declared = context.ui.label("hotkeys_legend", actionKeys, hudLabel) && declared;
-                declared = context.ui.label("hotkeys_actions", "F Shoot  |  G Blast  |  F5 Save  |  F9 Load", hudLabel) && declared;
+                declared = context.ui.label("hotkeys_actions", "F Shoot  |  G Blast  |  H Smoke", hudLabel) && declared;
+                declared = context.ui.label("hotkeys_snapshot", "F5 Save  |  F9 Load", hudLabel) && declared;
             }
             else if(this.m_activeTab == TestbedUiTab::Debug){
                 debugTabRendered = true;
@@ -1188,6 +1223,13 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
                     this.m_pendingShoot = true;
                 if(context.ui.button("spn_expl", "Blast (G)", btnOpts))
                     this.m_pendingExplosion = true;
+                declared = context.ui.endContainer() && declared;
+                declared = context.ui.beginRow("spn_r6") && declared;
+                StringView smokeLabel = "Smoke (H)";
+                if(this.smokeActive())
+                    smokeLabel = "Stop smoke (H)";
+                if(context.ui.button("spn_smoke", smokeLabel, btnOpts))
+                    this.m_pendingSmoke = true;
                 if(context.ui.button("spn_clr", "Reset", btnOpts))
                     this.m_pendingSceneReset = true;
                 declared = context.ui.endContainer() && declared;
@@ -1427,6 +1469,8 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
     private f32 m_physicsTimeScale = 1.0f;
     private b8 m_pendingShoot = false;
     private b8 m_pendingExplosion = false;
+    private b8 m_pendingSmoke = false;
+    private ParticleEmitterHandle m_smoke;
     private TestbedExplosion m_explosion;
     private b8 m_pendingGrabBegin = false;
     private b8 m_pendingGrabEnd = false;

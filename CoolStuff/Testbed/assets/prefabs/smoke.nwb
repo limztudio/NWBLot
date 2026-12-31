@@ -1,0 +1,15 @@
+prefab asset;
+
+transform_component transform;
+
+particle_emitter_component smoke;
+smoke.program = "testbed/smoke";
+smoke.capacity = 768;
+smoke.burst_count = 12;
+smoke.rate = 120.0;
+smoke.speed = 1.65;
+smoke.cone_angle = 0.52;
+smoke.lifetime = 3.1;
+smoke.seed = 5543;
+
+asset.components = [transform, smoke];

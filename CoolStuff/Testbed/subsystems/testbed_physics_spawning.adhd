@@ -427,7 +427,7 @@ void ShootTestbedProjectileTracked(const TestbedPrefabs prefabs, const AssetMana
     }
 }
 
-Expected<VectorSingle> TriggerTestbedExplosion(mut World world, mut VectorSingle surfaceNormal){
+Expected<VectorSingle> AimTestbedEffect(const b8 settle, mut World world, mut VectorSingle surfaceNormal){
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!physicsSystem.has_value() || !cameraView.valid())
@@ -437,18 +437,36 @@ Expected<VectorSingle> TriggerTestbedExplosion(mut World world, mut VectorSingle
     const VectorSingle camPos = basis[3u];
     const VectorSingle camFwd = basis[2u];
 
-    VectorSingle center = camPos + camFwd * 5.0f;
-    RayCastInput rayInput;
-    rayInput.origin = f32x4(camPos, 0.0f);
-    rayInput.translation = f32x4(camFwd * 40.0f, 0.0f);
-    rayInput.useCustomFilter = true;
-    const EcsRayCastHit rayHit = physicsSystem.value().rayCastClosest(rayInput);
     surfaceNormal = VectorSingle(0.0f);
-    if(rayHit.hit.hit){
-        center = VectorSingle(rayHit.hit.point);
-        surfaceNormal = SafeNormalizeVec3(VectorSingle(rayHit.hit.normal), -camFwd);
+    RayCastInput ray;
+    ray.origin = f32x4(camPos, 0.0f);
+    ray.translation = f32x4(camFwd * 40.0f, 0.0f);
+    ray.useCustomFilter = true;
+    const EcsRayCastHit hit = physicsSystem.value().rayCastClosest(ray);
+    const b8 fixedSurface = hit.entity.valid() && world.alive(hit.entity) && world.hasComponent<RigidBodyComponent>(hit.entity) && world.getComponent<RigidBodyComponent>(hit.entity).type == BodyType::Static;
+    if(hit.hit.hit && (!settle || fixedSurface)){
+        surfaceNormal = SafeNormalizeVec3(VectorSingle(hit.hit.normal), -camFwd);
+        return VectorSingle(hit.hit.point);
     }
+    if(!settle)
+        return camPos + camFwd * 5.0f;
+    const VectorSingle ahead = SafeNormalizeVec3(VectorSingle(camFwd.x, 0.0f, camFwd.z, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+    const VectorSingle origin = camPos + ahead * 3.5f + basis[0u] * 0.9f;
+    ray.origin = f32x4(origin, 0.0f);
+    ray.translation = f32x4(0.0f, -40.0f, 0.0f, 0.0f);
+    const EcsRayCastHit floor = physicsSystem.value().rayCastClosest(ray);
+    if(!floor.hit.hit)
+        return origin;
+    surfaceNormal = SafeNormalizeVec3(VectorSingle(floor.hit.normal), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    return VectorSingle(floor.hit.point);
+}
 
+Expected<VectorSingle> TriggerTestbedExplosion(mut World world, mut VectorSingle surfaceNormal){
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    const auto target = AimTestbedEffect(false, world, surfaceNormal);
+    if(!physicsSystem.has_value() || !target.has_value())
+        return MakeUnexpected(Failure());
+    const VectorSingle center = target.value();
     const f32 radius = 6.0f;
     const VectorSingle halfExt(radius, radius, radius, 0.0f);
     Vector<EntityID> hitEntities;

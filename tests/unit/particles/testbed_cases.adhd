@@ -60,6 +60,50 @@ void VerifySmokeSlidesUnderAnOverhang(){
     EXPECT_EQ(system.statistics().alive, 0u);
 }
 
+void VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs(){
+    EcsTestWorld test;
+    test.world.addSystem<PhysicsSystem>(test.world);
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(StartTestbedParticles(test.world));
+    Entity entity = test.world.createEntity();
+    entity.addComponent<TransformComponent>().position = f32x4(0.0f, 0.1f, 0.0f, 1.0f);
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    mut ParticleEmitterComponent settings = found.value();
+    settings.program = s_SmokePlumeProgram;
+    settings.rate = 120.0f;
+    settings.burstCount = 12u;
+    settings.speed = 1.65f;
+    settings.coneAngle = 0.52f;
+    settings.lifetime = 3.1f;
+    ASSERT_TRUE(system.trigger(emitter));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(settings.liveCount(), 42u);
+    EXPECT_TRUE(system.hasActiveSmoke());
+    settings.enabled = false;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().births, 0u);
+    EXPECT_EQ(system.statistics().alive, 42u);
+    entity.getComponent<TransformComponent>().position = f32x4(4.0f, 1.0f, 0.0f, 1.0f);
+    settings.enabled = true;
+    ASSERT_TRUE(system.trigger(emitter));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<Particle> puffs;
+    ASSERT_TRUE(system.copyParticles(s_SmokePlumeProgram, puffs));
+    ASSERT_EQ(puffs.size(), 84u);
+    EXPECT_LT(Abs(puffs[0u].position.x), 1.0f);
+    EXPECT_GT(puffs[0u].position.y, 0.1f);
+    EXPECT_GT(puffs[42u].position.x, 3.0f);
+    EXPECT_GT(puffs[42u].position.y, 1.0f);
+    EXPECT_GT(puffs[0u].age, puffs[42u].age);
+    EXPECT_EQ(test.world.messageCount<CameraShake>(), 0u);
+    settings.enabled = false;
+    ASSERT_TRUE(test.world.tick(3.0f).has_value());
+    EXPECT_EQ(settings.liveCount(), 0u);
+    EXPECT_FALSE(system.hasActiveSmoke());
+}
+
 void VerifyDebrisBounceDrivesProjectCamera(){
     ParticleTravel path;
     path.start = f32x3u(0.0f, 2.0f, 0.0f);
@@ -122,7 +166,7 @@ void VerifyExplosionBindingsUseProgramNames(){
     Vector<ParticleDrawStream> streams;
     system.collectDrawStreams(streams);
     ASSERT_EQ(streams.size(), 2u);
-    EXPECT_EQ(streams[0u].blend, ParticleBlend::Alpha);
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Smoke);
     EXPECT_EQ(streams[0u].count, 2u);
     EXPECT_EQ(streams[1u].trailSegments, 7u);
     EXPECT_EQ(streams[1u].count, 3u);
@@ -184,6 +228,7 @@ void VerifyCameraReplacementCannotInheritPreviousOffset(){
 
 
 NWB_ADHD_GTEST(ParticleSmoke, SlidesUnderAnOverhang, VerifySmokeSlidesUnderAnOverhang)
+NWB_ADHD_GTEST(ParticleSmoke, ContinuousSmokeRestartsWithoutMovingEarlierPuffs, VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs)
 NWB_ADHD_GTEST(ParticleCamera, DebrisBounceDrivesProjectCamera, VerifyDebrisBounceDrivesProjectCamera)
 NWB_ADHD_GTEST(ParticleCamera, ExplosionBindingsUseProgramNames, VerifyExplosionBindingsUseProgramNames)
 NWB_ADHD_GTEST(ParticleCamera, OverlappingShakesDoNotAccumulateCameraDrift, VerifyOverlappingShakesDoNotAccumulateCameraDrift)

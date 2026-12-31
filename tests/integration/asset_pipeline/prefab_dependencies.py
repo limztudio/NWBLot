@@ -61,6 +61,7 @@ def run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path) ->
         spawner_prefab,
         'prefab asset;\ntransform_component transform;\nspawner_logic spawner;\nspawner.bullet = "project/prefabs/bullet";\n'
         'particle_emitter_component sparks;\nsparks.program = "impact/sparks";\nsparks.seed = 4294967295;\n'
+        'sparks.burst_count = 42;\nsparks.burst_on_start = 1;\n'
         'particle_emitter_component dust;\ndust.program = "impact/dust";\ndust.rate = 0.5;\n'
         'asset.components = [transform, spawner, sparks, dust];\n',
     )
@@ -98,7 +99,7 @@ def run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path) ->
 
     bad_manifest = fixture / "prefab_bad.txt"
     invalid_emitter = project_root / "prefabs" / "invalid_emitter.nwb"
-    for setting in ('program = " padded ";', 'capacity = 0;', 'lifetime = 0.0;', 'cone_angle = 4.0;', 'seed = -1;', 'seed = 4294967296;', 'capacity = 1.5;', 'live_count = 1;'):
+    for setting in ('program = " padded ";', 'capacity = 0;', 'burst_count = 0;', 'burst_count = -1;', 'burst_on_start = 2;', 'lifetime = 0.0;', 'cone_angle = 4.0;', 'seed = -1;', 'seed = 4294967296;', 'capacity = 1.5;', 'live_count = 1;'):
         program = "" if setting.startswith("program") else 'emitter.program = "impact/sparks";\n'
         write_metadata(invalid_emitter, f'prefab asset;\nparticle_emitter_component emitter;\n{program}emitter.{setting}\nasset.components = [emitter];\n')
         diagnostic = run_command(dependency_command(args, fixture, roots, [str(invalid_emitter)], bad_manifest, subsystem_roots, logic_roots), fixture, failure=True)

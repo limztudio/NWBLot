@@ -10,7 +10,7 @@
 
 
 const StringView s_ParticleEmitterDiagnostic = "Particle emitter";
-const u32 s_ParticleEmitterVersion = 1u;
+const u32 s_ParticleEmitterVersion = 2u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -21,6 +21,8 @@ class ParticleEmitterSettings{
         emitter.program = this.program;
         emitter.enabled = this.enabled;
         emitter.capacity = this.capacity;
+        emitter.burstCount = this.burstCount;
+        emitter.burstOnStart = this.burstOnStart;
         emitter.seed = this.seed;
         emitter.rate = this.rate;
         emitter.lifetime = this.lifetime;
@@ -38,6 +40,8 @@ class ParticleEmitterSettings{
     public Name program = s_NameNone;
     public b8 enabled = true;
     public u32 capacity = 1024u;
+    public u32 burstCount = 1u;
+    public b8 burstOnStart = false;
     public u32 seed = 0u;
     public f32 rate = 0.0f;
     public f32 lifetime = 1.0f;
@@ -51,6 +55,8 @@ class ParticleEmitterBinary{
     public u32 version = s_ParticleEmitterVersion;
     public u32 enabled = 0u;
     public u32 capacity = 0u;
+    public u32 burstCount = 0u;
+    public u32 burstOnStart = 0u;
     public u32 seed = 0u;
     public f32 rate = 0.0f;
     public f32 lifetime = 0.0f;
@@ -87,7 +93,7 @@ class ParticleEmitterComponentAsset : IComponent{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<ParticleEmitterBinary>() == size_of<NameHash>() + 32u, "Particle emitter payload must contain the program hash and eight words");
+static_assert(size_of<ParticleEmitterBinary>() == size_of<NameHash>() + 40u, "Particle emitter payload must contain the program hash and ten words");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

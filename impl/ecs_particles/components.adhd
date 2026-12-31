@@ -57,6 +57,8 @@ class ParticleEmitterComponent{
     public Name program = s_NameNone;
     public b8 enabled = true;
     public u32 capacity = 1024u;
+    public u32 burstCount = 1u;
+    public b8 burstOnStart = false;
     public u32 seed = 0u;
     public f32 rate = 0.0f;
     public f32 lifetime = 1.0f;
@@ -70,6 +72,7 @@ class ParticleEmitterComponent{
     private u32 m_live = 0u;
     private f64 m_credit = 0.0;
     private b8 m_reportedInvalid = false;
+    private b8 m_started = false;
     private Vector<ParticleBurst> m_bursts;
     private Vector<ParticleCohort> m_cohorts;
 }
@@ -81,7 +84,7 @@ class ParticleEmitterComponent{
 b8 ValidParticleEmitter(const ParticleEmitterComponent emitter){
     const VectorSingle parameters(emitter.rate, emitter.lifetime, emitter.speed, emitter.coneAngle);
     return
-        emitter.program != s_NameNone && emitter.capacity > 0u && IsFinite(parameters)
+        emitter.program != s_NameNone && emitter.capacity > 0u && emitter.burstCount > 0u && IsFinite(parameters)
         && emitter.rate >= 0.0f && emitter.lifetime > 0.0f && emitter.speed >= 0.0f
         && emitter.coneAngle >= 0.0f && emitter.coneAngle <= 3.14159265f
     ;

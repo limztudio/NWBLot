@@ -74,9 +74,11 @@ return particles.burst(emitter, 10000u, shake);
 
 Keep the handle across component additions and removals. A stale entity or component generation fails admission. Queue bursts from the world owner or declare write access to `ParticleEmitterComponent` in a producing system. Requests queued after the particle update are processed on the next positive tick.
 
-- A successful `burst` queues a request. The system admits bursts in request order, then emits at `rate` particles per second, retaining fractional credit. Capacity includes particles on their last update. The optional message posts once when at least one birth succeeds. It is independent of the program's per-particle output.
-- Use `particles.burstAt(emitter, count, worldPosition, shake)` to capture an independent world position per request. The message is optional. Several bursts can share an emitter in one tick without moving its transform. Ordinary bursts and rate emission sample the transform on the admission tick.
-- `cancelBursts(emitter)` drops queued requests. `resetEmitter(emitter)` also clears live cohorts, fractional credit and the next spawn ID. Settings and already committed messages survive. The next positive step rebuilds the snapshot. To stop emission and keep existing particles until expiry, set `enabled` to false.
+- Use `particles.trigger(emitter, shake)` or `particles.triggerAt(emitter, worldPosition, shake)` to play the emitter's preset. The count comes from `burstCount` at queue time. Use `burst` or `burstAt` to supply a count directly. All four calls accept an optional message.
+- A successful call queues a request. The system admits queued bursts in request order, followed by the startup burst and continuous emission at `rate` particles per second. It retains fractional credit. Capacity includes particles on their last update. The optional message posts once when at least one birth succeeds. It is independent of the program's per-particle output.
+- Use `particles.burstAt(emitter, count, worldPosition, shake)` to capture an independent world position per request. Several bursts can share an emitter in one tick without moving its transform. Ordinary bursts, startup bursts and rate emission sample the transform on the admission tick.
+- Set `burstOnStart` to play once on the first positive tick with valid, enabled settings and a registered program. Pausing and resuming leaves the startup state unchanged. A full emitter rejects excess births without retrying them. Changing programs or resetting the emitter rearms startup.
+- `cancelBursts(emitter)` drops queued requests and leaves startup and continuous emission alone. `resetEmitter(emitter)` also clears live cohorts, fractional credit and the next spawn ID. Settings and already committed messages survive. The next positive step rebuilds the snapshot.
 - An emitter takes its world position and rotation from the entity's transform when present. Set `coneAngle` in radians from 0 to π, `lifetime` in seconds, and `speed` in world units per second. Disabling emission lets existing particles finish. Changing the program clears its old particles and cancels requests for the previous program.
 - [The system](../impl/ecs_particles/system_update.adhd) batches emitters sharing a program and captures lifetime per birth group. Each program has a budget of 65,535 groups of 64 invocations per tick, reserving space for the previous survivors. `statistics()` reports excess births and duplicate emissions. `copyParticles` takes an explicit snapshot in current batch order.
 - [World messages](../core/ecs/message_bus.h) become readable on the tick after admission or simulation, even when the emitting particle has expired. Each consumer reads the same buffer. A camera system can combine simultaneous impulses once per tick.
@@ -134,7 +136,7 @@ Run `python -m launcher run nwb_particle_physics_tests --config dbg` for [batch 
 
 ## Configure an emitter in a scene or prefab
 
-Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) groups four emitters on one entity. The [scene](../CoolStuff/Testbed/assets/scenes/main.nwb) supplies a cooked cube for the debris. The following example shows just the spark emitter.
+Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) groups four emitters on one entity. The [scene](../CoolStuff/Testbed/assets/scenes/main.nwb) supplies a cooked cube for the debris. Testbed triggers each preset from the Blast action. This standalone example plays its sparks on instantiation.
 
 ```cpp
 prefab asset;
@@ -144,6 +146,8 @@ transform_component transform;
 particle_emitter_component sparks;
 sparks.program = "testbed/explosion_sparks";
 sparks.capacity = 16384;
+sparks.burst_count = 4096;
+sparks.burst_on_start = 1;
 sparks.speed = 8.0;
 sparks.cone_angle = 2.4;
 sparks.lifetime = 1.4;
@@ -157,6 +161,8 @@ asset.components = [transform, sparks];
 | `program` | Required | Project registration name. The cooker rejects empty or padded text. Register it before the first simulation tick. |
 | `enabled` | true | Allow new births. |
 | `capacity` | 1024 | Positive integer limiting concurrent particles in this emitter. |
+| `burst_count` | 1 | Positive 32-bit unsigned count for `trigger`, `triggerAt` and the startup burst. |
+| `burst_on_start` | false | Request the preset automatically on the first enabled step. |
 | `seed` | 0 | Unsigned 32-bit seed. |
 | `rate` | 0 | Continuous births per second. A rate of zero allows explicit bursts. |
 | `lifetime` | 1 | Positive duration in seconds, captured at birth. |
@@ -226,4 +232,4 @@ The mesh is unlit and additive. `size` scales its local coordinates, `aspectRati
 
 [Simulation](../impl/particles/simulation.adhd) maps work to ordered ranges. Each lane reads the previous state or initializes a birth, runs the same program and writes to its range's compacted destination. An expired range has no destination. Source and destination buffers must be distinct.
 
-Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd) and [emitter ownership and delivery tests](../tests/unit/particles/ecs_cases.adhd). [Dispatch cases](../tests/unit/particles/runtime_cases.adhd) use the selected graphics device without a window to cover migration, rejected submissions and outstanding work during teardown. Run `python -m launcher run nwb_particle_draw_tests --config dbg` for [depth, additive blending and resize checks](../tests/unit/particles/render/draw_cases.adhd).
+Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd), [emitter ownership and delivery](../tests/unit/particles/ecs_cases.adhd) and [prefab playback](../tests/unit/particles/assets_cases.adhd). [Dispatch cases](../tests/unit/particles/runtime_cases.adhd) use the selected graphics device without a window to cover migration, rejected submissions and outstanding work during teardown. Run `python -m launcher run nwb_particle_draw_tests --config dbg` for [depth, alpha sorting, mesh, trail and resize checks](../tests/unit/particles/render/draw_cases.adhd).

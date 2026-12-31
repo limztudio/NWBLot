@@ -48,26 +48,50 @@ class ParticleSystem{
 
     public b8 burst(const ParticleEmitterHandle emitter, const u32 count){
         UniquePtr<IParticleBurstMessage> message;
-        return this.enqueue(emitter, count, Optional<f32x4>(), message);
+        return this.enqueue(emitter, Optional<u32>(count), Optional<f32x4>(), message);
     }
 
     public b8 burst<E>(const ParticleEmitterHandle emitter, const u32 count, const E value){
         UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
         if(!message.valid())
             return false;
-        return this.enqueue(emitter, count, Optional<f32x4>(), message);
+        return this.enqueue(emitter, Optional<u32>(count), Optional<f32x4>(), message);
     }
 
     public b8 burstAt(const ParticleEmitterHandle emitter, const u32 count, const VectorSingle position){
         UniquePtr<IParticleBurstMessage> message;
-        return this.enqueue(emitter, count, Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+        return this.enqueue(emitter, Optional<u32>(count), Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
     }
 
     public b8 burstAt<E>(const ParticleEmitterHandle emitter, const u32 count, const VectorSingle position, const E value){
         UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
         if(!message.valid())
             return false;
-        return this.enqueue(emitter, count, Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+        return this.enqueue(emitter, Optional<u32>(count), Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+    }
+
+    public b8 trigger(const ParticleEmitterHandle emitter){
+        UniquePtr<IParticleBurstMessage> message;
+        return this.enqueue(emitter, Optional<u32>(), Optional<f32x4>(), message);
+    }
+
+    public b8 trigger<E>(const ParticleEmitterHandle emitter, const E value){
+        UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
+        if(!message.valid())
+            return false;
+        return this.enqueue(emitter, Optional<u32>(), Optional<f32x4>(), message);
+    }
+
+    public b8 triggerAt(const ParticleEmitterHandle emitter, const VectorSingle position){
+        UniquePtr<IParticleBurstMessage> message;
+        return this.enqueue(emitter, Optional<u32>(), Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
+    }
+
+    public b8 triggerAt<E>(const ParticleEmitterHandle emitter, const VectorSingle position, const E value){
+        UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
+        if(!message.valid())
+            return false;
+        return this.enqueue(emitter, Optional<u32>(), Optional<f32x4>(f32x4(position.xyz, 1.0f)), message);
     }
 
     public b8 cancelBursts(const ParticleEmitterHandle emitter);
@@ -162,7 +186,7 @@ class ParticleSystem{
     private void compactCohorts(const Name program, const Span<u32> prefix);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
     private Optional<mut ParticleEmitterComponent> resolve(const ParticleEmitterHandle emitter);
-    private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message);
+    private b8 enqueue(const ParticleEmitterHandle emitter, const Optional<u32> count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message);
     private void collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter);
     private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
     private void appendBirths(const f32 dt, const u32 born, mut NwbParticleGroup group, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);

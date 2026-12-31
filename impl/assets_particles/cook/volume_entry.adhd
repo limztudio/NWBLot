@@ -33,7 +33,7 @@ Expected<ParticleEmitterCookEntry> ParseParticleEmitterMetadata(const Name path,
     if(!AssignCookEntryVirtualPath(path, file, s_ParticleEmitterDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_ParticleEmitterDiagnostic))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, value, s_ParticleEmitterDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "program" || key == "enabled" || key == "capacity" || key == "seed" || key == "rate" || key == "lifetime" || key == "speed" || key == "cone_angle";
+        return key == "program" || key == "enabled" || key == "capacity" || key == "burst_count" || key == "burst_on_start" || key == "seed" || key == "rate" || key == "lifetime" || key == "speed" || key == "cone_angle";
     }))
         return MakeUnexpected(Failure());
     const Expected<MetadataStringField> field = ReadMetadataStringField(file, value, s_ParticleEmitterDiagnostic, "program", true);
@@ -48,6 +48,8 @@ Expected<ParticleEmitterCookEntry> ParseParticleEmitterMetadata(const Name path,
     entry.component.program = program.value();
     if(
         !ReadParticleUnsigned(file, value, "capacity", entry.component.capacity)
+        || !ReadParticleUnsigned(file, value, "burst_count", entry.component.burstCount)
+        || !ReadOptionalMetadataBoolField(file, value, s_ParticleEmitterDiagnostic, "burst_on_start", entry.component.burstOnStart)
         || !ReadParticleUnsigned(file, value, "seed", entry.component.seed)
         || !ReadOptionalMetadataBoolField(file, value, s_ParticleEmitterDiagnostic, "enabled", entry.component.enabled)
         || !ReadOptionalFiniteF32Field(file, value, s_ParticleEmitterDiagnostic, "rate", entry.component.rate)
@@ -57,7 +59,7 @@ Expected<ParticleEmitterCookEntry> ParseParticleEmitterMetadata(const Name path,
     )
         return MakeUnexpected(Failure());
     if(!entry.component.valid()){
-        error("Particle emitter '{}' requires a program, positive capacity and lifetime, nonnegative rate and speed, and a cone angle in [0, pi]", file);
+        error("Particle emitter '{}' requires a program, positive capacity, burst count and lifetime, nonnegative rate and speed, and a cone angle in [0, pi]", file);
         return MakeUnexpected(Failure());
     }
     return entry;

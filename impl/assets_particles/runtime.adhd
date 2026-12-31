@@ -22,12 +22,14 @@ b8 ParticleEmitterComponentAsset::loadComponentPayload(const Span<u8> payload){
     if(!decoded.has_value())
         return false;
     const ParticleEmitterBinary data = decoded.value();
-    if(data.version != s_ParticleEmitterVersion || data.enabled > 1u || IsZeroHash(data.program))
+    if(data.version != s_ParticleEmitterVersion || data.enabled > 1u || data.burstOnStart > 1u || IsZeroHash(data.program))
         return false;
     ParticleEmitterSettings candidate;
     candidate.program = Name(data.program);
     candidate.enabled = data.enabled != 0u;
     candidate.capacity = data.capacity;
+    candidate.burstCount = data.burstCount;
+    candidate.burstOnStart = data.burstOnStart != 0u;
     candidate.seed = data.seed;
     candidate.rate = data.rate;
     candidate.lifetime = data.lifetime;
@@ -48,6 +50,8 @@ b8 ParticleEmitterComponentAsset::appendValidatedComponentPayload(mut Vector<u8>
     data.program = this.component.program.hash();
     data.enabled = cast<u32>(this.component.enabled);
     data.capacity = this.component.capacity;
+    data.burstCount = this.component.burstCount;
+    data.burstOnStart = cast<u32>(this.component.burstOnStart);
     data.seed = this.component.seed;
     data.rate = this.component.rate;
     data.lifetime = this.component.lifetime;

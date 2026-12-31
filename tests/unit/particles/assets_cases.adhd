@@ -19,6 +19,8 @@ void VerifyMalformedEmitterPayloadDoesNotReplaceSettings(){
     ParticleEmitterComponentAsset asset(Name("tests/particles/emitter"));
     asset.component.program = program;
     asset.component.seed = u32.max;
+    asset.component.burstCount = 12u;
+    asset.component.burstOnStart = true;
     Vector<u8> bytes;
     ASSERT_TRUE(asset.serializeComponentPayload(bytes));
     ASSERT_EQ(bytes.size(), size_of<ParticleEmitterBinary>());
@@ -31,12 +33,27 @@ void VerifyMalformedEmitterPayloadDoesNotReplaceSettings(){
     ParticleEmitterBinary data;
     data.program = program.hash();
     data.capacity = 32u;
+    data.burstCount = 1u;
     data.lifetime = 1.0f;
     data.enabled = 2u;
     bytes.clear();
     AppendPOD(bytes, data);
     EXPECT_FALSE(loaded.loadComponentPayload(bytes));
     data.enabled = 1u;
+    data.burstOnStart = 2u;
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    data.burstOnStart = 1u;
+    data.burstCount = 0u;
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    data.burstCount = 1u;
+    data.version = s_ParticleEmitterVersion - 1u;
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
     data.version = s_ParticleEmitterVersion + 1u;
     bytes.clear();
     AppendPOD(bytes, data);
@@ -48,7 +65,119 @@ void VerifyMalformedEmitterPayloadDoesNotReplaceSettings(){
     EXPECT_FALSE(loaded.loadComponentPayload(bytes));
     EXPECT_EQ(loaded.component.seed, u32.max);
     EXPECT_EQ(loaded.component.program, program);
+    EXPECT_EQ(loaded.component.burstCount, 12u);
+    EXPECT_TRUE(loaded.component.burstOnStart);
     EXPECT_EQ(loaded.component.rate, 0.0f);
+}
+
+void VerifyPresetBurstAdmissionAndPlayback(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    const Name program = "particles/fixture";
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(program));
+    ParticleEmitterComponentAsset asset(Name("tests/particles/emitter"));
+    asset.component.program = program;
+    asset.component.enabled = false;
+    asset.component.capacity = 7u;
+    asset.component.lifetime = 4.0f;
+    asset.component.burstCount = 4u;
+    asset.component.burstOnStart = true;
+    Vector<u8> bytes;
+    ASSERT_TRUE(asset.serializeComponentPayload(bytes));
+    ParticleEmitterComponentAsset loaded(Name("tests/particles/loaded"));
+    ASSERT_TRUE(loaded.loadComponentPayload(bytes));
+    Entity entity = test.world.createEntity();
+    entity.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
+    loaded.applyToEntity(entity);
+    const ParticleEmitterHandle emitter(entity.id(), entity.componentInstanceIdAt<ParticleEmitterComponent>(cast<usize>(0u)));
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    mut ParticleEmitterComponent settings = found.value();
+    EXPECT_FALSE(system.trigger(emitter));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(settings.liveCount(), 0u);
+    settings.enabled = true;
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    EXPECT_EQ(settings.liveCount(), 0u);
+    Shake shake;
+    shake.id = 23u;
+    ASSERT_TRUE(system.triggerAt(emitter, VectorSingle(8.0f), shake));
+    settings.burstCount = 5u;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().births, 7u);
+    EXPECT_EQ(system.statistics().rejected, 2u);
+    EXPECT_EQ(system.statistics().burstMessages, 1u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(system.copyParticles(program, snapshot));
+    ASSERT_EQ(snapshot.size(), 7u);
+    for(usize i = 0u; i < snapshot.size(); ++i){
+        if(i < 4u)
+            EXPECT_EQ(snapshot[i].position.x, 8.0f);
+        else
+            EXPECT_EQ(snapshot[i].position.x, 2.0f);
+    }
+    settings.enabled = false;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    ASSERT_EQ(test.world.messageCount<Shake>(), 1u);
+    test.world.consumeMessages<Shake>(lambda[](const Shake event) -> void{ EXPECT_EQ(event.id, 23u); });
+    settings.enabled = true;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().rejected, 0u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    ASSERT_TRUE(system.resetEmitter(emitter));
+    ASSERT_TRUE(system.trigger(emitter, shake));
+    ASSERT_TRUE(system.cancelBursts(emitter));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(settings.liveCount(), 5u);
+    EXPECT_EQ(system.statistics().burstMessages, 0u);
+    ASSERT_TRUE(system.trigger(emitter, shake));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().births, 2u);
+    EXPECT_EQ(system.statistics().rejected, 3u);
+    EXPECT_EQ(system.statistics().burstMessages, 1u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+}
+
+void VerifyPresetDefaultsAndRateAccounting(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    const Name program = "particles/fixture";
+    const Name alternate = "particles/alternate";
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(program));
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(alternate));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    mut ParticleEmitterComponent settings = found.value();
+    settings.program = program;
+    settings.capacity = 4u;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(settings.liveCount(), 0u);
+    ASSERT_TRUE(system.trigger(emitter));
+    ASSERT_TRUE(system.triggerAt(emitter, VectorSingle(5.0f)));
+    ASSERT_TRUE(system.burst(emitter, 2u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(settings.liveCount(), 4u);
+    EXPECT_EQ(system.statistics().rejected, 0u);
+    settings.burstCount = 0u;
+    EXPECT_FALSE(system.trigger(emitter));
+    settings.program = alternate;
+    settings.burstCount = u32.max;
+    settings.burstOnStart = true;
+    settings.rate = 32.0f;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().births, 4u);
+    EXPECT_EQ(system.statistics().rejected, cast<u64>(u32.max) + 4u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().births, 0u);
+    EXPECT_EQ(system.statistics().rejected, 8u);
+    ASSERT_TRUE(entity.removeComponentById<ParticleEmitterComponent>(emitter.instance));
+    EXPECT_FALSE(system.trigger(emitter));
+    EXPECT_FALSE(system.triggerAt(emitter, VectorSingle(0.0f)));
 }
 
 void VerifyRepeatedEmitterAssetHasIndependentCapacityAndClock(){
@@ -82,6 +211,8 @@ void VerifyRepeatedEmitterAssetHasIndependentCapacityAndClock(){
 
 
 NWB_ADHD_GTEST(ParticleAssets, MalformedEmitterPayloadDoesNotReplaceSettings, VerifyMalformedEmitterPayloadDoesNotReplaceSettings)
+NWB_ADHD_GTEST(ParticleAssets, PresetBurstAdmissionAndPlayback, VerifyPresetBurstAdmissionAndPlayback)
+NWB_ADHD_GTEST(ParticleAssets, PresetDefaultsAndRateAccounting, VerifyPresetDefaultsAndRateAccounting)
 NWB_ADHD_GTEST(ParticleAssets, RepeatedEmitterAssetHasIndependentCapacityAndClock, VerifyRepeatedEmitterAssetHasIndependentCapacityAndClock)
 
 

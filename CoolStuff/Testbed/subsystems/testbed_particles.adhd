@@ -14,10 +14,6 @@ const Name s_ExplosionSparkProgram = "testbed/explosion_sparks";
 const Name s_ExplosionSmokeProgram = "testbed/explosion_smoke";
 const Name s_ExplosionTrailProgram = "testbed/explosion_trails";
 const Name s_ExplosionDebrisProgram = "testbed/explosion_debris";
-const u32 s_ExplosionSparks = 4096u;
-const u32 s_ExplosionSmoke = 3072u;
-const u32 s_ExplosionTrails = 3072u;
-const u32 s_ExplosionDebris = 64u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -84,8 +80,8 @@ class ExplosionSmoke : IParticleProgram<ExplosionSparkState, NoParticleEvent>{
         const f32 age = p.normalizedAge;
         const f32 warm = Saturate(1.0f - age * 5.0f);
         const f32 fade = 1.0f - age;
-        p.size = 0.08f + (0.3f + 0.45f * state.heat) * age;
-        p.color = f32x4(0.075f + warm, 0.08f + 0.24f * warm, 0.09f + 0.04f * warm, 0.09f * fade * fade);
+        p.size = 0.08f + (0.45f + 0.65f * state.heat) * Sqrt(age);
+        p.color = f32x4(0.075f + warm, 0.08f + 0.24f * warm, 0.09f + 0.04f * warm, 0.24f * fade * fade);
     }
 }
 
@@ -130,7 +126,7 @@ class ExplosionDebris : IParticleProgram<DebrisState, DebrisImpact>{
         const f32 speed = birth.speed * (0.4f + 0.6f * NwbParticleRandom(p.seed, p.id, 0u, 2u));
         state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
         state.spin = 36.0f * (NwbParticleRandom(p.seed, p.id, 0u, 3u) - 0.5f);
-        p.size = 0.055f + 0.055f * NwbParticleRandom(p.seed, p.id, 0u, 4u);
+        p.size = 0.026f + 0.035f * NwbParticleRandom(p.seed, p.id, 0u, 4u);
         p.aspectRatio = 0.4f + 1.2f * NwbParticleRandom(p.seed, p.id, 0u, 5u);
     }
 
@@ -141,7 +137,7 @@ class ExplosionDebris : IParticleProgram<DebrisState, DebrisImpact>{
         state.velocity = f32x3u(next);
         p.rotation += state.spin * dt;
         const f32 heat = 1.0f - p.normalizedAge;
-        p.color = f32x4(1.0f, 0.08f + 0.33f * heat, 0.02f, heat * heat);
+        p.color = f32x4(0.65f, 0.045f + 0.15f * heat, 0.009f, heat * heat);
     }
 }
 
@@ -316,10 +312,10 @@ b8 BurstTestbedSparks(const VectorSingle center, const PrefabRef prefab, const A
     shake.strength = 0.085f;
     shake.seconds = 0.26f;
     const VectorSingle lifted = center + VectorSingle(0.0f, 0.1f, 0.0f, 0.0f);
-    return particles.value().burstAt(effect.sparks, s_ExplosionSparks, center, shake)
-        && particles.value().burstAt(effect.smoke, s_ExplosionSmoke, center)
-        && particles.value().burstAt(effect.trails, s_ExplosionTrails, center)
-        && particles.value().burstAt(effect.debris, s_ExplosionDebris, lifted);
+    return particles.value().triggerAt(effect.sparks, center, shake)
+        && particles.value().triggerAt(effect.smoke, center)
+        && particles.value().triggerAt(effect.trails, center)
+        && particles.value().triggerAt(effect.debris, lifted);
 }
 
 

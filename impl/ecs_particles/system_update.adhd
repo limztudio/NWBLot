@@ -182,18 +182,21 @@ b8 ParticleSystem::resetEmitter(const ParticleEmitterHandle emitter){
     component.m_credit = 0.0;
     component.m_live = 0u;
     component.m_nextId = 0u;
+    component.m_started = false;
     return true;
 }
 
-b8 ParticleSystem::enqueue(const ParticleEmitterHandle emitter, const u32 count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message){
-    if(count == 0u || (origin.has_value() && !IsFinite(VectorSingle(origin.value()))))
+b8 ParticleSystem::enqueue(const ParticleEmitterHandle emitter, const Optional<u32> count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message){
+    if((count.has_value() && count.value() == 0u) || (origin.has_value() && !IsFinite(VectorSingle(origin.value()))))
         return false;
     const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
     if(!found.has_value() || !found.value().enabled || !ValidParticleEmitter(found.value()) || !this.m_indices.contains(found.value().program))
         return false;
     ParticleBurst request;
     request.program = found.value().program;
-    request.count = count;
+    request.count = found.value().burstCount;
+    if(count.has_value())
+        request.count = count.value();
     request.origin = origin;
     MoveInto<UniquePtr<IParticleBurstMessage>>(request.message, message);
     AppendOwned<ParticleBurst>(found.value().m_bursts, request);
@@ -207,6 +210,7 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         emitter.m_live = 0u;
         emitter.m_batch = usize.max;
         emitter.m_bound = emitter.program;
+        emitter.m_started = false;
         emitter.m_reportedInvalid = false;
     }
     if(emitter.m_batch == usize.max){
@@ -235,19 +239,24 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     u32 available = 0u;
     if(emitter.capacity > liveBeforeStep)
         available = emitter.capacity - liveBeforeStep;
-    u32 rateCount = 0u;
+    u64 automatic = 0u;
+    if(!emitter.m_started){
+        emitter.m_started = true;
+        if(emitter.burstOnStart)
+            automatic = emitter.burstCount;
+    }
     if(emitter.rate > 0.0f){
         const f64 requested = emitter.m_credit + cast<f64>(emitter.rate) * cast<f64>(dt);
         const f64 whole = Floor(requested);
         emitter.m_credit = requested - whole;
-        rateCount = cast<u32>(Min(whole, cast<f64>(u32.max)));
+        automatic += cast<u32>(Min(whole, cast<f64>(u32.max)));
     }
-    if(rateCount == 0u && emitter.m_bursts.empty())
+    if(automatic == 0u && emitter.m_bursts.empty())
         return;
 
     available = Min(available, plan.remainingBirths);
     if(available == 0u){
-        this.m_statistics.rejected += rateCount;
+        this.m_statistics.rejected += automatic;
         for(const ParticleBurst request : emitter.m_bursts)
             this.m_statistics.rejected += request.count;
         emitter.m_bursts.clear();
@@ -291,15 +300,15 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         available -= accepted;
     }
     emitter.m_bursts.clear();
-    const u32 rateBirths = Min(rateCount, available);
-    this.m_statistics.rejected += rateCount - rateBirths;
-    if(rateBirths != 0u){
+    const u32 automaticBirths = cast<u32>(Min<u64>(automatic, available));
+    this.m_statistics.rejected += automatic - automaticBirths;
+    if(automaticBirths != 0u){
         if(queued != 0u && Any(VectorSingle(emitterOrigin) != VectorSingle(group.origin))){
             this.appendBirths(dt, queued, group, emitter, plan);
             queued = 0u;
         }
         group.origin = emitterOrigin;
-        queued += rateBirths;
+        queued += automaticBirths;
     }
     if(queued != 0u)
         this.appendBirths(dt, queued, group, emitter, plan);

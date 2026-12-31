@@ -280,7 +280,7 @@ void CheckMeshInstances(const b8 resident, mut GraphicsRuntime graphics, mut Gpu
     EXPECT_EQ(pixels[(width / 2u) * width + width / 2u].x, 0.0f);
 }
 
-void CheckParticleRibbon(const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
+void CheckParticleRibbon(const b8 resident, const b8 bySegment, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
     ParticleTestFrame frame;
     const u32 width = 65u;
     ASSERT_TRUE(frame.begin(width, width, graphics));
@@ -295,8 +295,14 @@ void CheckParticleRibbon(const b8 resident, mut GraphicsRuntime graphics, mut Gp
     Array<f32x3u, 6u> path;
     for(u32 i = 0u; i < 3u; ++i){
         const f32 x = 0.25f - 0.5f * cast<f32>(i);
-        path[i] = f32x3u(x, 0.0f, 0.25f);
-        path[i + 3u] = f32x3u(x, 0.5f, 0.75f);
+        if(bySegment){
+            path[i * 2u] = f32x3u(x, 0.0f, 0.25f);
+            path[i * 2u + 1u] = f32x3u(x, 0.5f, 0.75f);
+        }
+        else{
+            path[i] = f32x3u(x, 0.0f, 0.25f);
+            path[i + 3u] = f32x3u(x, 0.5f, 0.75f);
+        }
     }
     mut Device device = graphics.getDevice();
     GpuOwnedDualBuffer<Particle> buffer;
@@ -306,6 +312,8 @@ void CheckParticleRibbon(const b8 resident, mut GraphicsRuntime graphics, mut Gp
     ASSERT_TRUE(prepared.has_value());
     ParticleDrawStream stream = prepared.value();
     stream.trailSegments = 3u;
+    if(bySegment)
+        stream.trailStride = stream.count;
     if(resident){
         ASSERT_TRUE(trail.resize(device, path.size(), Name("tests/particles/path")));
         ASSERT_TRUE(trail.setCpuData(Span<f32x3u>(path)));
@@ -358,8 +366,9 @@ void VerifyTrailsTaperAndRespectDepth(){
         cache.setDeclaredShaderLoader(lambda[mut shaders, mut device](const Name shader, const StringView variant, const ShaderType stage, const ShaderLoadOptions options) -> Expected<ShaderHandle>{
             return shaders.createShader(device, shader, stage);
         });
-        CheckParticleRibbon(false, fixture.graphics(), cache);
-        CheckParticleRibbon(true, fixture.graphics(), cache);
+        CheckParticleRibbon(false, false, fixture.graphics(), cache);
+        CheckParticleRibbon(false, true, fixture.graphics(), cache);
+        CheckParticleRibbon(true, true, fixture.graphics(), cache);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }

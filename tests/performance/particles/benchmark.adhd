@@ -141,11 +141,11 @@ void MeasureParticleBatch(const u32 count, const u32 interval, const u32 segment
         ASSERT_EQ(streams.size(), 1u);
         ASSERT_EQ(streams[0u].host.size(), count);
         ASSERT_EQ(streams[0u].hostTrail.size(), cast<usize>(count) * segments);
-        const VectorSingle previous = VectorSingle(streams[0u].hostTrail[0u], 1.0f);
+        const VectorSingle previous = VectorSingle(streams[0u].hostTrailPoint(0u, 0u), 1.0f);
         EXPECT_TRUE(IsFinite(previous));
         EXPECT_TRUE(Any(previous != VectorSingle(streams[0u].host[0u].position, 1.0f)));
         if(segments >= s_ParticleWarmupSteps + s_ParticleMeasuredSteps)
-            EXPECT_FALSE(Any(VectorSingle(streams[0u].hostTrail.back(), 0.0f) != VectorSingle(0.0f)));
+            EXPECT_FALSE(Any(VectorSingle(streams[0u].hostTrailPoint(count - 1u, segments - 1u), 0.0f) != VectorSingle(0.0f)));
     }
     test.world.swapMessageBuffers();
     ASSERT_EQ(test.world.messageCount<BenchmarkEvent>(), expected);

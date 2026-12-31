@@ -81,13 +81,7 @@ class ParticleRenderer : IRendererFeature{
                 return MakeUnexpected(Failure());
             last = draw.value();
         }
-        if(hasAdditive && !this.pipeline(
-            GpuShaderId(NwbParticleBillboardPipeline, "vertex"),
-            GpuShaderId(NwbParticleBillboardPipeline, "fragment"),
-            GpuPipelineStateKey(NwbParticleBillboardPipeline),
-            GpuBuildPipelineDesc(NwbParticleBillboardPipeline),
-            info
-        ))
+        if(hasAdditive && !this.pipeline(GpuShaderId(NwbParticleBillboardPipeline, "vertex"), GpuShaderId(NwbParticleBillboardPipeline, "fragment"), GpuPipelineStateKey(NwbParticleBillboardPipeline), GpuBuildPipelineDesc(NwbParticleBillboardPipeline), info))
             return MakeUnexpected(Failure());
         if(hasMesh && !this.pipeline(GpuShaderId(NwbParticleMeshPipeline, "vertex"), GpuShaderId(NwbParticleMeshPipeline, "fragment"), GpuPipelineStateKey(NwbParticleMeshPipeline), GpuBuildPipelineDesc(NwbParticleMeshPipeline), info))
             return MakeUnexpected(Failure());

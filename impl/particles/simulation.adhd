@@ -8,6 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ParticleTrailReadBySegment = 1u;
+const u32 s_ParticleTrailWriteBySegment = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbParticleTrailLayout{
+    public u32 segments = 0u;
+    public u32 previousSegments = 0u;
+    public u32 flags = 0u;
+}
+
 class NwbParticleGroup{
     public f32x4 origin = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 orientation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -102,23 +115,29 @@ f32x3u NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     return start;
 }
 
-void NwbRecordParticleTrail(const NwbParticleGroup group, const u32 offset, const f32x3u start, const u32 segments, const u32 previousSegments, const GpuSpan<f32x3u> previousTrail, mut GpuSpan<f32x3u> trail){
+void NwbRecordParticleTrail(const NwbParticleGroup group, const u32 offset, const f32x3u start, const NwbParticleTrailLayout layout, const u32 count, const u32 previousCount, const GpuSpan<f32x3u> previousTrail, mut GpuSpan<f32x3u> trail){
     if(group.destination == u32.max)
         return;
-    const u32 target = (group.destination + offset) * segments;
+    u32 stride = 1u;
+    if((layout.flags & s_ParticleTrailWriteBySegment) != 0u)
+        stride = count;
+    const u32 target = ParticleTrailBase(group.destination + offset, layout.segments, stride);
     trail[target] = start;
     u32 retained = 0u;
     f32x3u tail = start;
-    if(group.source != u32.max && previousSegments != 0u){
-        const u32 first = (group.source + offset) * previousSegments;
-        retained = Min(previousSegments, segments - 1u);
+    if(group.source != u32.max && layout.previousSegments != 0u){
+        u32 previousStride = 1u;
+        if((layout.flags & s_ParticleTrailReadBySegment) != 0u)
+            previousStride = previousCount;
+        const u32 first = ParticleTrailBase(group.source + offset, layout.previousSegments, previousStride);
+        retained = Min(layout.previousSegments, layout.segments - 1u);
         for(u32 i = 0u; i < retained; ++i){
-            tail = previousTrail[first + i];
-            trail[target + 1u + i] = tail;
+            tail = previousTrail[first + i * previousStride];
+            trail[target + (1u + i) * stride] = tail;
         }
     }
-    for(u32 i = retained + 1u; i < segments; ++i)
-        trail[target + i] = tail;
+    for(u32 i = retained + 1u; i < layout.segments; ++i)
+        trail[target + i * stride] = tail;
 }
 
 
@@ -162,8 +181,7 @@ void NwbParticleTrailStep<S, E, Program : IParticleProgram<S, E>>(
     out GpuSpan<S> states,
     out GpuSpan<E> payloads,
     out GpuSpan<u32> counts,
-    const u32 segments,
-    const u32 previousSegments,
+    const NwbParticleTrailLayout layout,
     const GpuSpan<f32x3u> previousTrail,
     out GpuSpan<f32x3u> trail
 ){
@@ -171,7 +189,7 @@ void NwbParticleTrailStep<S, E, Program : IParticleProgram<S, E>>(
     const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     ParticleEvents<E> events;
     const f32x3u start = NwbAdvanceParticle<S, E, Program>(index, dt, group, previous, previousStates, particles, states, events);
-    NwbRecordParticleTrail(group, index - group.first, start, segments, previousSegments, previousTrail, trail);
+    NwbRecordParticleTrail(group, index - group.first, start, layout, cast<u32>(particles.size()), cast<u32>(previous.size()), previousTrail, trail);
     payloads[index] = events.payload;
     counts[index] = events.count;
 }
@@ -184,8 +202,7 @@ void NwbParticleTrailMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(
     const GpuSpan<S> previousStates,
     out GpuSpan<Particle> particles,
     out GpuSpan<S> states,
-    const u32 segments,
-    const u32 previousSegments,
+    const NwbParticleTrailLayout layout,
     const GpuSpan<f32x3u> previousTrail,
     out GpuSpan<f32x3u> trail
 ){
@@ -193,7 +210,7 @@ void NwbParticleTrailMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(
     const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     ParticleEvents<NoParticleEvent> events;
     const f32x3u start = NwbAdvanceParticle<S, NoParticleEvent, Program>(index, dt, group, previous, previousStates, particles, states, events);
-    NwbRecordParticleTrail(group, index - group.first, start, segments, previousSegments, previousTrail, trail);
+    NwbRecordParticleTrail(group, index - group.first, start, layout, cast<u32>(particles.size()), cast<u32>(previous.size()), previousTrail, trail);
 }
 
 

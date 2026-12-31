@@ -53,6 +53,7 @@ class ParticleCpuBuffers<S, E>{
         this.trail.clear();
         this.nextTrail.clear();
         this.trailSegments = 0u;
+        this.trailStride = 1u;
     }
 
     public void commit(const u32 segments){
@@ -63,6 +64,7 @@ class ParticleCpuBuffers<S, E>{
         else{
             this.trail.swap(this.nextTrail);
             this.trailSegments = segments;
+            this.trailStride = 1u;
         }
     }
 
@@ -76,6 +78,18 @@ class ParticleCpuBuffers<S, E>{
     public Vector<f32x3u> trail;
     public Vector<f32x3u> nextTrail;
     public u32 trailSegments = 0u;
+    public u32 trailStride = 1u;
+}
+
+NwbParticleTrailLayout MakeParticleTrailLayout(const u32 segments, const u32 previousSegments, const u32 stride, const u32 previousStride){
+    NwbParticleTrailLayout layout;
+    layout.segments = segments;
+    layout.previousSegments = previousSegments;
+    if(previousStride > 1u)
+        layout.flags |= s_ParticleTrailReadBySegment;
+    if(stride > 1u)
+        layout.flags |= s_ParticleTrailWriteBySegment;
+    return layout;
 }
 
 interface IParticleDriver<S, E>{
@@ -90,26 +104,20 @@ class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDri
     public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
-        if(output.trailSegments != 0u)
-            return GpuDispatchAuto(batch, NwbParticleTrailStep<S, E, Program>,
-                plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts,
-                output.trailSegments, input.trailSegments, input.trail, output.trail
-            );
+        if(output.trailSegments != 0u){
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(output.trailSegments, input.trailSegments, output.trailStride, input.trailStride);
+            return GpuDispatchAuto(batch, NwbParticleTrailStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts, layout, input.trail, output.trail);
+        }
         return GpuDispatchAuto(batch, NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const override{
         if(!buffers.nextTrail.empty()){
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan.trailSegments, buffers.trailSegments, 1u, buffers.trailStride);
             if(plan.work >= s_ParticleParallelWork)
-                GpuRunCpuParallel(NwbParticleTrailStep<S, E, Program>,
-                    plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts,
-                    plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail
-                );
+                GpuRunCpuParallel(NwbParticleTrailStep<S, E, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts, layout, buffers.trail, buffers.nextTrail);
             else
-                GpuRunCpu(NwbParticleTrailStep<S, E, Program>,
-                    plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts,
-                    plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail
-                );
+                GpuRunCpu(NwbParticleTrailStep<S, E, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts, layout, buffers.trail, buffers.nextTrail);
             return;
         }
         if(plan.work >= s_ParticleParallelWork)
@@ -125,17 +133,20 @@ class ParticleMotionDriver<S, Program : IParticleProgram<S, NoParticleEvent>> : 
     public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
-        if(output.trailSegments != 0u)
-            return GpuDispatchAuto(batch, NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, output.trailSegments, input.trailSegments, input.trail, output.trail);
+        if(output.trailSegments != 0u){
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(output.trailSegments, input.trailSegments, output.trailStride, input.trailStride);
+            return GpuDispatchAuto(batch, NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, layout, input.trail, output.trail);
+        }
         return GpuDispatchAuto(batch, NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
         if(!buffers.nextTrail.empty()){
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan.trailSegments, buffers.trailSegments, 1u, buffers.trailStride);
             if(plan.work >= s_ParticleParallelWork)
-                GpuRunCpuParallel(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail);
+                GpuRunCpuParallel(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, layout, buffers.trail, buffers.nextTrail);
             else
-                GpuRunCpu(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail);
+                GpuRunCpu(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, layout, buffers.trail, buffers.nextTrail);
             return;
         }
         if(plan.work >= s_ParticleParallelWork)

@@ -215,6 +215,8 @@ Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first se
 
 The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail variants](../impl/particles/simulation.adhd) write history in the simulation kernel, sharing its group lookup and dispatch. Programs without active trails use the ordinary variant. A device-resident draw consumes the history buffer directly.
 
+CPU-only batches store each particle's points together. Device buffers group the same segment of neighboring particles so adjacent GPU lanes read and write adjacent values. The next simulation step reads either order, including across a device change. For a host draw stream, call `stream.hostTrailPoint(particle, segment)` with zero-based indices. Segment zero is the most recent point. Custom shaders can use `ParticleTrailBase(particle, segments, stride) + segment * stride` with the draw stream's `trailSegments` and `trailStride`.
+
 ### Mesh particles
 
 Call `particles.setMesh(program, positions, indices, rotationAxis)` with a span of local `f32x3u` positions, a span of `u32` triangle indices and a nonzero axis. The system owns a copy and validates the entire replacement before changing the program. An emitter can keep running while its geometry changes between frames.

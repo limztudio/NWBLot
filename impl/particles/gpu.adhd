@@ -190,9 +190,16 @@ enum<u8> ParticleBlend{
 }
 
 class ParticleDrawStream{
+    public f32x3u hostTrailPoint(const u32 particle, const u32 segment)const{
+        assert(particle < this.count && segment < this.trailSegments && !this.hostTrail.empty());
+        return this.hostTrail[ParticleTrailBase(particle, this.trailSegments, this.trailStride) + segment * this.trailStride];
+    }
+
+
     public Optional<mut ParticleMesh> mesh;
     public ParticleBlend blend = ParticleBlend::Additive;
     public u32 trailSegments = 0u;
+    public u32 trailStride = 1u;
     public Span<f32x3u> hostTrail;
     public BufferHandle trailBuffer;
     public GpuSpan<f32x3u> trail;
@@ -221,6 +228,7 @@ class ParticleGpuFrame<S> : NoCopy{
     public GpuOwnedDualBuffer<S> states;
     public GpuOwnedDualBuffer<f32x3u> trail;
     public u32 trailSegments = 0u;
+    public u32 trailStride = 1u;
     public u32 count = 0u;
     public QueueSubmissionToken ready;
     public ParticleDrawReaders readers;
@@ -262,10 +270,11 @@ class ParticleGpuBuffers<S> : NoCopy{
         return output.prepare(device, count);
     }
 
-    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const Span<f32x3u> previous){
+    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, const Span<f32x3u> previous){
         mut Device device = this.scope.graphics().getDevice();
         mut ParticleGpuFrame<S> output = this.target();
         output.trailSegments = 0u;
+        output.trailStride = 1u;
         if(segments == 0u || output.count == 0u){
             if(output.trail.valid())
                 output.trail.release(device.getDescriptorHeap());
@@ -278,10 +287,12 @@ class ParticleGpuBuffers<S> : NoCopy{
             if(!previous.empty() && !input.trail.setCpuData(previous))
                 return false;
             input.trailSegments = previousSegments;
+            input.trailStride = previousStride;
         }
         if(!output.trail.resizeForOverwrite(device, cast<usize>(segments) * output.count, s_ParticleTrailBuffer))
             return false;
         output.trailSegments = segments;
+        output.trailStride = output.count;
         return true;
     }
 

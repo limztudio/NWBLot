@@ -115,14 +115,7 @@ class ParticleDepthOrder{
     public GpuSpan<NwbParticleDepth> keys;
 }
 
-Expected<ParticleDepthOrder> MergeParticleDepths(
-    const u32 count,
-    const GpuTaskId dependency,
-    mut ParticleAlphaFrame frame,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernels
-){
+Expected<ParticleDepthOrder> MergeParticleDepths(const u32 count, const GpuTaskId dependency, mut ParticleAlphaFrame frame, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernels){
     GpuSpan<NwbParticleDepth> source;
     GpuSpan<NwbParticleDepth> target;
     source = frame.first.span();

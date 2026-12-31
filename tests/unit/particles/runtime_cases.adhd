@@ -117,6 +117,7 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
         ASSERT_TRUE(streams[0u].trailBuffer.valid());
         EXPECT_TRUE(streams[0u].hostTrail.empty());
         EXPECT_EQ(streams[0u].trail.size(), s_WaveTail * 3u);
+        EXPECT_EQ(streams[0u].trailStride, s_WaveTail);
         streams.clear();
         ASSERT_TRUE(system.detachGraphics());
         system.collectDrawStreams(streams);
@@ -124,16 +125,16 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
         ASSERT_EQ(streams[0u].hostTrail.size(), s_WaveTail * 3u);
         EXPECT_EQ(streams[0u].host[0u].id, 1u);
         EXPECT_EQ(streams[0u].host[0u].position.y, 102.0f);
-        EXPECT_EQ(streams[0u].hostTrail[0u].y, 101.0f);
-        EXPECT_EQ(streams[0u].hostTrail[1u].y, 100.0f);
-        EXPECT_EQ(streams[0u].hostTrail[2u].y, 100.0f);
-        EXPECT_EQ(streams[0u].hostTrail[(s_WaveTail - 1u) * 3u].y, 101.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 101.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 1u).y, 100.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 2u).y, 100.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, 0u).y, 101.0f);
         ASSERT_TRUE(test.world.tick(0.25f).has_value());
         EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
         system.collectDrawStreams(streams);
-        EXPECT_EQ(streams[0u].hostTrail[0u].y, 102.0f);
-        EXPECT_EQ(streams[0u].hostTrail[1u].y, 101.0f);
-        EXPECT_EQ(streams[0u].hostTrail[2u].y, 100.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 102.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 1u).y, 101.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 2u).y, 100.0f);
 
         streams.clear();
         test.world.destroyEntity(emitter.entity);
@@ -153,8 +154,8 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
         system.collectDrawStreams(streams);
         ASSERT_EQ(streams.size(), 1u);
         ASSERT_EQ(streams[0u].hostTrail.size(), s_ParticleDispatchWork * 2u);
-        EXPECT_EQ(streams[0u].hostTrail[0u].x, 2.0f);
-        EXPECT_EQ(streams[0u].hostTrail.back().z, 2.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).x, 2.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(s_ParticleDispatchWork - 1u, 1u).z, 2.0f);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }
@@ -204,19 +205,40 @@ void VerifyTrailStartsAtAuthoredSpawn(){
             ASSERT_EQ(streams.size(), 1u);
             ASSERT_EQ(streams[0u].hostTrail.size(), count * 4u);
             EXPECT_EQ(streams[0u].host[0u].position.y, 3.0f);
-            EXPECT_EQ(streams[0u].hostTrail[0u].y, 2.0f);
-            EXPECT_EQ(streams[0u].hostTrail[1u].y, 1.0f);
-            EXPECT_EQ(streams[0u].hostTrail[3u].y, 1.0f);
-            EXPECT_EQ(streams[0u].hostTrail.back().x, cast<f32>(count + 1u));
-            EXPECT_EQ(streams[0u].hostTrail.back().z, 3.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 2.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, 1u).y, 1.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, 3u).y, 1.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(count - 1u, 3u).x, cast<f32>(count + 1u));
+            EXPECT_EQ(streams[0u].hostTrailPoint(count - 1u, 3u).z, 3.0f);
             streams.clear();
             ASSERT_TRUE(system.setTrail(s_GpuDrift, 2u));
             ASSERT_TRUE(test.world.tick(0.25f).has_value());
             system.collectDrawStreams(streams);
             ASSERT_EQ(streams.size(), 1u);
             ASSERT_EQ(streams[0u].hostTrail.size(), count * 2u);
-            EXPECT_EQ(streams[0u].hostTrail[0u].y, 3.0f);
-            EXPECT_EQ(streams[0u].hostTrail.back().y, 2.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 3.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(count - 1u, 1u).y, 2.0f);
+            EXPECT_EQ(streams[0u].trailStride, 1u);
+            streams.clear();
+
+            ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+            ASSERT_TRUE(system.setTrail(s_GpuDrift, 3u));
+            ASSERT_TRUE(system.burstAt(emitter, 5u, VectorSingle(8.0f)));
+            ASSERT_TRUE(system.prepareTick());
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            EXPECT_EQ(system.statistics().readbackBytes, 0u);
+            if(count == s_WaveTail)
+                EXPECT_EQ(system.statistics().gpuParticles, count + 5u);
+            ASSERT_TRUE(system.detachGraphics());
+            system.collectDrawStreams(streams);
+            ASSERT_EQ(streams.size(), 1u);
+            ASSERT_EQ(streams[0u].hostTrail.size(), (count + 5u) * 3u);
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 4.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(1u, 1u).y, 3.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(count - 1u, 2u).y, 2.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(count - 1u, 2u).x, cast<f32>(count + 1u));
+            EXPECT_EQ(streams[0u].hostTrailPoint(count, 1u).y, 9.0f);
+            EXPECT_EQ(streams[0u].hostTrailPoint(count + 4u, 2u).x, cast<f32>(count + 14u));
         }
     }
     EXPECT_EQ(logger.errorCount(), 0u);

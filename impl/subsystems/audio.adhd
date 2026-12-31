@@ -28,7 +28,7 @@ class AudioSubsystem : ISubsystem{
                 return false;
             }
             if(!runtime.audio.running())
-                warning("No output device is available. Audio playback will resume when one is connected.");
+                warning("No audio output is available. The mixer will keep running silently until one connects.");
             this.m_startedDevice = true;
         }
         if(existing.has_value()){

@@ -190,6 +190,7 @@ struct AudioMixerReport{
 struct AudioOutputStats{
     u64 writtenFrames = 0u;
     u64 consumedFrames = 0u;
+    u64 discardedFrames = 0u;
     u64 underrunFrames = 0u;
     u64 underruns = 0u;
     u64 refills = 0u;

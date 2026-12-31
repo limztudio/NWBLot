@@ -22,14 +22,66 @@ b8 SignalDeviceTest(const StringView step){
 
 b8 WaitForPlayback(const AudioRuntime audio, const u64 frames){
     const Timer begin = TimerNow();
-    const u64 initial = audio.sampleClock();
-    while(audio.sampleClock() - initial < frames){
+    const u64 initial = audio.outputStats().consumedFrames;
+    while(audio.outputStats().consumedFrames - initial < frames){
         if(!audio.running() || DurationInMS<u64>(TimerNow(), begin) >= 5000u)
             return false;
         SleepMS(5u);
     }
     return true;
 }
+
+b8 WaitForSilentPlayback(const AudioRuntime audio){
+    const AudioOutputStats before = audio.outputStats();
+    const Timer begin = TimerNow();
+    while(audio.outputStats().discardedFrames < before.discardedFrames + 2u * s_AudioBufferFrames){
+        if(!audio.active() || audio.running() || DurationInMS<u64>(TimerNow(), begin) >= 2000u)
+            return false;
+        SleepMS(5u);
+    }
+    const AudioOutputStats after = audio.outputStats();
+    return after.consumedFrames == before.consumedFrames && after.writtenFrames > before.writtenFrames && after.underruns == before.underruns;
+}
+
+u64 FindPrimaryOutput(mut AudioRuntime audio){
+    const auto count = audio.refreshDevices();
+    if(!count.has_value() || count.value() != 2u)
+        return 0ul;
+    for(u32 i = 0u; i < count.value(); ++i){
+        const auto device = audio.deviceInfo(i);
+        if(device.has_value() && device.value().systemDefault)
+            return device.value().id;
+    }
+    return 0ul;
+}
+
+b8 WaitForDeviceStep(const StringView step){
+    const Timer begin = TimerNow();
+    while(DurationInMS<u64>(TimerNow(), begin) < 10000u){
+        const auto ready = FileExists(Path(step));
+        if(!ready.has_value())
+            return false;
+        if(ready.value())
+            return true;
+        SleepMS(10u);
+    }
+    return false;
+}
+
+b8 WaitForRoute(const AudioRuntime audio, const u64 id){
+    const Timer begin = TimerNow();
+    while(DurationInMS<u64>(TimerNow(), begin) < 7000u){
+        const AudioDeviceStatus status = audio.deviceStatus();
+        if(status.state == AudioDeviceState::Playing && status.activeDevice == id)
+            return WaitForPlayback(audio, s_AudioBufferFrames);
+        SleepMS(10u);
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 void VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown(){
     const auto playTone = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_TONE", "1");
@@ -222,6 +274,7 @@ void VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFir
     ASSERT_TRUE(waitForDevice.has_value());
     if(waitForDevice.value()){
         ASSERT_FALSE(audio.running());
+        ASSERT_TRUE(WaitForSilentPlayback(audio));
         ASSERT_TRUE(SignalDeviceTest("waiting"));
         const Timer begin = TimerNow();
         while(!audio.running() && DurationInMS<u64>(TimerNow(), begin) < 10000u){
@@ -245,9 +298,132 @@ void VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFir
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyAudioDevice_OutputHotplugFollowsTheDefaultAndRestoresThePreferredEndpoint(){
+    const auto isolated = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_ISOLATED", "1");
+    ASSERT_TRUE(isolated.has_value());
+    if(!isolated.value())
+        SkipTest("Requires the private audio server");
+
+    AudioRuntime audio;
+    const auto empty = audio.refreshDevices();
+    ASSERT_TRUE(empty.has_value());
+    ASSERT_EQ(empty.value(), 0u);
+    const auto strict = audio.start();
+    ASSERT_FALSE(strict.has_value());
+    EXPECT_EQ(strict.error(), AudioError::DeviceUnavailable);
+    ASSERT_FALSE(audio.active());
+    ASSERT_TRUE(audio.startWithRecovery().has_value());
+    ASSERT_EQ(audio.deviceStatus().state, AudioDeviceState::Recovering);
+
+    mut AudioMixer mixer = audio.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value());
+    ASSERT_TRUE(mixer.stopAt(voice.value(), u64.max).has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    ASSERT_TRUE(SignalDeviceTest("empty"));
+
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    const u64 initial = audio.sampleClock();
+    ASSERT_TRUE(SignalDeviceTest("automatic"));
+    ASSERT_TRUE(WaitForDeviceStep("choose"));
+    const u64 preferred = FindPrimaryOutput(audio);
+    ASSERT_NE(preferred, 0ul);
+    ASSERT_TRUE(audio.selectDevice(preferred).has_value());
+    ASSERT_TRUE(WaitForRoute(audio, preferred));
+    ASSERT_TRUE(SignalDeviceTest("selected"));
+
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    ASSERT_EQ(audio.refreshDevices().value(), 1u);
+    ASSERT_TRUE(SignalDeviceTest("fallback"));
+    ASSERT_TRUE(WaitForRoute(audio, preferred));
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    ASSERT_EQ(audio.refreshDevices().value(), 2u);
+    ASSERT_TRUE(SignalDeviceTest("restored"));
+
+    const Timer begin = TimerNow();
+    while(audio.deviceStatus().state != AudioDeviceState::Recovering && DurationInMS<u64>(TimerNow(), begin) < 7000u)
+        SleepMS(10u);
+    ASSERT_EQ(audio.deviceStatus().state, AudioDeviceState::Recovering);
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    const auto expired = mixer.play(clip.value());
+    ASSERT_TRUE(expired.has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    EXPECT_EQ(mixer.snapshot(expired.value()).value().state, AudioVoiceState::Stopped);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    ASSERT_TRUE(SignalDeviceTest("offline"));
+
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    ASSERT_TRUE(audio.selectDevice(0ul).has_value());
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, 0ul);
+    ASSERT_TRUE(SignalDeviceTest("cleared"));
+    ASSERT_TRUE(WaitForDeviceStep("finish"));
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    EXPECT_GT(audio.sampleClock(), initial);
+    EXPECT_EQ(mixer.snapshot(voice.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.stats().value().timelineEntries, 1u);
+    audio.stop();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAudioDevice_PreselectedOutputCanReturnWhileSuspended(){
+    const auto isolated = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_ISOLATED", "1");
+    ASSERT_TRUE(isolated.has_value());
+    if(!isolated.value())
+        SkipTest("Requires the private audio server");
+
+    AudioRuntime audio;
+    const u64 preferred = FindPrimaryOutput(audio);
+    ASSERT_NE(preferred, 0ul);
+    ASSERT_TRUE(audio.selectDevice(preferred).has_value());
+    ASSERT_TRUE(SignalDeviceTest("remembered"));
+    ASSERT_TRUE(WaitForDeviceStep("unplugged"));
+
+    ASSERT_TRUE(audio.startWithRecovery().has_value());
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    EXPECT_FALSE(audio.selectDevice(preferred).has_value());
+    ASSERT_TRUE(WaitForRoute(audio, 0ul));
+    ASSERT_TRUE(SignalDeviceTest("using_fallback"));
+    ASSERT_TRUE(WaitForDeviceStep("suspend"));
+    ASSERT_TRUE(audio.suspendDevice().has_value());
+    const Timer begin = TimerNow();
+    while(audio.outputStats().queuedFrames <= s_AudioBufferFrames - s_AudioBlockFrames){
+        ASSERT_LT(DurationInMS<u64>(TimerNow(), begin), 2000ul);
+        SleepMS(5u);
+    }
+    const u64 paused = audio.sampleClock();
+    ASSERT_TRUE(SignalDeviceTest("suspended"));
+    ASSERT_TRUE(WaitForDeviceStep("resume"));
+    EXPECT_EQ(audio.sampleClock(), paused);
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Suspended);
+    EXPECT_FALSE(audio.running());
+    ASSERT_TRUE(audio.resumeDevice().has_value());
+    ASSERT_TRUE(WaitForRoute(audio, preferred));
+    EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
+    ASSERT_TRUE(SignalDeviceTest("resumed"));
+    ASSERT_TRUE(WaitForDeviceStep("shutdown"));
+    audio.stop();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_ADHD_GTEST(AudioDevice, ContinuesWithoutGameUpdatesAndReopensAfterShutdown, VerifyAudioDevice_ContinuesWithoutGameUpdatesAndReopensAfterShutdown)
 NWB_ADHD_GTEST(AudioDevice, DeviceChangesRetainTheMixerClockAndScheduledVoices, VerifyAudioDevice_DeviceChangesRetainTheMixerClockAndScheduledVoices)
 NWB_ADHD_GTEST(AudioDevice, RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFirstOutput, VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFirstOutput)
+NWB_ADHD_GTEST(AudioDevice, OutputHotplugFollowsTheDefaultAndRestoresThePreferredEndpoint, VerifyAudioDevice_OutputHotplugFollowsTheDefaultAndRestoresThePreferredEndpoint)
+NWB_ADHD_GTEST(AudioDevice, PreselectedOutputCanReturnWhileSuspended, VerifyAudioDevice_PreselectedOutputCanReturnWhileSuspended)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

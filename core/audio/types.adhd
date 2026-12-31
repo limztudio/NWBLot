@@ -168,6 +168,7 @@ extern class AudioMixerReport{
 extern class AudioOutputStats{
     u64 writtenFrames;
     u64 consumedFrames;
+    u64 discardedFrames;
     u64 underrunFrames;
     u64 underruns;
     u64 refills;

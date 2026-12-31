@@ -41,6 +41,9 @@ Expected<void, AudioError::Enum> AudioStream::start(const AudioMixerConfig& conf
     if(!m_output)
         return MakeUnexpected(AudioError::OutOfMemory);
 
+    m_silentRequested.store(false, MemoryOrder::relaxed);
+    m_silent.store(false, MemoryOrder::relaxed);
+    m_discarded.store(0u, MemoryOrder::relaxed);
     m_read.store(0u, MemoryOrder::relaxed);
     m_written.store(0u, MemoryOrder::relaxed);
     m_refills.store(0u, MemoryOrder::relaxed);
@@ -79,7 +82,8 @@ Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)
         return MakeUnexpected(AudioError::IncompleteFrame);
 
     const usize requested = interleaved.size() / s_AudioChannels;
-    const u64 consumed = m_read.load(MemoryOrder::relaxed);
+    const u64 read = m_read.load(MemoryOrder::relaxed);
+    const u64 consumed = read + m_discarded.load(MemoryOrder::relaxed);
     const usize available = static_cast<usize>(m_written.load(MemoryOrder::acquire) - consumed);
     const usize frames = Min(requested, available);
     if(frames != 0u){
@@ -91,7 +95,7 @@ Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)
         if(first < frames)
             FOUNDATION_MEMCPY(interleaved.data() + first * s_AudioChannels, (requested - first) * s_FrameBytes, buffer.data(), (frames - first) * s_FrameBytes);
 
-        m_read.store(consumed + frames, MemoryOrder::release);
+        m_read.store(read + frames, MemoryOrder::release);
     }
     if(frames < requested){
         const Span<f32> tail = interleaved.subspan(frames * s_AudioChannels);
@@ -105,9 +109,11 @@ Expected<usize, AudioError::Enum> AudioStream::read(const Span<f32> interleaved)
 AudioOutputStats AudioStream::outputStats()const noexcept{
     AudioOutputStats result;
     result.consumedFrames = m_read.load(MemoryOrder::acquire);
+    result.discardedFrames = m_discarded.load(MemoryOrder::acquire);
     result.writtenFrames = m_written.load(MemoryOrder::acquire);
-    if(result.writtenFrames >= result.consumedFrames)
-        result.queuedFrames = static_cast<u32>(Min<u64>(s_AudioBufferFrames, result.writtenFrames - result.consumedFrames));
+    const u64 consumed = result.consumedFrames + result.discardedFrames;
+    if(result.writtenFrames >= consumed)
+        result.queuedFrames = static_cast<u32>(Min<u64>(s_AudioBufferFrames, result.writtenFrames - consumed));
     result.underrunFrames = m_underrunFrames.load(MemoryOrder::relaxed);
     result.underruns = m_underruns.load(MemoryOrder::relaxed);
     result.refills = m_refills.load(MemoryOrder::relaxed);
@@ -122,15 +128,49 @@ AudioOutputStats AudioStream::outputStats()const noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void AudioStream::setSilent(const b8 enabled)noexcept{
+    // Device callbacks are quiescent throughout this handoff. Only the device
+    // owner waits, never the mixer or the callback.
+    m_silentRequested.store(enabled, MemoryOrder::release);
+    m_silent.wait(!enabled, MemoryOrder::acquire);
+}
+
 void AudioStream::process()noexcept{
     refill();
     m_written.notify_one();
-    while(!m_stop.try_acquire_until(TimerAddMS(TimerNow(), s_RefillIntervalMS)))
+
+    b8 silent = false;
+    Timer origin{};
+    u64 elapsedFrames = 0u;
+    while(!m_stop.try_acquire_until(TimerAddMS(TimerNow(), s_RefillIntervalMS))){
+        const b8 requested = m_silentRequested.load(MemoryOrder::acquire);
+        if(requested && !silent){
+            origin = TimerNow();
+            elapsedFrames = 0u;
+        }
+        if(requested){
+            const u64 due = DurationInMS<u64>(TimerNow(), origin) * s_AudioSampleRate / s_MillisecondsInSecond;
+            const u64 discarded = m_discarded.load(MemoryOrder::relaxed);
+            const u64 queued = m_renderer.sampleClock() - m_read.load(MemoryOrder::acquire) - discarded;
+            m_discarded.store(discarded + Min(due - elapsedFrames, queued), MemoryOrder::release);
+            elapsedFrames = due;
+        }
+        else if(silent){
+            // Nothing mixed for the absent output should be replayed at reconnect.
+            auto& buffer = m_output->samples;
+            FOUNDATION_MEMSET(buffer.data(), 0, buffer.size() * sizeof(f32));
+        }
         refill();
+        if(silent != requested){
+            silent = requested;
+            m_silent.store(silent, MemoryOrder::release);
+            m_silent.notify_one();
+        }
+    }
 }
 
 void AudioStream::refill()noexcept{
-    const u64 queued = m_renderer.sampleClock() - m_read.load(MemoryOrder::acquire);
+    const u64 queued = m_renderer.sampleClock() - m_read.load(MemoryOrder::acquire) - m_discarded.load(MemoryOrder::relaxed);
     const u64 blocks = (s_AudioBufferFrames - queued) / s_AudioBlockFrames;
     if(blocks == 0u)
         return;

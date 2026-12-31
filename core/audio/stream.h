@@ -23,6 +23,9 @@ NWB_CORE_BEGIN
 
 
 class AudioStream final : NoCopy{
+    friend class AudioRuntime;
+
+
 private:
     struct alignas(64) OutputBuffer{
         Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
@@ -56,6 +59,7 @@ public:
 
 
 private:
+    void setSilent(b8 enabled)noexcept;
     void process()noexcept;
     void refill()noexcept;
     void renderAhead(u64 blocks)noexcept NWB_AUDIO_NONBLOCKING;
@@ -67,7 +71,10 @@ private:
     Thread m_worker;
     Semaphore<1> m_stop{ 0 };
     Atomic<u32> m_readState{ 0u };
+    Atomic<b8> m_silentRequested{ false };
+    Atomic<b8> m_silent{ false };
     alignas(64) Atomic<u64> m_written{ 0u };
+    Atomic<u64> m_discarded{ 0u };
     Atomic<u64> m_refills{ 0u };
     Atomic<u64> m_busyNs{ 0u };
     Atomic<u64> m_lastRefillNs{ 0u };

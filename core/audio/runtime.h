@@ -66,6 +66,7 @@ class AudioRuntime final : NoCopy{
 private:
     struct Endpoint;
     struct Device;
+    struct Output;
 
 
 public:
@@ -77,7 +78,7 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> start(const AudioMixerConfig& config = {});
     [[nodiscard]] Expected<void, AudioError::Enum> startWithRecovery(const AudioMixerConfig& config = {});
     void stop()noexcept;
-    [[nodiscard]] b8 active()const noexcept{ return m_status.state != AudioDeviceState::Stopped; }
+    [[nodiscard]] b8 active()const noexcept{ return m_output.get() != nullptr; }
     [[nodiscard]] Expected<u32, AudioError::Enum> refreshDevices();
     [[nodiscard]] Expected<AudioDeviceInfo, AudioError::Enum> deviceInfo(u32 index)const noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> selectDevice(u64 id);
@@ -85,7 +86,7 @@ public:
     [[nodiscard]] Expected<void, AudioError::Enum> resumeDevice();
     [[nodiscard]] Expected<void, AudioError::Enum> reopenDevice();
     [[nodiscard]] Expected<void, AudioError::Enum> serviceDevice();
-    [[nodiscard]] AudioDeviceStatus deviceStatus()const noexcept{ return m_status; }
+    [[nodiscard]] AudioDeviceStatus deviceStatus()const noexcept;
     [[nodiscard]] AudioMixer& mixer()noexcept{ return m_stream.mixer(); }
     [[nodiscard]] b8 running()const noexcept;
 
@@ -98,6 +99,8 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> initialize(const AudioMixerConfig& config, b8 recover);
     [[nodiscard]] Expected<void, AudioError::Enum> openDevice(const Endpoint* endpoint);
     [[nodiscard]] Expected<void, AudioError::Enum> recoverDevice();
+    [[nodiscard]] Expected<void, AudioError::Enum> updateDevice();
+    [[nodiscard]] Expected<void, AudioError::Enum> replaceLostDevice();
     void closeDevice()noexcept;
     void scheduleRetry(AudioError::Enum reason)noexcept;
 
@@ -105,6 +108,7 @@ private:
 private:
     Alloc::GlobalArena m_deviceArena;
     AudioStream m_stream;
+    GlobalUniquePtr<Output> m_output;
     GlobalUniquePtr<Device> m_device;
     GlobalUniquePtr<Endpoint[]> m_devices;
     GlobalUniquePtr<Endpoint> m_preferred;
@@ -113,6 +117,7 @@ private:
     ThreadId m_owner;
     Timer m_progress{};
     Timer m_retryAt{};
+    Timer m_lastScan{};
     u64 m_consumed = 0u;
     u32 m_retryDelayMs = 0u;
 };

@@ -482,7 +482,7 @@ class ProjectSource : IAudioStreamSource{
 
 ## Play a clip from memory
 
-For manual playback without the scene subsystem, call `runtime.audio.start()` once on the frame thread and check the result. The initial output is silent. The following ADHD example copies a mono buffer into a clip and plays it on a running device.
+For client playback without the scene subsystem, call `runtime.audio.startWithRecovery()` once on the frame thread and check the result. This starts the mixer even if there is no output. The following ADHD example copies a mono buffer into a clip and starts a voice.
 
 ```cpp
 Expected<AudioVoiceHandle, AudioError> PlayMono(mut RuntimeContext runtime, const Span<f32> samples, const u32 rate){
@@ -837,7 +837,7 @@ Check `report.measuredFrames` before using the first reading. `resetDiagnostics(
 * `firstFrame`, `measuredFrames`, `blockFrames` and `blocks` describe the measurement interval. `commands` and `peakCommands` track total commands and the largest batch consumed in one render block. `peakTimeline` records peak scheduled occupancy. `lateActions` counts nonzero timestamps received after their target.
 * `voices` returns live mixer statistics. `queuedCommands`, `commandOverflows` and `timelineOverflows` are sampled on the control thread when reading the report. Overflows count rejected submissions. Increasing a pool can help if the corresponding counter rises.
 * `starvedFrames` sums missing decoded audio across active stream voices. `streamErrors` counts voices retired because a stream failed. Inspect `mixer.streamSnapshot(handle)` before collection to identify a failing decoder. Check the refill schedule and stream buffer size if starvation rises.
-* `audio.outputStats()` is available on `AudioRuntime` and `AudioStream` independently of mixer metering. The counters restart with the stream. `writtenFrames`, `consumedFrames` and `queuedFrames` describe the output ring. `underruns` counts reads that needed silence and `underrunFrames` counts the frames padded.
+* `audio.outputStats()` is available on `AudioRuntime` and `AudioStream` independently of mixer metering. The counters restart with the stream. `writtenFrames` counts rendered frames, `consumedFrames` counts frames read by an output consumer and `discardedFrames` counts frames drained by the silent clock during an outage. `queuedFrames` counts the remaining buffered frames. `underruns` counts reads that needed silence and `underrunFrames` counts the frames padded.
 * `refills`, `busyNs`, `lastRefillNs` and `peakRefillNs` measure worker refills, including the initial priming operation. One refill can render several blocks. `missedDeadlines` counts refills that took longer than the duration of their rendered frames. The worker measures elapsed wall time around rendering. Scheduling delays before a refill can still cause an underrun even when the processing times look healthy.
 
 ### Measure CPU time per block
@@ -922,7 +922,7 @@ Expected<void, AudioError> StartAudio(mut RuntimeContext runtime){
     config.maxVoices = 128u;
     config.commandCapacity = 512u;
     config.memoryBudgetBytes = AudioStreamRequiredMixerBytes(config);
-    return runtime.audio.start(config);
+    return runtime.audio.startWithRecovery(config);
 }
 ```
 
@@ -930,7 +930,19 @@ The worker marks a completed voice as stopped after its last sample access. The 
 
 ## Output devices and recovery
 
-Use the control thread for device operations. `start()` requires a working output. The scene subsystem uses `startWithRecovery()`, which keeps the mixer available while waiting for an output. Both calls reject invalid mixer settings and insufficient memory. `active()` reports that the stream exists. `running()` reports active device playback.
+The scene subsystem uses `startWithRecovery()`. A client can launch and keep playing with no audio output. Use `start()` when startup requires a working output. Both calls reject invalid mixer settings and insufficient memory. Make explicit device requests from the control thread.
+
+Check `active()` before submitting audio commands. It stays true while the runtime recovers or is suspended. Check `running()` for device playback. A silent client can have an active mixer while `running()` is false.
+
+| Event | Playback behavior |
+| --- | --- |
+| No output at startup or the last output disappears | The mixer advances silently in `Recovering`. The device worker retries automatically. |
+| First output connects | Playback starts on the selected endpoint if available, otherwise the system default. |
+| The system default changes | The default route follows it. An available explicit selection stays selected. |
+| A selected output disappears | The runtime keeps the preference and uses the system default when available. |
+| The selected output returns | The runtime switches back automatically, even when the fallback is still playing. |
+| An unrelated output connects | Playback stays on its current route unless the system changes the default. |
+| The application calls `suspendDevice()` | Playback stays suspended through device changes until `resumeDevice()`. |
 
 ### Choose an output
 
@@ -948,15 +960,17 @@ Expected<void, AudioError> ChooseOutput(mut AudioRuntime audio, const u32 index)
 }
 ```
 
-Selecting before startup or while suspended stores a preference. Device discovery and playback use the same backend selection. A failed endpoint open on that backend is reported to the caller. A live switch opens the candidate in silence. It becomes the only reader of the output ring after the old callbacks have stopped. A failed switch leaves the current output and preference in place. For exclusive devices that cannot open concurrently, call `suspendDevice()`, select, then `resumeDevice()`.
+Selecting before startup or while suspended stores a preference. A live switch opens the candidate in silence and gives it the output ring only after the old callbacks have stopped. A failed explicit switch leaves the working output and preference in place. For exclusive devices that cannot open concurrently, call `suspendDevice()`, select, then `resumeDevice()`. Selecting 0 during fallback clears the old preference.
+
+Read `deviceStatus()` for the state, last error, requested and active route IDs, failure, recovery and reroute counts. During playback a nonzero `requestedDevice` and an `activeDevice` of 0 mean that the system default is serving as the fallback. The runtime recognizes a returning preference by its backend and native endpoint ID. Refresh the device list before presenting a new choice to the user.
 
 ### Handle interruption
 
-`suspendDevice()` releases the device and retains the mixer, voices, stream lanes and effects. The worker fills the remaining space in the output ring, then waits. The render clock stops advancing when the ring is full. `resumeDevice()` opens playback again. `reopenDevice()` explicitly closes and reopens the current route.
+A device worker owns the live backend. It checks for stopped or stalled playback, reacts to route notifications and scans for endpoint changes every half second during playback. Failed reopen attempts back off from 250 ms to four seconds. `Frame` calls `serviceDevice()` to collect an outage report once per loss. Automatic recovery continues independently of frame updates. Explicit requests such as `selectDevice()` and `reopenDevice()` wait for their result.
 
-The frame module calls `serviceDevice()` during updates. Standalone users should service the runtime regularly while `active()` is true, including when `running()` is false. Device notifications only update atomic flags. The control thread handles interruption, backend stops and a two-second stall in output consumption. Recovery tries the selected endpoint and then the system default. Failed attempts back off from 250 ms to four seconds. An explicit suspension stays suspended. The mixer keeps its clock, handles, queued commands, bus graph and diagnostics across recovery.
+While there is no output, the mixing thread drains the ring at the sample rate. Voice cursors, effects, fades and scheduled actions continue. Short sounds can finish while disconnected. Buffered outage audio is cleared before playback resumes. Keep servicing streamed sources and collecting finished voices as usual.
 
-Read `deviceStatus()` for the state, last error, requested and active route IDs, failed attempts, successful reopens and backend reroutes. A nonzero requested ID with active ID 0 during playback means the system default is serving as the fallback. Select the preferred device again when available or call `reopenDevice()`.
+Use `suspendDevice()` to pause deliberately. It releases the device and retains the mixer, voices, stream lanes and effects. The render clock stops once the worker fills the available ring space. `resumeDevice()` tries the selected endpoint and then the default. `reopenDevice()` explicitly closes and reopens the current route.
 
 ## Timing and shutdown
 
@@ -981,6 +995,6 @@ The unit suites and the pipeline integration test need no device. They check gra
 NWB_AUDIO_SMOKE_TONE=1 ctest --preset linux-clang-dbg -R '^nwb_audio_device_smoke$' --output-on-failure
 ```
 
-On Linux, `nwb_audio_device_recovery` runs its own PipeWire session inside a temporary runtime directory with policy-only WirePlumber. It tests startup without a server, two virtual playback devices, switching, suspension and a server outage. Run it with `ctest --preset linux-clang-dbg -R '^nwb_audio_device_recovery$' --output-on-failure`. It skips if the PipeWire server, PulseAudio clients, `dbus-run-session` or WirePlumber profile support is unavailable.
+On Linux, `nwb_audio_device_recovery` runs its own PipeWire session inside a temporary runtime directory with policy-only WirePlumber. It tests startup without a server and with zero outputs, individual device removal and return, default changes, preference restoration, suspension and server loss. It checks the actual output stream destination with automatic stream migration disabled. Run it with `ctest --preset linux-clang-dbg -R '^nwb_audio_device_recovery$' --output-on-failure`. It skips if the PipeWire server, PulseAudio clients, `dbus-run-session` or WirePlumber profile support is unavailable.
 
 For a silent switch test with two available playback endpoints, set `NWB_AUDIO_SMOKE_SWITCH=1` and run `audio_device_smoke`. The test uses both endpoints and then the default. Run `AudioDevice.DeviceChanges*` with `NWB_AUDIO_SMOKE_RECOVERY=1` to check recovery by interrupting and restoring a test audio server within 15 seconds. Run `AudioDevice.RecoverableStartup*` with `NWB_AUDIO_SMOKE_STARTUP=1` to start without a device and make one available within ten seconds. Use a private audio server for these outage checks. Keep `NWB_AUDIO_SMOKE_TONE` unset.

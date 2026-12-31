@@ -262,6 +262,29 @@ class ParticleGpuBuffers<S> : NoCopy{
         return output.prepare(device, count);
     }
 
+    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const Span<f32x3u> previous){
+        mut Device device = this.scope.graphics().getDevice();
+        mut ParticleGpuFrame<S> output = this.target();
+        output.trailSegments = 0u;
+        if(segments == 0u || output.count == 0u){
+            if(output.trail.valid())
+                output.trail.release(device.getDescriptorHeap());
+            return true;
+        }
+        mut ParticleGpuFrame<S> input = this.current();
+        if(!input.trail.valid()){
+            if(!input.trail.resizeForOverwrite(device, Max<usize>(1u, previous.size()), s_ParticleTrailBuffer))
+                return false;
+            if(!previous.empty() && !input.trail.setCpuData(previous))
+                return false;
+            input.trailSegments = previousSegments;
+        }
+        if(!output.trail.resizeForOverwrite(device, cast<usize>(segments) * output.count, s_ParticleTrailBuffer))
+            return false;
+        output.trailSegments = segments;
+        return true;
+    }
+
     public b8 submit(mut GpuGraphComputeBatch batch, const b8 profiling){
         this.onGpu = batch.lastOutcome() == GpuDispatchOutcome::GpuScheduled;
         if(this.onGpu){

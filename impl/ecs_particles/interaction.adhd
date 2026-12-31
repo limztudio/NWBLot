@@ -55,9 +55,9 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
             this.clear();
             return true;
         }
-        this.m_cpu.prepare(plan.work, plan.work);
+        this.m_cpu.prepare(plan, plan.work, plan.work);
         this.m_paths.resize(plan.work);
-        this.m_cpu.trace(plan);
+        const u32 segments = plan.trailSegments;
         for(usize g = 0u; g < plan.groups.size(); ++g){
             const NwbParticleGroup group = plan.groups[g];
             u32 end = plan.work;
@@ -66,12 +66,12 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
             const u32 count = end - group.first;
             if(count >= s_ParticleParallelWork){
                 parallel_for(u32 offset = 0u; offset < count; ++offset){
-                    this.integrate(group, offset, dt);
+                    this.integrate(group, offset, dt, segments);
                 }
             }
             else{
                 for(u32 offset = 0u; offset < count; ++offset)
-                    this.integrate(group, offset, dt);
+                    this.integrate(group, offset, dt, segments);
             }
         }
         if(this.m_query.valid()){
@@ -82,7 +82,7 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
                 return false;
         }
         this.resolve(plan, stats);
-        this.m_cpu.commit();
+        this.m_cpu.commit(segments);
         this.m_pending = true;
         stats.cpuParticles += plan.work;
         return true;
@@ -121,7 +121,7 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
     }
 
 
-    private void integrate(const NwbParticleGroup group, const u32 offset, const f32 dt){
+    private void integrate(const NwbParticleGroup group, const u32 offset, const f32 dt, const u32 segments){
         const u32 index = group.first + offset;
         const Program program = Program();
         Particle p;
@@ -135,6 +135,22 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
         ParticleTravel path;
         path.start = p.position;
         path.terminal = group.destination == u32.max;
+        if(!path.terminal && segments != 0u){
+            const usize target = cast<usize>(group.destination + offset) * segments;
+            this.m_cpu.nextTrail[target] = path.start;
+            u32 retained = 0u;
+            f32x3u tail = path.start;
+            if(group.source != u32.max && this.m_cpu.trailSegments != 0u){
+                const usize first = cast<usize>(group.source + offset) * this.m_cpu.trailSegments;
+                retained = Min(this.m_cpu.trailSegments, segments - 1u);
+                for(u32 i = 0u; i < retained; ++i){
+                    tail = this.m_cpu.trail[first + i];
+                    this.m_cpu.nextTrail[target + 1u + i] = tail;
+                }
+            }
+            for(u32 i = retained + 1u; i < segments; ++i)
+                this.m_cpu.nextTrail[target + i] = tail;
+        }
         ParticleEvents<E> events;
         path.seconds = NwbUpdateParticle<S, E, Program>(group, dt, program, p, state, events);
         path.end = p.position;
@@ -176,7 +192,7 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
                 if(kept != original){
                     const usize length = plan.trailSegments;
                     for(usize k = 0u; k < length; ++k)
-                        this.m_cpu.trail[kept * length + k] = this.m_cpu.trail[original * length + k];
+                        this.m_cpu.nextTrail[kept * length + k] = this.m_cpu.nextTrail[original * length + k];
                 }
                 ++kept;
             }
@@ -190,7 +206,7 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
         plan.survivors = kept;
         this.m_cpu.next.resize(kept);
         this.m_cpu.nextStates.resize(kept);
-        this.m_cpu.trail.resize(cast<usize>(kept) * plan.trailSegments);
+        this.m_cpu.nextTrail.resize(cast<usize>(kept) * plan.trailSegments);
     }
 
 

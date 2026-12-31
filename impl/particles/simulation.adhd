@@ -71,17 +71,16 @@ f32 NwbUpdateParticle<S, E, Program : IParticleProgram<S, E>>(const NwbParticleG
     return stepTime;
 }
 
-void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
+f32x3u NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     const u32 index,
     const f32 dt,
-    const GpuSpan<NwbParticleGroup> groups,
+    const NwbParticleGroup group,
     const GpuSpan<Particle> previous,
     const GpuSpan<S> previousStates,
     mut GpuSpan<Particle> particles,
     mut GpuSpan<S> states,
     mut ParticleEvents<E> events
 ){
-    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     const u32 offset = index - group.first;
     const Program program = Program();
     Particle p;
@@ -93,52 +92,38 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
         p = previous[group.source + offset];
         state = previousStates[group.source + offset];
     }
+    const f32x3u start = p.position;
     NwbUpdateParticle<S, E, Program>(group, dt, program, p, state, events);
     if(group.destination != u32.max){
         ++p.step;
         particles[group.destination + offset] = p;
         states[group.destination + offset] = state;
     }
+    return start;
+}
+
+void NwbRecordParticleTrail(const NwbParticleGroup group, const u32 offset, const f32x3u start, const u32 segments, const u32 previousSegments, const GpuSpan<f32x3u> previousTrail, mut GpuSpan<f32x3u> trail){
+    if(group.destination == u32.max)
+        return;
+    const u32 target = (group.destination + offset) * segments;
+    trail[target] = start;
+    u32 retained = 0u;
+    f32x3u tail = start;
+    if(group.source != u32.max && previousSegments != 0u){
+        const u32 first = (group.source + offset) * previousSegments;
+        retained = Min(previousSegments, segments - 1u);
+        for(u32 i = 0u; i < retained; ++i){
+            tail = previousTrail[first + i];
+            trail[target + 1u + i] = tail;
+        }
+    }
+    for(u32 i = retained + 1u; i < segments; ++i)
+        trail[target + i] = tail;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[gpu_kernel]
-void NwbParticleTrace(
-    const u32 segments,
-    const u32 previousSegments,
-    const GpuSpan<NwbParticleGroup> groups,
-    const GpuSpan<Particle> previous,
-    const GpuSpan<f32x3u> previousTrail,
-    out GpuSpan<f32x3u> trail
-){
-    const u32 index = GpuIndex();
-    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
-    if(group.destination == u32.max)
-        return;
-    const u32 offset = index - group.first;
-    const u32 target = (group.destination + offset) * segments;
-    if(group.source == u32.max){
-        const f32x3u origin = f32x3u(VectorSingle(group.origin));
-        for(u32 i = 0u; i < segments; ++i)
-            trail[target + i] = origin;
-        return;
-    }
-
-    const u32 source = group.source + offset;
-    const f32x3u point = previous[source].position;
-    trail[target] = point;
-    const u32 retained = Min(previousSegments, segments - 1u);
-    for(u32 i = 0u; i < retained; ++i)
-        trail[target + 1u + i] = previousTrail[source * previousSegments + i];
-    f32x3u tail = point;
-    if(retained > 0u)
-        tail = previousTrail[source * previousSegments + retained - 1u];
-    for(u32 i = retained + 1u; i < segments; ++i)
-        trail[target + i] = tail;
-}
 
 [gpu_kernel]
 void NwbParticleStep<S, E, Program : IParticleProgram<S, E>>(
@@ -152,16 +137,63 @@ void NwbParticleStep<S, E, Program : IParticleProgram<S, E>>(
     out GpuSpan<u32> counts
 ){
     const u32 index = GpuIndex();
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     ParticleEvents<E> events;
-    NwbAdvanceParticle<S, E, Program>(index, dt, groups, previous, previousStates, particles, states, events);
+    NwbAdvanceParticle<S, E, Program>(index, dt, group, previous, previousStates, particles, states, events);
     payloads[index] = events.payload;
     counts[index] = events.count;
 }
 
 [gpu_kernel]
 void NwbParticleMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(const f32 dt, const GpuSpan<NwbParticleGroup> groups, const GpuSpan<Particle> previous, const GpuSpan<S> previousStates, out GpuSpan<Particle> particles, out GpuSpan<S> states){
+    const u32 index = GpuIndex();
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
     ParticleEvents<NoParticleEvent> events;
-    NwbAdvanceParticle<S, NoParticleEvent, Program>(GpuIndex(), dt, groups, previous, previousStates, particles, states, events);
+    NwbAdvanceParticle<S, NoParticleEvent, Program>(index, dt, group, previous, previousStates, particles, states, events);
+}
+
+[gpu_kernel]
+void NwbParticleTrailStep<S, E, Program : IParticleProgram<S, E>>(
+    const f32 dt,
+    const GpuSpan<NwbParticleGroup> groups,
+    const GpuSpan<Particle> previous,
+    const GpuSpan<S> previousStates,
+    out GpuSpan<Particle> particles,
+    out GpuSpan<S> states,
+    out GpuSpan<E> payloads,
+    out GpuSpan<u32> counts,
+    const u32 segments,
+    const u32 previousSegments,
+    const GpuSpan<f32x3u> previousTrail,
+    out GpuSpan<f32x3u> trail
+){
+    const u32 index = GpuIndex();
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
+    ParticleEvents<E> events;
+    const f32x3u start = NwbAdvanceParticle<S, E, Program>(index, dt, group, previous, previousStates, particles, states, events);
+    NwbRecordParticleTrail(group, index - group.first, start, segments, previousSegments, previousTrail, trail);
+    payloads[index] = events.payload;
+    counts[index] = events.count;
+}
+
+[gpu_kernel]
+void NwbParticleTrailMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(
+    const f32 dt,
+    const GpuSpan<NwbParticleGroup> groups,
+    const GpuSpan<Particle> previous,
+    const GpuSpan<S> previousStates,
+    out GpuSpan<Particle> particles,
+    out GpuSpan<S> states,
+    const u32 segments,
+    const u32 previousSegments,
+    const GpuSpan<f32x3u> previousTrail,
+    out GpuSpan<f32x3u> trail
+){
+    const u32 index = GpuIndex();
+    const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
+    ParticleEvents<NoParticleEvent> events;
+    const f32x3u start = NwbAdvanceParticle<S, NoParticleEvent, Program>(index, dt, group, previous, previousStates, particles, states, events);
+    NwbRecordParticleTrail(group, index - group.first, start, segments, previousSegments, previousTrail, trail);
 }
 
 
@@ -169,8 +201,8 @@ void NwbParticleMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(const 
 
 
 #define NWB_PARTICLE_DATA(T) static_assert(is_trivially_copyable<T>() && is_standard_layout<T>(), "Particle state and event types must be plain, fixed-size values");
-#define NWB_PARTICLE_PROGRAM(P, S, E) NWB_PARTICLE_DATA(S) NWB_PARTICLE_DATA(E) gpu_instantiate NwbParticleStep<S, E, P>;
-#define NWB_PARTICLE_MOTION(P, S) NWB_PARTICLE_DATA(S) gpu_instantiate NwbParticleMotion<S, P>;
+#define NWB_PARTICLE_PROGRAM(P, S, E) NWB_PARTICLE_DATA(S) NWB_PARTICLE_DATA(E) gpu_instantiate NwbParticleStep<S, E, P>; gpu_instantiate NwbParticleTrailStep<S, E, P>;
+#define NWB_PARTICLE_MOTION(P, S) NWB_PARTICLE_DATA(S) gpu_instantiate NwbParticleMotion<S, P>; gpu_instantiate NwbParticleTrailMotion<S, P>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

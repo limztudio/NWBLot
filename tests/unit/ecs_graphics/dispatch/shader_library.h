@@ -26,11 +26,11 @@ class CompiledTestShaderLibraryView;
 
 class CompiledTestShaderLibrary final : NoCopy{
 public:
-    explicit CompiledTestShaderLibrary(const AStringView moduleName, const AStringView root = NWB_ECS_GRAPHICS_TEST_SHADER_ROOT, const AStringView directory = NWB_ECS_GRAPHICS_TEST_SHADER_DIR)
+    explicit CompiledTestShaderLibrary(const AStringView moduleName)
         : m_arena(Name("tests/unit/ecs_graphics/slang_compile"))
         , m_entryNamesById(0u, Hasher<Name>(), EqualTo<Name>(), m_arena)
     {
-        const AString<Core::Alloc::ScratchArena> slangiDir(directory, m_arena);
+        const AString<Core::Alloc::ScratchArena> slangiDir(NWB_ECS_GRAPHICS_TEST_SHADER_DIR, m_arena);
         AString<Core::Alloc::ScratchArena> slangiGeneric(slangiDir, m_arena);
         slangiGeneric.append("/").append(moduleName).append(".adhd.slangi");
         const AString<Core::Alloc::ScratchArena> module(moduleName, m_arena);
@@ -101,7 +101,7 @@ public:
                 if(!epName || epName[0] == '\0')
                     continue;
                 AString<Core::Alloc::ScratchArena> fullAssetName(m_arena);
-                fullAssetName.assign(root).append("/").append(moduleName).append("/");
+                fullAssetName.assign(NWB_ECS_GRAPHICS_TEST_SHADER_ROOT "/").append(moduleName).append("/");
                 fullAssetName.append(epName);
                 m_entryNamesById.emplace(Name(fullAssetName.c_str()), AString<Core::Alloc::ScratchArena>(epName, m_arena));
             }
@@ -117,8 +117,6 @@ public:
 
 public:
     [[nodiscard]] CompiledTestShaderLibraryView view()const noexcept;
-
-    [[nodiscard]] b8 contains(const Name& shaderId)const noexcept(noexcept(m_entryNamesById.contains(shaderId))){ return m_entryNamesById.contains(shaderId); }
 
     [[nodiscard]] b8 initialized()const noexcept{
         return m_session && m_module != nullptr;
@@ -205,8 +203,6 @@ public:
 
 
 public:
-    [[nodiscard]] b8 contains(const Name& shaderId)const noexcept(noexcept(m_lib->contains(shaderId))){ return m_lib && m_lib->contains(shaderId); }
-
     [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(Core::GraphicsBackend::Device& device, const Core::BindingLayoutHandle& pushLayout, const Name& shaderId, const b8 includeAccelStruct)const{
         return m_lib ? m_lib->createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct) : Core::ComputePipelineHandle();
     }

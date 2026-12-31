@@ -125,11 +125,13 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     return false;
                 this.m_cpu.payloads.resize(eventSlots);
                 this.m_cpu.counts.resize(eventSlots);
-                if(gpu.begin(plan.survivors, Span<Particle>(this.m_cpu.current), Span<S>(this.m_cpu.states))){
-                    const u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
+                if(gpu.begin(plan.survivors, Span<Particle>(this.m_cpu.current), Span<S>(this.m_cpu.states)) && gpu.prepareTrail(plan.trailSegments, this.m_cpu.trailSegments, Span<f32x3u>(this.m_cpu.trail))){
+                    u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
+                    if(gpu.target().trailSegments != 0u)
+                        upload += gpu.current().trail.pendingUploadBytes();
                     GpuGraphComputeBatch batch(gpu.scope.prepareBatch());
                     if(this.m_driver.runAuto(plan, dt, batch, gpu, this.m_cpu)){
-                        if(!this.trace(plan, gpu, batch, stats) || !gpu.submit(batch, compute.value().profiling))
+                        if(!gpu.submit(batch, compute.value().profiling))
                             return false;
                         this.m_cpu.current.clear();
                         this.m_cpu.states.clear();
@@ -149,10 +151,9 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         }
         if(!this.detach())
             return false;
-        this.m_cpu.prepare(plan.survivors, eventSlots);
+        this.m_cpu.prepare(plan, plan.survivors, eventSlots);
         this.m_driver.runCpu(plan, dt, this.m_cpu);
-        this.m_cpu.trace(plan);
-        this.m_cpu.commit();
+        this.m_cpu.commit(plan.trailSegments);
         stats.cpuParticles += plan.work;
         this.m_pending = eventSlots != 0u;
         return true;
@@ -264,41 +265,6 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         this.m_cpu.clearTrail();
     }
 
-
-    private b8 trace(const ParticleBatchPlan plan, mut ParticleGpuBuffers<S> gpu, mut GpuGraphComputeBatch batch, mut ParticleStatistics stats){
-        mut ParticleGpuFrame<S> output = gpu.target();
-        output.trailSegments = 0u;
-        if(plan.trailSegments == 0u || plan.survivors == 0u){
-            if(output.trail.valid())
-                output.trail.release(gpu.scope.graphics().getDevice().getDescriptorHeap());
-            return true;
-        }
-        mut Device device = gpu.scope.graphics().getDevice();
-        mut ParticleGpuFrame<S> input = gpu.current();
-        if(!input.trail.valid()){
-            if(!input.trail.resizeForOverwrite(device, Max<usize>(1u, this.m_cpu.trail.size()), s_ParticleTrailBuffer))
-                return false;
-            if(!this.m_cpu.trail.empty() && !input.trail.setCpuData(Span<f32x3u>(this.m_cpu.trail)))
-                return false;
-            input.trailSegments = this.m_cpu.trailSegments;
-        }
-        const usize count = cast<usize>(plan.trailSegments) * plan.survivors;
-        if(!output.trail.resizeForOverwrite(device, count, s_ParticleTrailBuffer))
-            return false;
-        if(batch.lastOutcome() == GpuDispatchOutcome::GpuScheduled){
-            const u64 upload = input.trail.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
-            if(!GpuGraphDispatch(batch, NwbParticleTrace, plan.work, plan.trailSegments, input.trailSegments, plan.groups, input.particles.gpuSpan(), input.trail, output.trail))
-                return false;
-            stats.uploadBytes += upload;
-        }
-        else{
-            if(!input.trail.syncFromGpu())
-                return false;
-            TraceParticlesOnCpu(plan, input.trailSegments, Span<Particle>(input.particles.readCpu()), Span<f32x3u>(input.trail.readCpu()), output.trail.acquireCpuWrite(true));
-        }
-        output.trailSegments = plan.trailSegments;
-        return true;
-    }
 
     private Driver m_driver;
     private ParticleCpuBuffers<S, E> m_cpu;

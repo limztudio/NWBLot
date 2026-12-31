@@ -38,30 +38,13 @@ class ParticleBatchPlan{
     public u32 survivors = 0u;
 }
 
-void TraceParticlesOnCpu(const ParticleBatchPlan plan, const u32 previousSegments, const Span<Particle> particles, const Span<f32x3u> previous, mut Vector<f32x3u> trail){
-    if(plan.work >= s_ParticleParallelWork)
-        GpuRunCpuParallel(NwbParticleTrace, plan.work, plan.trailSegments, previousSegments, plan.groups, particles, previous, trail);
-    else
-        GpuRunCpu(NwbParticleTrace, plan.work, plan.trailSegments, previousSegments, plan.groups, particles, previous, trail);
-}
-
 class ParticleCpuBuffers<S, E>{
-    public void prepare(const u32 survivors, const u32 eventSlots){
-        this.next.resize(survivors);
-        this.nextStates.resize(survivors);
+    public void prepare(const ParticleBatchPlan plan, const u32 particles, const u32 eventSlots){
+        this.next.resize(particles);
+        this.nextStates.resize(particles);
+        this.nextTrail.resize(cast<usize>(plan.trailSegments) * plan.survivors);
         this.payloads.resize(eventSlots);
         this.counts.resize(eventSlots);
-    }
-
-    public void trace(const ParticleBatchPlan plan){
-        if(plan.trailSegments == 0u || plan.survivors == 0u){
-            this.clearTrail();
-            return;
-        }
-        this.nextTrail.resize(cast<usize>(plan.trailSegments) * plan.survivors);
-        TraceParticlesOnCpu(plan, this.trailSegments, Span<Particle>(this.current), Span<f32x3u>(this.trail), this.nextTrail);
-        this.trail.swap(this.nextTrail);
-        this.trailSegments = plan.trailSegments;
     }
 
     public void clearTrail(){
@@ -70,9 +53,15 @@ class ParticleCpuBuffers<S, E>{
         this.trailSegments = 0u;
     }
 
-    public void commit(){
+    public void commit(const u32 segments){
         this.current.swap(this.next);
         this.states.swap(this.nextStates);
+        if(this.nextTrail.empty())
+            this.clearTrail();
+        else{
+            this.trail.swap(this.nextTrail);
+            this.trailSegments = segments;
+        }
     }
 
 
@@ -99,10 +88,28 @@ class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDri
     public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
+        if(output.trailSegments != 0u)
+            return GpuDispatchAuto(batch, NwbParticleTrailStep<S, E, Program>,
+                plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts,
+                output.trailSegments, input.trailSegments, input.trail, output.trail
+            );
         return GpuDispatchAuto(batch, NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const override{
+        if(!buffers.nextTrail.empty()){
+            if(plan.work >= s_ParticleParallelWork)
+                GpuRunCpuParallel(NwbParticleTrailStep<S, E, Program>,
+                    plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts,
+                    plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail
+                );
+            else
+                GpuRunCpu(NwbParticleTrailStep<S, E, Program>,
+                    plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts,
+                    plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail
+                );
+            return;
+        }
         if(plan.work >= s_ParticleParallelWork)
             GpuRunCpuParallel(NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts);
         else
@@ -116,10 +123,19 @@ class ParticleMotionDriver<S, Program : IParticleProgram<S, NoParticleEvent>> : 
     public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
+        if(output.trailSegments != 0u)
+            return GpuDispatchAuto(batch, NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, output.trailSegments, input.trailSegments, input.trail, output.trail);
         return GpuDispatchAuto(batch, NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
+        if(!buffers.nextTrail.empty()){
+            if(plan.work >= s_ParticleParallelWork)
+                GpuRunCpuParallel(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail);
+            else
+                GpuRunCpu(NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, plan.trailSegments, buffers.trailSegments, buffers.trail, buffers.nextTrail);
+            return;
+        }
         if(plan.work >= s_ParticleParallelWork)
             GpuRunCpuParallel(NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates);
         else

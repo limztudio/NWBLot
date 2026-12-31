@@ -16,9 +16,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("NWB_PARTICLE_KERNEL_DIR")]
-extern const StringView s_ParticleKernelDir;
-
 const Name s_GpuImpact = "particles/impact";
 const Name s_GpuDrift = "particles/drift";
 const Name s_GpuFlash = "particles/flash";
@@ -89,25 +86,9 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
     {
         HeadlessGraphicsRuntimeFixture fixture;
         ASSERT_TRUE(fixture.initialized());
-        mut Device device = fixture.device();
-        CompiledTestShaderLibrary programs("programs");
-        CompiledTestShaderLibrary shared("simulation", "impl/particles", s_ParticleKernelDir);
-        ASSERT_TRUE(programs.initialized() && shared.initialized());
         GpuKernelPipelineCache cache(fixture.graphics());
-        ASSERT_TRUE(cache.beginFrame() && cache.ensureBindingLayout());
-        const CompiledTestShaderLibraryView programView = programs.view();
-        const CompiledTestShaderLibraryView kernelView = shared.view();
-        const BindingLayoutHandle layout = cache.pushBindingLayout();
-        cache.setAutoAcquire(lambda[mut device, const layout, const programView, const kernelView](const Name shader, const StringView variant, const b8 accel, const ShaderLoadOptions options) -> Expected<ComputePipelineHandle>{
-            ComputePipelineHandle pipeline;
-            if(kernelView.contains(shader))
-                pipeline = kernelView.createBindlessComputePipeline(device, layout, shader, accel);
-            else
-                pipeline = programView.createBindlessComputePipeline(device, layout, shader, accel);
-            if(!pipeline.valid())
-                return MakeUnexpected(Failure());
-            return pipeline;
-        });
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
         EcsTestWorld test;
         mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
         ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
@@ -174,6 +155,69 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
         ASSERT_EQ(streams[0u].hostTrail.size(), s_ParticleDispatchWork * 2u);
         EXPECT_EQ(streams[0u].hostTrail[0u].x, 2.0f);
         EXPECT_EQ(streams[0u].hostTrail.back().z, 2.0f);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyTrailStartsAtAuthoredSpawn(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        const Array<u32, 2u> sizes(2u, s_WaveTail);
+        for(const u32 count : sizes){
+            EcsTestWorld test;
+            mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+            ASSERT_TRUE(system.registerMotion<f32, OffsetDrift>(s_GpuDrift));
+            ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+            ASSERT_TRUE(system.setTrail(s_GpuDrift, 1u));
+            const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuDrift, 2.0f);
+            const Optional<mut ParticleEmitterComponent> found = test.world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+            ASSERT_TRUE(found.has_value());
+            found.value().burstCount = count;
+            found.value().burstOnStart = true;
+            ASSERT_TRUE(system.prepareTick());
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            EXPECT_EQ(system.statistics().births, count);
+            ASSERT_TRUE(system.setTrail(s_GpuDrift, 4u));
+            ASSERT_TRUE(system.prepareTick());
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            EXPECT_EQ(system.statistics().births, 0u);
+            EXPECT_EQ(system.statistics().alive, count);
+            EXPECT_EQ(system.statistics().readbackBytes, 0u);
+            EXPECT_EQ(system.statistics().failedBatches, 0u);
+            if(count == s_WaveTail){
+                EXPECT_EQ(system.statistics().gpuParticles, count);
+                EXPECT_EQ(system.statistics().uploadBytes, size_of<NwbParticleGroup>());
+            }
+            else{
+                EXPECT_EQ(system.statistics().cpuParticles, count);
+                EXPECT_EQ(system.statistics().uploadBytes, 0u);
+            }
+            ASSERT_TRUE(system.detachGraphics());
+            Vector<ParticleDrawStream> streams;
+            system.collectDrawStreams(streams);
+            ASSERT_EQ(streams.size(), 1u);
+            ASSERT_EQ(streams[0u].hostTrail.size(), count * 4u);
+            EXPECT_EQ(streams[0u].host[0u].position.y, 3.0f);
+            EXPECT_EQ(streams[0u].hostTrail[0u].y, 2.0f);
+            EXPECT_EQ(streams[0u].hostTrail[1u].y, 1.0f);
+            EXPECT_EQ(streams[0u].hostTrail[3u].y, 1.0f);
+            EXPECT_EQ(streams[0u].hostTrail.back().x, cast<f32>(count + 1u));
+            EXPECT_EQ(streams[0u].hostTrail.back().z, 3.0f);
+            streams.clear();
+            ASSERT_TRUE(system.setTrail(s_GpuDrift, 2u));
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            system.collectDrawStreams(streams);
+            ASSERT_EQ(streams.size(), 1u);
+            ASSERT_EQ(streams[0u].hostTrail.size(), count * 2u);
+            EXPECT_EQ(streams[0u].hostTrail[0u].y, 3.0f);
+            EXPECT_EQ(streams[0u].hostTrail.back().y, 2.0f);
+        }
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }
@@ -585,6 +629,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 
 NWB_ADHD_GTEST(Particles, RejectedQueryDiscardsUncommittedMessages, VerifyRejectedQueryDiscardsUncommittedMessages)
 NWB_ADHD_GTEST(ParticleDispatch, TrailHistorySurvivesDeviceChangesAndRetirement, VerifyTrailHistorySurvivesDeviceChangesAndRetirement)
+NWB_ADHD_GTEST(ParticleDispatch, TrailStartsAtAuthoredSpawn, VerifyTrailStartsAtAuthoredSpawn)
 NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, VerifyPositionedGpuBurstsRetainCommittedEvents)
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
 NWB_ADHD_GTEST(ParticleDispatch, SparseReadbackSurvivesResizeAndExplicitSnapshot, VerifySparseReadbackSurvivesResizeAndExplicitSnapshot)

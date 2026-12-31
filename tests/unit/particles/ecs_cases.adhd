@@ -128,7 +128,8 @@ void VerifyInteractiveRetirementPreservesEventsAndNeighborState(){
 void VerifyInteractiveParallelMotionCompactsStableIds(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
-    ASSERT_TRUE(system.registerInteractive<f32, NoParticleEvent, Drift, KeepEveryThird>(s_Drift));
+    ASSERT_TRUE(system.registerInteractive<f32, NoParticleEvent, OffsetDrift, KeepEveryThird>(s_Drift));
+    ASSERT_TRUE(system.setTrail(s_Drift, 2u));
     Entity entity = test.world.createEntity();
     const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
     const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
@@ -143,8 +144,15 @@ void VerifyInteractiveParallelMotionCompactsStableIds(){
     Vector<Particle> snapshot;
     ASSERT_TRUE(system.copyParticles(s_Drift, snapshot));
     ASSERT_EQ(snapshot.size(), 4096u);
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    ASSERT_EQ(streams[0u].hostTrail.size(), snapshot.size() * 2u);
     for(usize i = 0u; i < snapshot.size(); ++i){
         EXPECT_EQ(snapshot[i].id, i * 3u + 1u);
+        EXPECT_EQ(streams[0u].hostTrail[i * 2u].y, 1.75f);
+        EXPECT_EQ(streams[0u].hostTrail[i * 2u + 1u].y, 1.0f);
+        EXPECT_EQ(streams[0u].hostTrail[i * 2u + 1u].x, cast<f32>(snapshot[i].id + 2u));
         EXPECT_EQ(snapshot[i].size, 2.0f);
         EXPECT_EQ(snapshot[i].step, 2u);
     }

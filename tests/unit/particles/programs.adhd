@@ -50,6 +50,18 @@ class Flash : IParticleProgram<u32, Pulse>{
     }
 }
 
+class OffsetDrift : IParticleProgram<f32, NoParticleEvent>{
+    public void spawn(mut Particle p, mut f32 state, const ParticleSpawn birth)const override{
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + VectorSingle(cast<f32>(p.id) + 2.0f, 1.0f, 3.0f, 0.0f));
+        state = birth.speed;
+    }
+
+    public void update(mut Particle p, mut f32 state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + VectorSingle(0.0f, state * dt, 0.0f, 0.0f));
+        p.size = state * p.normalizedAge;
+    }
+}
+
 class Drift : IParticleProgram<f32, NoParticleEvent>{
     public void spawn(mut Particle p, mut f32 state, const ParticleSpawn birth)const override{
         state = birth.speed;
@@ -66,6 +78,7 @@ class Drift : IParticleProgram<f32, NoParticleEvent>{
 
 NWB_PARTICLE_PROGRAM(Impact, ImpactState, Shake)
 NWB_PARTICLE_PROGRAM(Flash, u32, Pulse)
+NWB_PARTICLE_MOTION(OffsetDrift, f32)
 NWB_PARTICLE_MOTION(Drift, f32)
 
 

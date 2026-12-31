@@ -42,7 +42,7 @@ class Spark : IParticleProgram<SparkState, CameraShake>{
 NWB_PARTICLE_PROGRAM(Spark, SparkState, CameraShake)
 ```
 
-For motion alone, implement `IParticleProgram<State, NoParticleEvent>` and declare `NWB_PARTICLE_MOTION(Program, State)`. This removes both event buffers from the kernel. Define each specialization once in the file that owns the project program.
+For motion alone, implement `IParticleProgram<State, NoParticleEvent>` and declare `NWB_PARTICLE_MOTION(Program, State)`. This removes both event buffers from the kernel. Define each specialization once in the file that owns the project program. Each declaration produces an ordinary kernel and a trail kernel. The runtime selects the variant from the program's current rendering settings.
 
 ## Run emitters in a world
 
@@ -211,9 +211,9 @@ CPU batches stage the sprite data for drawing. Resident batches expose the exist
 
 ### Trails
 
-Call `particles.setTrail(program, segments)` with 1 to 32 segments. The system records the spawn position and then the previous position at each positive simulation step, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. History retires with its particle. Select a mesh or billboard to disable trails.
+Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first segment starts at the position set by the project's `spawn` callback. Each positive simulation step records the previous position, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. History retires with its particle. Select a mesh or billboard to disable trails.
 
-The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail kernel](../impl/particles/simulation.adhd) follows the simulation's placement and uses the same source and destination ranges. A device-resident draw consumes the history buffer directly.
+The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail variants](../impl/particles/simulation.adhd) write history in the simulation kernel, sharing its group lookup and dispatch. Programs without active trails use the ordinary variant. A device-resident draw consumes the history buffer directly.
 
 ### Mesh particles
 

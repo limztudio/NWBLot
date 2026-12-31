@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/particles/program.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbParticleVertex{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "One", dst = "One", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")]
+class NwbParticleBillboardPipeline{
+    public NwbParticleVertex vertex([semantic("SV_VertexID")] const u32 vertexId, [semantic("SV_InstanceID")] const u32 instanceId, const MatrixSingle worldToClip, const VectorSingle scale, const GpuSpan<Particle> particles){
+        const Particle p = particles[instanceId];
+        f32 x = -1.0f;
+        f32 y = -1.0f;
+        if(vertexId == 1u || vertexId == 4u || vertexId == 5u)
+            x = 1.0f;
+        if(vertexId == 2u || vertexId == 3u || vertexId == 5u)
+            y = 1.0f;
+        const f32 cosine = Cos(p.rotation);
+        const f32 sine = Sin(p.rotation);
+        const VectorSingle horizontal(cosine, sine, 0.0f, 0.0f);
+        const VectorSingle vertical(-sine, cosine, 0.0f, 0.0f);
+        const VectorSingle center = Mul(worldToClip, VectorSingle(p.position, 1.0f));
+        const VectorSingle offset = (horizontal * (x * Max(0.0f, p.aspectRatio)) + vertical * y) * scale * Max(0.0f, p.size);
+        NwbParticleVertex output;
+        output.position = f32x4(center + offset);
+        output.color = p.color;
+        output.uv = f32x2u(x, y);
+        return output;
+    }
+
+    public f32x4 fragment(const NwbParticleVertex input){
+        const VectorSingle uv(input.uv.x, input.uv.y, 0.0f, 0.0f);
+        const f32 coverage = Saturate(1.0f - Dot(uv.xy, uv.xy));
+        const f32 core = coverage * coverage;
+        const f32 intensity = core * (0.3f + 0.7f * core) * Saturate(input.color.w);
+        return f32x4(VectorSingle(VectorSingle(input.color).xyz, 0.0f) * intensity);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

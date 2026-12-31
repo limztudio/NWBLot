@@ -217,7 +217,7 @@ The **Params** tab exposes the contact switches above. Enable **XPBD contacts** 
 | W, A, S, D | Move the active controller. Hold S while driving forward to brake, then reverse. |
 | Space | Pause or resume in camera mode, jump as a character, or use the handbrake in a vehicle. |
 | Period | Pause and advance one fixed step. |
-| F, G | Shoot a projectile or trigger an explosion. |
+| F, G | Shoot a projectile or trigger an explosion with [particles and camera shake](docs/particle_system_plan.md). |
 | F1 | Toggle physics outlines in a debug-enabled build. |
 | F5, F9 | Save or load one in-memory physics snapshot for the current scene. |
 | R | Reset the current scene. |

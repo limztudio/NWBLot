@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_particles/system.adhd>
+#include <impl/ecs_particles/render/feature.adhd>
+#include <impl/ecs_render/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +37,37 @@ class ParticleSubsystem : ISubsystem{
         return system.has_value() && system.value().prepareTick();
     }
 
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+        mut World world = context.world();
+        const Optional<mut RendererSystem> renderer = world.borrowSystem<RendererSystem>();
+        if(!renderer.has_value())
+            return true;
+        const Optional<mut ParticleSystem> system = world.borrowSystem<ParticleSystem>();
+        const b8 active = system.has_value() && system.value().statistics().alive > 0u;
+        if(active == this.m_registered)
+            return true;
+        if(active){
+            if(!this.m_feature.valid())
+                this.m_feature = MakeUnique<ParticleRenderer>(world.arena(), system.value(), context.runtime().value().graphics, context.assetManager(), this.m_resolver);
+            if(!this.m_feature.valid() || !renderer.value().addRenderFeature(this.m_feature.deref()))
+                return false;
+        }
+        else if(!renderer.value().removeRenderFeature(this.m_feature.deref()))
+            return false;
+        this.m_registered = active;
+        return true;
+    }
+
     public void deinitialize(mut SubsystemContext context)override{
+        if(this.m_registered){
+            const Optional<mut RendererSystem> renderer = context.world().borrowSystem<RendererSystem>();
+            if(renderer.has_value() && !renderer.value().removeRenderFeature(this.m_feature.deref()))
+                warning("Particle render feature was already removed");
+            this.m_registered = false;
+        }
+        this.m_feature.reset();
         const Optional<mut ParticleSystem> system = context.world().borrowSystem<ParticleSystem>();
         if(system.has_value() && !system.value().detachGraphics())
             warning("Particle subsystem could not recover simulation data during shutdown");
@@ -48,6 +79,8 @@ class ParticleSubsystem : ISubsystem{
     private Optional<mut AssetManager> m_assets;
     private ShaderArchivePathResolver m_resolver;
     private UniquePtr<GpuKernelPipelineCache> m_cache;
+    private UniquePtr<ParticleRenderer> m_feature;
+    private b8 m_registered = false;
 }
 
 

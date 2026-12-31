@@ -53,6 +53,15 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public void collectDrawStreams(mut Vector<ParticleDrawStream> streams){
+        streams.clear();
+        streams.reserve(this.m_bindings.size());
+        for(mut ParticleBinding binding : this.m_bindings){
+            if(binding.plan.survivors > 0u)
+                streams.push_back(binding.batch.deref().drawStream());
+        }
+    }
+
     public const ParticleStatistics statistics()const{ return this.m_statistics; }
 
     public b8 attachGraphics(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache);

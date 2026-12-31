@@ -59,7 +59,10 @@ def run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path) ->
     )
     write_metadata(
         spawner_prefab,
-        'prefab asset;\ntransform_component transform;\nspawner_logic spawner;\nspawner.bullet = "project/prefabs/bullet";\nasset.components = [\n    transform,\n    spawner,\n];\n',
+        'prefab asset;\ntransform_component transform;\nspawner_logic spawner;\nspawner.bullet = "project/prefabs/bullet";\n'
+        'particle_emitter_component sparks;\nsparks.program = "impact/sparks";\nsparks.seed = 4294967295;\n'
+        'particle_emitter_component dust;\ndust.program = "impact/dust";\ndust.rate = 0.5;\n'
+        'asset.components = [transform, spawner, sparks, dust];\n',
     )
     write_metadata(
         unused_prefab,
@@ -89,11 +92,19 @@ def run_prefab_dependency_tests(args: argparse.Namespace, root: pathlib.Path) ->
         SCENE_MAGIC: 1,
         ENTITY_MAGIC: 1,
         PREFAB_MAGIC: 2,
-        COMPONENT_MAGIC: 4,
+        COMPONENT_MAGIC: 6,
     }
     expect_payload_types(volume_payloads, expected_magic_counts, "prefab")
 
     bad_manifest = fixture / "prefab_bad.txt"
+    invalid_emitter = project_root / "prefabs" / "invalid_emitter.nwb"
+    for setting in ('program = " padded ";', 'capacity = 0;', 'lifetime = 0.0;', 'cone_angle = 4.0;', 'seed = -1;', 'seed = 4294967296;', 'capacity = 1.5;', 'live_count = 1;'):
+        program = "" if setting.startswith("program") else 'emitter.program = "impact/sparks";\n'
+        write_metadata(invalid_emitter, f'prefab asset;\nparticle_emitter_component emitter;\n{program}emitter.{setting}\nasset.components = [emitter];\n')
+        diagnostic = run_command(dependency_command(args, fixture, roots, [str(invalid_emitter)], bad_manifest, subsystem_roots, logic_roots), fixture, failure=True)
+        if "particle emitter" not in diagnostic.lower():
+            raise AssertionError(f"missing emitter diagnostic for {setting}: {diagnostic}")
+
     bad_scene_sub_ref = project_root / "scenes" / "bad_sub_ref.nwb"
     write_metadata(
         bad_scene_sub_ref,

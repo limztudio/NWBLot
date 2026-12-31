@@ -32,8 +32,53 @@ class ParticleCompute{
     public u16 generation;
 }
 
-class ParticleGpuFrame<S>{
+class ParticleDrawReaders : NoCopy{
+    public ~ParticleDrawReaders(){
+        if(!this.retire())
+            warning("Failed to retire particle draw buffers");
+    }
+
+
+    public void record(mut Device device, const QueueSubmissionToken token){
+        this.m_device = Optional<mut Device>(device);
+        this.m_frontier.recordToken(device, token);
+    }
+
+    public b8 retire(){
+        if(!this.m_device.has_value())
+            return true;
+        mut Device device = this.m_device.value();
+        if(!this.m_frontier.isComplete(device)){
+            Vector<QueueSubmissionToken> pending;
+            this.m_frontier.collectIncompleteTokens(device.getDeviceGeneration(), pending);
+            for(const QueueSubmissionToken token : pending){
+                if(!device.waitForSubmissionToken(token))
+                    return false;
+            }
+        }
+        this.m_frontier.clear();
+        this.m_device.reset();
+        return true;
+    }
+
+
+    private Optional<mut Device> m_device;
+    private GpuSubmissionCompletionFrontier m_frontier;
+}
+
+class ParticleDrawStream{
+    public Span<Particle> host;
+    public BufferHandle buffer;
+    public GpuSpan<Particle> instances;
+    public QueueSubmissionToken ready;
+    public Optional<mut ParticleDrawReaders> readers;
+    public u32 count = 0u;
+}
+
+class ParticleGpuFrame<S> : NoCopy{
     public b8 prepare(mut Device device, const u32 count){
+        if(!this.readers.retire())
+            return false;
         this.ready = QueueSubmissionToken();
         const usize capacity = Max<usize>(count, 1u);
         if(!this.particles.resizeForOverwrite(device, capacity, s_ParticleBuffer) || !this.states.resizeForOverwrite(device, capacity, s_ParticleStateBuffer))
@@ -47,6 +92,7 @@ class ParticleGpuFrame<S>{
     public GpuOwnedDualBuffer<S> states;
     public u32 count = 0u;
     public QueueSubmissionToken ready;
+    public ParticleDrawReaders readers;
 }
 
 class ParticleGpuBuffers<S> : NoCopy{

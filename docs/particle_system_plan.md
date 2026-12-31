@@ -1,5 +1,7 @@
 # Particle programs
 
+In Testbed, press **G** or select **Spawn → Blast**. The [project program](../CoolStuff/Testbed/subsystems/testbed_particles.adhd) emits sparks at the physics blast center. The project attaches one camera impulse to the burst. Individual ground crossings can emit smaller impulses. Its camera system chooses the strongest signal and restores the original pose before the next camera update. Press **R** to reset the scene.
+
 Write a program in ADHD and add its file to the project target with `nwb_target_adhd_sources`. Link `nwb_subsystem_particles` with the project's other subsystem targets for automatic execution, `nwb_ecs_particles` for a directly managed world or `nwb_particles` for standalone kernels. A concrete program declaration gives the [ADHD compiler](adhd_language_design.md) the types needed for both the CPU runner and the [shader cooker](../impl/assets_shader/README.md).
 
 ## Emit a project event
@@ -25,7 +27,9 @@ class Spark : IParticleProgram<SparkState, CameraShake>{
 
     public void update(mut Particle p, mut SparkState state, const f32 dt, mut ParticleEvents<CameraShake> events)const override{
         const f32 previousY = p.position.y;
-        p.position = f32x4(VectorSingle(p.position) + VectorSingle(state.velocity) * dt);
+        const VectorSingle velocity = VectorSingle(state.velocity) - VectorSingle(0.0f, 9.81f * dt, 0.0f, 0.0f);
+        state.velocity = f32x4(velocity);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + velocity * dt);
         if(previousY > 0.0f && p.position.y <= 0.0f){
             CameraShake shake;
             shake.strength = 0.25f;
@@ -42,7 +46,7 @@ For motion alone, implement `IParticleProgram<State, NoParticleEvent>` and decla
 
 ## Run emitters in a world
 
-Add `"particles"` to the scene's subsystem list and to the dependencies of the project subsystem that registers the programs. The [particle subsystem](../impl/subsystems/particles.adhd) installs [ParticleSystem](../impl/ecs_particles/system.adhd) once per world. During project initialization, register each program under a unique name. The name identifies the compiled program in that world. Use `registerMotion<State, Program>` for the motion-only form.
+Include `impl/ecs_particles/system.adhd` in your project initialization code. Add `"particles"` to the scene's subsystem list and to the dependencies of the project subsystem that registers the programs. The [particle subsystem](../impl/subsystems/particles.adhd) installs [ParticleSystem](../impl/ecs_particles/system.adhd) once per world. During project initialization, register each program under a unique name. The name identifies the compiled program in that world. Use `registerMotion<State, Program>` for the motion-only form.
 
 ```cpp
 const Optional<mut ParticleSystem> installed = world.borrowSystem<ParticleSystem>();
@@ -60,6 +64,7 @@ if(!settings.has_value())
 settings.value().program = sparks;
 settings.value().capacity = 10000u;
 settings.value().speed = 4.0f;
+settings.value().coneAngle = 0.55f;
 const ParticleEmitterHandle emitter(entity.id(), instance);
 CameraShake shake;
 shake.strength = 0.8f;
@@ -81,6 +86,39 @@ world.consumeMessages<CameraShake>(lambda[mut strength](const CameraShake shake)
 });
 ```
 
+## Configure an emitter in a scene or prefab
+
+Link `nwb_assets_particles` with the other asset registrations using `nwb_target_link_libraries_whole_archive`. Add a `particle_emitter_component` to an entity or prefab. More than one emitter may share the same entity. The [Testbed prefab](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) uses the following arrangement.
+
+```cpp
+prefab asset;
+
+transform_component transform;
+
+particle_emitter_component sparks;
+sparks.program = "testbed/explosion_sparks";
+sparks.capacity = 16384;
+sparks.speed = 8.0;
+sparks.cone_angle = 2.4;
+sparks.lifetime = 1.4;
+sparks.seed = 1357;
+
+asset.components = [transform, sparks];
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `program` | Required | Project registration name. The cooker rejects empty or padded text. Register it before the first simulation tick. |
+| `enabled` | true | Allow new births. |
+| `capacity` | 1024 | Positive integer limiting concurrent particles in this emitter. |
+| `seed` | 0 | Unsigned 32-bit seed. |
+| `rate` | 0 | Continuous births per second. A rate of zero allows explicit bursts. |
+| `lifetime` | 1 | Positive duration in seconds, captured at birth. |
+| `speed` | 1 | Nonnegative speed supplied to `spawn`. |
+| `cone_angle` | 0 | Half-angle in radians, from 0 to π about local +Y. |
+
+The [component codec](../impl/assets_particles/runtime.adhd) stores only these settings. Instantiating a prefab starts a new clock with empty queues. Use `entity.componentInstanceIdAt<ParticleEmitterComponent>(cast<usize>(0u))` to select its first emitter and pair that ID with the entity ID.
+
 ## Automatic execution and event timing
 
 The [batch drivers](../impl/particles/batch.adhd) pass the same authored kernel to the generated CPU runner and `GpuDispatchAuto`. The automatic path accounts for device features, invocation count, staged data, ownership and pending dependencies. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
@@ -91,13 +129,19 @@ The subsystem resolves outstanding event work before [the world swaps its messag
 
 A headless caller can install `world.addSystem<ParticleSystem>(world)` and use `world.tick(delta)` directly. If managing graphics outside the subsystem, supply a configured kernel cache to `attachGraphics`, call `prepareTick()` before every `world.tick`, then `detachGraphics()` before destroying the cache or device. Detaching preserves live state and custom values on the host. Without the pre-tick hook the system returns to CPU execution.
 
+## Rendering
+
+The [particle renderer](../impl/ecs_particles/render/feature.adhd) registers with `RendererSystem` while particles are alive. It draws instanced additive billboards after compositing, with opaque depth testing and no depth writes. The pass preserves destination alpha. It does not participate in the renderer's transparent-surface sorting or refraction.
+
+CPU batches stage the sprite data for drawing. Resident batches expose the existing instance buffer and its producer token to the frame graph. A frame retains its storage until all accepted draws finish. Once the last particles expire, the feature unregisters so the renderer can present directly again. Simulation and event delivery continue without a camera or a rendered frame.
+
 ## Simulation contract
 
-- [Particle](../impl/particles/program.adhd) holds position, linear color, size, rotation in radians and lifecycle values. Treat `id`, `seed`, `step`, `age`, `lifetime` and `normalizedAge` as inputs. `NwbParticleRandom(seed, id, step, stream)` produces a repeatable value in [0, 1) independent of the storage slot.
+- [Particle](../impl/particles/program.adhd) holds world position, linear color, size, aspect ratio, rotation in radians and lifecycle values. Size is the world-space diameter along the local Y axis. Multiply it by `aspectRatio` for the X diameter. Treat `id`, `seed`, `step`, `age`, `lifetime` and `normalizedAge` as inputs. `NwbParticleRandom(seed, id, step, stream)` produces a repeatable value in [0, 1) independent of the storage slot.
 - `spawn` receives an initial world position and a direction sampled around local +Y, rotated by the emitter orientation. `update` sees the new age and a time increment capped at the remaining lifetime. Events on the last update survive retirement.
 - State and event types must be fixed-size, trivially copyable values with matching CPU and shader layout. Use storage vectors for fields and SIMD registers for calculations. Keep allocation, world access and other side effects in project systems.
 - Each particle may emit once per step. The first payload wins and the count records excess writes. Separate payload and count buffers allow aligned project data without adding padding to every record.
 
 [Simulation](../impl/particles/simulation.adhd) maps work to ordered ranges. Each lane reads the previous state or initializes a birth, runs the same program and writes to its range's compacted destination. An expired range has no destination. Source and destination buffers must be distinct.
 
-Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd) and [emitter ownership and delivery tests](../tests/unit/particles/ecs_cases.adhd). [Dispatch cases](../tests/unit/particles/runtime_cases.adhd) use the selected graphics device without a window to cover migration, rejected submissions and outstanding work during teardown.
+Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd) and [emitter ownership and delivery tests](../tests/unit/particles/ecs_cases.adhd). [Dispatch cases](../tests/unit/particles/runtime_cases.adhd) use the selected graphics device without a window to cover migration, rejected submissions and outstanding work during teardown. Run `python -m launcher run nwb_particle_draw_tests --config dbg` for [depth, additive blending and resize checks](../tests/unit/particles/render/draw_cases.adhd).

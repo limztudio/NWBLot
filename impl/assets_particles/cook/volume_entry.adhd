@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_particles/components.adhd>
+#include <impl/assets_scene/cook/scene.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type ParticleEmitterCookEntry = TypedComponentCookEntry<ParticleEmitterSettings>;
+type ParticleEmitterCodec = TypedComponentAssetCodec<ParticleEmitterComponentAsset>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ReadParticleUnsigned(const Path file, const MetascriptValue value, const StringView key, mut u32 result){
+    const Optional<const MetascriptValue> field = value.borrowField(key);
+    if(!field.has_value())
+        return true;
+    if(!field.value().isInteger() || field.value().asInteger() < 0 || field.value().asInteger() > cast<i64>(u32.max)){
+        error("Particle emitter '{}': '{}' must be an unsigned 32-bit integer", file, key);
+        return false;
+    }
+    result = cast<u32>(field.value().asInteger());
+    return true;
+}
+
+Expected<ParticleEmitterCookEntry> ParseParticleEmitterMetadata(const Name path, const Path file, const MetascriptValue value){
+    ParticleEmitterCookEntry entry;
+    if(!AssignCookEntryVirtualPath(path, file, s_ParticleEmitterDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_ParticleEmitterDiagnostic))
+        return MakeUnexpected(Failure());
+    if(!ValidateMetadataAssetFields(file, value, s_ParticleEmitterDiagnostic, lambda[](const StringView key) -> b8{
+        return key == "program" || key == "enabled" || key == "capacity" || key == "seed" || key == "rate" || key == "lifetime" || key == "speed" || key == "cone_angle";
+    }))
+        return MakeUnexpected(Failure());
+    const Expected<MetadataStringField> field = ReadMetadataStringField(file, value, s_ParticleEmitterDiagnostic, "program", true);
+    if(!field.has_value())
+        return MakeUnexpected(Failure());
+    const StringView text = field.value().text;
+    const Expected<Name> program = ParseName(text);
+    if(TrimView(text) != text || !program.has_value() || program.value() == s_NameNone){
+        error("Particle emitter '{}' requires a valid program name without surrounding whitespace", file);
+        return MakeUnexpected(Failure());
+    }
+    entry.component.program = program.value();
+    if(
+        !ReadParticleUnsigned(file, value, "capacity", entry.component.capacity)
+        || !ReadParticleUnsigned(file, value, "seed", entry.component.seed)
+        || !ReadOptionalMetadataBoolField(file, value, s_ParticleEmitterDiagnostic, "enabled", entry.component.enabled)
+        || !ReadOptionalFiniteF32Field(file, value, s_ParticleEmitterDiagnostic, "rate", entry.component.rate)
+        || !ReadOptionalFiniteF32Field(file, value, s_ParticleEmitterDiagnostic, "lifetime", entry.component.lifetime)
+        || !ReadOptionalFiniteF32Field(file, value, s_ParticleEmitterDiagnostic, "speed", entry.component.speed)
+        || !ReadOptionalFiniteF32Field(file, value, s_ParticleEmitterDiagnostic, "cone_angle", entry.component.coneAngle)
+    )
+        return MakeUnexpected(Failure());
+    if(!entry.component.valid()){
+        error("Particle emitter '{}' requires a program, positive capacity and lifetime, nonnegative rate and speed, and a cone angle in [0, pi]", file);
+        return MakeUnexpected(Failure());
+    }
+    return entry;
+}
+
+Expected<ParticleEmitterComponentAsset> CookParticleEmitter(const ParticleEmitterCookEntry entry){
+    return BuildComponentAssetFromEntry<ParticleEmitterComponentAsset, ParticleEmitterCookEntry>(entry);
+}
+
+b8 ExtractParticleEmitterDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    return ReadCookDependencyEntry<ParticleEmitterCookEntry>(context, s_ParticleEmitterDiagnostic, ParseParticleEmitterMetadata).has_value();
+}
+
+b8 RegisterParticleCookDependencies(mut CookDependencyRegistry registry){
+    return registry.registerType(ParticleEmitterComponentAsset::AssetTypeName(), ExtractParticleEmitterDependencies, IComponent::AssetTypeName());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration CookEntry(ParticleEmitterCookEntry, ParticleEmitterComponentAsset, ParticleEmitterCodec, s_ParticleEmitterDiagnostic, true, "component", true, ParseParticleEmitterMetadata, CookParticleEmitter);
+registration CookDependency(RegisterParticleCookDependencies);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

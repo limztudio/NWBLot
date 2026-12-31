@@ -479,25 +479,24 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(mut GpuGraphicsCommandContex
     if(depthVertexCount == 0u && overlayVertexCount == 0u)
         return true;
     assert(targets.compositeFramebuffer.valid());
-    assert(targets.compositeDebugFramebuffer.valid());
+    assert(targets.compositeDepthFramebuffer.valid());
     assert(this.m_deferredState.m_debugLineVertices.owned.descriptor.descriptor.valid());
 
-    assert(
-        this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredDebugLinePipeline), FramebufferInfo(targets.compositeDebugFramebuffer.deref().getFramebufferInfo()))).has_value()
-    );
-    assert(
-        this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(FramebufferInfo(targets.compositeDebugFramebuffer.deref().getFramebufferInfo()))).has_value()
-    );
-    assert(
-        this.m_graphicsPipelineCache.findGraphics(GpuShaderId(DeferredDebugLinePipeline, "vertex"), GpuShaderId(DeferredDebugLinePipeline, "fragment"), s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(FramebufferInfo(targets.compositeFramebuffer.deref().getFramebufferInfo()))).has_value()
-    );
+    const Name vertexShader = GpuShaderId(DeferredDebugLinePipeline, "vertex");
+    const Name fragmentShader = GpuShaderId(DeferredDebugLinePipeline, "fragment");
+    const FramebufferInfo depthTarget(targets.compositeDepthFramebuffer.deref().getFramebufferInfo());
+    const FramebufferInfo colorTarget(targets.compositeFramebuffer.deref().getFramebufferInfo());
+    const u64 depthStateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredDebugLinePipeline), depthTarget);
+    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, depthStateKey).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(depthTarget)).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(colorTarget)).has_value());
 
     const GpuBuffer<GpuDebugLineVertex> vertices = this.m_deferredState.m_debugLineVertices.owned.handle();
 
     if(depthVertexCount == 0u){
         return ExecuteDeferredDebugLineRenderPass(ctx, targets.compositeFramebuffer, false, overlayVertexCount, 0u, 0u, viewProj, vertices);
     }
-    return ExecuteDeferredDebugLineRenderPass(ctx, targets.compositeDebugFramebuffer, true, depthVertexCount, overlayVertexCount, depthVertexCount, viewProj, vertices);
+    return ExecuteDeferredDebugLineRenderPass(ctx, targets.compositeDepthFramebuffer, true, depthVertexCount, overlayVertexCount, depthVertexCount, viewProj, vertices);
 }
 
 RayTracingLightingClassification ClassifyDeferredSceneLights(const Span<f32> importance, const u32 refractiveInstanceCount, const u32 lightCount, mut Span<NwbSceneLight> lights){
@@ -691,10 +690,10 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
     if(totalVertices == 0u || depthVerts.size() > cast<usize>(u32.max) || overlayVerts.size() > cast<usize>(u32.max) || totalVertices > cast<usize>(u32.max))
         return MakeUnexpected(Failure());
 
-    if(!targets.compositeFramebuffer.valid() || !targets.compositeDebugFramebuffer.valid() || !compositeColor.valid() || (!depthVerts.empty() && !depth.valid()) || !compositeTask.valid())
+    if(!targets.compositeFramebuffer.valid() || !targets.compositeDepthFramebuffer.valid() || !compositeColor.valid() || (!depthVerts.empty() && !depth.valid()) || !compositeTask.valid())
         return MakeUnexpected(Failure());
 
-    if(!this.createDeferredDebugLinePipelines(targets.compositeDebugFramebuffer.deref(), targets.compositeFramebuffer.deref()))
+    if(!this.createDeferredDebugLinePipelines(targets.compositeDepthFramebuffer.deref(), targets.compositeFramebuffer.deref()))
         return MakeUnexpected(Failure());
 
     if(!this.ensureDeferredDebugLineVertexBuffer(totalVertices))

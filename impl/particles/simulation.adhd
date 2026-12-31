@@ -59,7 +59,7 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     Particle p;
     S state = S();
     if(group.source == u32.max){
-        p.position = group.origin;
+        p.position = f32x3u(VectorSingle(group.origin));
         p.id = group.firstId + offset;
         p.seed = group.seed;
         p.lifetime = group.lifetime;

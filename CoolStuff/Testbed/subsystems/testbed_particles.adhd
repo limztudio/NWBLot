@@ -1,0 +1,156 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_particles/system.adhd>
+#include <impl/ecs_scene/camera.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_ExplosionSparkProgram = "testbed/explosion_sparks";
+const u32 s_ExplosionSparks = 4096u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CameraShake{
+    public f32 strength = 0.0f;
+    public f32 seconds = 0.0f;
+}
+
+class ExplosionSparkState{
+    public f32x3u velocity = f32x3u(0.0f);
+    public f32 heat = 0.0f;
+}
+
+class ExplosionSpark : IParticleProgram<ExplosionSparkState, CameraShake>{
+    public void spawn(mut Particle p, mut ExplosionSparkState state, const ParticleSpawn birth)const override{
+        state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
+        const f32 speed = birth.speed * (0.15f + 0.85f * NwbParticleRandom(p.seed, p.id, 0u, 3u));
+        state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
+    }
+
+    public void update(mut Particle p, mut ExplosionSparkState state, const f32 dt, mut ParticleEvents<CameraShake> events)const override{
+        const VectorSingle start(p.position, 1.0f);
+        const VectorSingle velocity(state.velocity, 0.0f);
+        const VectorSingle next = (velocity - VectorSingle(0.0f, 9.81f * dt, 0.0f, 0.0f)) / (1.0f + 1.4f * dt);
+        const VectorSingle position = start + (velocity + next) * (0.5f * dt);
+        p.position = f32x3u(position);
+        state.velocity = f32x3u(next);
+        const f32 light = Saturate(1.0f - p.normalizedAge * (1.55f - 0.55f * state.heat));
+        const f32 glow = light * light;
+        p.rotation = ATan2(VectorSingle(next.y), VectorSingle(next.x)).x;
+        p.aspectRatio = 1.0f + Min(6.0f, Length(next.xy) * 1.1f) * light;
+        p.size = (0.006f + 0.014f * state.heat) * (0.5f + 0.5f * light);
+        p.color = f32x4(3.5f, 0.05f + glow * (0.35f + 0.85f * state.heat), 0.008f + glow * state.heat * state.heat * 0.22f, glow);
+        if(start.y > 0.0f && position.y <= 0.0f && (p.id % 512u) == 0u){
+            CameraShake impact;
+            impact.strength = 0.012f;
+            impact.seconds = 0.075f;
+            events.emit(impact);
+        }
+    }
+}
+
+NWB_PARTICLE_PROGRAM(ExplosionSpark, ExplosionSparkState, CameraShake)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[system("testbed_camera_shake")]
+class CameraShakeSystem{
+    public CameraShakeSystem(){
+        this.readAccess<ActiveCameraComponent>();
+        this.readAccess<CameraComponent>();
+        this.writeAccess<TransformComponent>();
+    }
+
+
+    public void restore(mut World world){
+        if(this.m_camera == s_InvalidEntityId)
+            return;
+        const Optional<mut TransformComponent> pose = world.borrowComponent<TransformComponent>(this.m_camera);
+        if(pose.has_value() && LengthSq(VectorSingle(pose.value().position) - VectorSingle(this.m_offsetPosition)) == 0.0f)
+            pose.value().position = this.m_basePosition;
+        this.m_camera = s_InvalidEntityId;
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta){
+        CameraShake peak;
+        world.consumeMessages<CameraShake>(lambda[mut peak](const CameraShake shake) -> void{
+            if(shake.strength > peak.strength && shake.seconds > 0.0f)
+                peak = shake;
+        });
+        if(peak.strength > this.m_strength){
+            this.m_strength = peak.strength;
+            this.m_decay = peak.strength / peak.seconds;
+            this.m_time = 0.0f;
+        }
+        if(this.m_strength <= 0.0f)
+            return Expected<void, CpuTaskAdmissionError>();
+        const SceneCameraView view = ResolveSceneCameraView(world);
+        if(view.valid()){
+            this.m_camera = view.entity;
+            mut TransformComponent pose = view.components.value().transform;
+            const VectorSingle oscillation(Cos(89.0f * this.m_time), Sin(113.0f * this.m_time), 0.0f, 0.0f);
+            const VectorSingle offset = Vector3Rotate(oscillation * this.m_strength, VectorSingle(pose.rotation));
+            this.m_basePosition = pose.position;
+            this.m_offsetPosition = f32x4(VectorSingle(pose.position) + offset);
+            pose.position = this.m_offsetPosition;
+        }
+        const f32 dt = Max(0.0f, delta);
+        this.m_time += dt;
+        this.m_strength = Max(0.0f, this.m_strength - dt * this.m_decay);
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+
+
+    private EntityID m_camera = s_InvalidEntityId;
+    private f32x4 m_basePosition = f32x4(0.0f);
+    private f32x4 m_offsetPosition = f32x4(0.0f);
+    private f32 m_strength = 0.0f;
+    private f32 m_decay = 0.0f;
+    private f32 m_time = 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 StartTestbedParticles(mut World world){
+    const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
+    if(!particles.has_value() || !particles.value().registerProgram<ExplosionSparkState, CameraShake, ExplosionSpark>(s_ExplosionSparkProgram))
+        return false;
+    world.addSystem<CameraShakeSystem>();
+    return true;
+}
+
+b8 BurstTestbedSparks(const VectorSingle center, const PrefabRef prefab, const AssetManager assets, mut World world, mut ParticleEmitterHandle emitter){
+    const Optional<mut ParticleSystem> particles = world.borrowSystem<ParticleSystem>();
+    if(!particles.has_value())
+        return false;
+    if(!world.alive(emitter.entity)){
+        const EntityID entity = InstantiatePrefab(prefab, assets, world);
+        if(!world.alive(entity))
+            return false;
+        if(!world.hasComponent<TransformComponent>(entity) || world.componentCount<ParticleEmitterComponent>(entity) != 1u){
+            world.destroyEntity(entity);
+            return false;
+        }
+        emitter = ParticleEmitterHandle(entity, world.componentInstanceIdAt<ParticleEmitterComponent>(entity, cast<usize>(0u)));
+    }
+    world.getComponent<TransformComponent>(emitter.entity).position = f32x4(center.xyz, 1.0f);
+    CameraShake shake;
+    shake.strength = 0.085f;
+    shake.seconds = 0.26f;
+    return particles.value().burst(emitter, s_ExplosionSparks, shake);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

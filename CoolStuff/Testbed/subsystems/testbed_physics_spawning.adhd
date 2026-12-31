@@ -427,11 +427,11 @@ void ShootTestbedProjectileTracked(const TestbedPrefabs prefabs, const AssetMana
     }
 }
 
-void TriggerTestbedExplosion(mut World world){
+Expected<VectorSingle> TriggerTestbedExplosion(mut World world){
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!physicsSystem.has_value() || !cameraView.valid())
-        return;
+        return MakeUnexpected(Failure());
     const TransformComponent camXf = cameraView.components.value().transform;
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     const VectorSingle camPos = basis[3u];
@@ -467,6 +467,7 @@ void TriggerTestbedExplosion(mut World world){
         const VectorSingle dir = SafeNormalizeVec3(delta + VectorSingle(0.0f, 0.35f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         physicsSystem.value().applyLinearImpulse(ent, dir * (14.0f * falloff), true);
     }
+    return center;
 }
 
 

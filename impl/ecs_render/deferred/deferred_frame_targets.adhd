@@ -258,7 +258,7 @@ class DeferredFrameTargets{
     public FramebufferHandle depthReadOnlyFramebuffer;
     public FramebufferHandle depthOnlyFramebuffer;
     public FramebufferHandle compositeFramebuffer;
-    public FramebufferHandle compositeDebugFramebuffer;
+    public FramebufferHandle compositeDepthFramebuffer;
     public DeferredBindlessFrameResources bindless;
     public DeferredLaggedLightingHistoryResources laggedLightingHistory;
     public AvboitFrameTargets avboit;
@@ -324,6 +324,7 @@ class DeferredFrameTargets{
         ;
     }
 
+    public b8 ensureCompositeDepthFramebuffer(mut Device device);
     public b8 valid()const;
 }
 

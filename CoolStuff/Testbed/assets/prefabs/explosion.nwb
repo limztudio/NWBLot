@@ -1,0 +1,13 @@
+prefab asset;
+
+transform_component transform;
+
+particle_emitter_component sparks;
+sparks.program = "testbed/explosion_sparks";
+sparks.capacity = 16384;
+sparks.speed = 8.0;
+sparks.cone_angle = 2.4;
+sparks.lifetime = 1.4;
+sparks.seed = 1357;
+
+asset.components = [transform, sparks];

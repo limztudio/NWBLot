@@ -1,0 +1,188 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/shader_library.adhd>
+
+#include <impl/ecs_particles/render/feature.adhd>
+#include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void CheckParticleOcclusion(const u32 width, const u32 height, const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
+    mut Device device = graphics.getDevice();
+    HeapStorage storage(Name("tests/particles/draw"));
+    GpuTaskGraph graph(storage.arena);
+    ASSERT_TRUE(graph.setUploadDevice(device));
+    TextureDesc colorDesc;
+    colorDesc.setWidth(width).setHeight(height).setIsRenderTarget(true).setFormat(Format::RGBA32_FLOAT).setName(Name("tests/particles/color"));
+    TextureDesc depthDesc;
+    depthDesc.setWidth(width).setHeight(height).setIsRenderTarget(true).setFormat(Format::D32).setName(Name("tests/particles/depth"));
+    const auto color = graphics.createTexture(colorDesc);
+    const auto depth = graphics.createTexture(depthDesc);
+    ASSERT_TRUE(color.has_value() && depth.has_value());
+    DeferredFrameTargets targets;
+    targets.compositeColor = color.value();
+    targets.depth = depth.value();
+    ASSERT_TRUE(targets.ensureCompositeDepthFramebuffer(device));
+
+    GpuGraphResourceDesc colorResource = TextureResourceDesc(Name("tests/particles/color"), "Particles color");
+    GpuGraphResourceDesc depthResource = TextureResourceDesc(Name("tests/particles/depth"), "Particles depth");
+    colorResource.setInitialState(ResourceStates::Unknown);
+    depthResource.setInitialState(ResourceStates::Unknown);
+    const auto colorId = graph.importTexture(color.value(), colorResource);
+    const auto depthId = graph.importTexture(depth.value(), depthResource);
+    ASSERT_TRUE(colorId.has_value() && depthId.has_value());
+    RendererFeatureFrameResources resources;
+    resources.width = width;
+    resources.height = height;
+    resources.compositeColor = colorId.value();
+    resources.depth = depthId.value();
+    resources.compositeDepthFramebuffer = targets.compositeDepthFramebuffer;
+    resources.viewState.worldToClip = f32x4x4(MatrixIdentity());
+
+    GpuClearTextureTaskDesc clear;
+    clear.destination = colorId.value();
+    clear.subresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
+    clear.valueType = GpuClearTextureTaskValueType::Float;
+    clear.floatValue = Color(0.0f, 0.0f, 0.0f, 0.5f);
+    GpuTaskDesc colorClear;
+    colorClear.setIdentity(Name("tests/particles/color_clear")).setMarkerLabel("Clear color");
+    ASSERT_TRUE(graph.addClearTextureTask(colorClear, clear).has_value());
+    clear.destination = depthId.value();
+    clear.valueType = GpuClearTextureTaskValueType::DepthStencil;
+    clear.clearDepth = true;
+    clear.clearStencil = false;
+    clear.depthValue = 0.5f;
+    GpuTaskDesc depthClear;
+    depthClear.setIdentity(Name("tests/particles/depth_clear")).setMarkerLabel("Clear depth");
+    const auto cleared = graph.addClearTextureTask(depthClear, clear);
+    ASSERT_TRUE(cleared.has_value());
+
+    Array<Particle, 3u> instances;
+    instances[0u].position = f32x3u(-0.5f, 0.0f, 0.25f);
+    instances[0u].size = 0.6f;
+    instances[0u].aspectRatio = 2.0f;
+    instances[0u].rotation = 1.57079633f;
+    instances[0u].color = f32x4(0.5f, 0.0f, 0.0f, 1.0f);
+    instances[1u] = instances[0u];
+    instances[2u] = instances[0u];
+    instances[2u].position = f32x3u(0.5f, 0.0f, 0.75f);
+    instances[2u].color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);
+    GpuOwnedDualBuffer<Particle> buffer;
+    ParticleDrawReaders readers;
+    ParticleDrawStream stream;
+    stream.count = 3u;
+    if(resident){
+        ASSERT_TRUE(buffer.resize(device, instances.size(), Name("tests/particles/upload")));
+        ASSERT_TRUE(buffer.setCpuData(Span<Particle>(instances)));
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const auto list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value());
+        mut CommandList command = list.value().deref();
+        command.open();
+        buffer.syncToGpu(command);
+        command.close();
+        QueueSubmissionDesc submit;
+        const auto receipt = device.executeCommandLists(command, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submit);
+        ASSERT_TRUE(receipt.has_value());
+        stream.buffer = buffer.gpuBuffer();
+        stream.instances = buffer.gpuSpan();
+        stream.ready = receipt.value().token;
+        stream.readers = Optional<mut ParticleDrawReaders>(readers);
+    }
+    else
+        stream.host = Span<Particle>(instances);
+    ASSERT_TRUE(cache.beginFrame());
+    const auto draw = DeclareParticleDraw(stream, 0u, cleared.value(), resources, graph, graphics, cache);
+    ASSERT_TRUE(draw.has_value());
+
+    GpuTextureReadbackHandle<f32x4> pixels;
+    GpuTaskDesc readback;
+    readback.setIdentity(Name("tests/particles/readback")).setMarkerLabel("Particle readback");
+    const auto copied = pixels.scheduleGraphReadback(readback, colorId.value(), colorDesc, TextureSlice(), graph, device);
+    ASSERT_TRUE(copied.has_value());
+    GpuTaskGraphAnalysis analysis(storage.arena);
+    GpuTaskGraphQueueAssignments assignments(storage.arena);
+    GpuCompiledGraph compiled(storage.arena);
+    GpuRecordedGraph recorded(storage.arena);
+    GpuGraphSubmissionTransaction transaction(storage.arena);
+    ASSERT_TRUE(graphics.gpuTasks().scheduleGraph(graph, GpuTaskGraphCompileOptions(), analysis, assignments, compiled, recorded, transaction));
+    const b8 executed = graphics.gpuTasks().executeGraph(GpuTaskGraphNormalExecutionDesc(), graph, compiled, recorded, transaction);
+    if(recorded.recordingAttemptGeneration() != 0u)
+        EXPECT_TRUE(transaction.discardUnaccepted(graph, compiled, recorded.recordingAttemptGeneration()));
+    ASSERT_TRUE(executed);
+    pixels.attachToken(transaction.taskToken(GpuCompiledGraphReadView(compiled), copied.value()));
+    Vector<f32x4> result;
+    ASSERT_TRUE(pixels.waitAndRead(device, result));
+    ASSERT_TRUE(graphics.gpuTasks().wait(transaction));
+    ASSERT_TRUE(readers.retire());
+    ASSERT_EQ(result.size(), width * height);
+    const f32x4 front = result[(height / 2u) * width + width / 4u];
+    const f32x4 behind = result[(height / 2u) * width + 3u * width / 4u];
+    EXPECT_GT(front.x, 0.8f);
+    EXPECT_EQ(front.w, 0.5f);
+    const usize middle = cast<usize>(height / 2u) * width + width / 4u;
+    EXPECT_GT(result[middle + (height / 5u) * width].x, 0.05f);
+    EXPECT_EQ(result[middle + width / 5u].x, 0.0f);
+    EXPECT_EQ(behind.y, 0.0f);
+    EXPECT_EQ(behind.w, 0.5f);
+    EXPECT_EQ(result[0u].x, 0.0f);
+    transaction.reset(compiled);
+    recorded.reset(compiled);
+    compiled.reset();
+    assignments.reset();
+    analysis.reset();
+    ASSERT_TRUE(graph.tryReset());
+}
+
+void VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        mut Device device = fixture.device();
+        CompiledTestShaderLibrary shaders("billboard");
+        ASSERT_TRUE(shaders.initialized());
+        GpuGraphicsPipelineCache cache(fixture.graphics());
+        ASSERT_TRUE(cache.ensureBindingLayout());
+        cache.setDeclaredShaderLoader(lambda[mut shaders, mut device](const Name shader, const StringView variant, const ShaderType stage, const ShaderLoadOptions options) -> Expected<ShaderHandle>{
+            return shaders.createShader(device, shader, stage);
+        });
+        CheckParticleOcclusion(64u, 48u, false, fixture.graphics(), cache);
+        CheckParticleOcclusion(96u, 64u, true, fixture.graphics(), cache);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyMissingDepthCannotProduceCompositeFramebuffer(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        DeferredFrameTargets targets;
+        EXPECT_FALSE(targets.ensureCompositeDepthFramebuffer(fixture.device()));
+        EXPECT_FALSE(targets.compositeDepthFramebuffer.valid());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResize, VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize)
+NWB_ADHD_GTEST(ParticleDraw, MissingDepthCannotProduceCompositeFramebuffer, VerifyMissingDepthCannotProduceCompositeFramebuffer)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

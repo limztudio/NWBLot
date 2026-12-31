@@ -1,0 +1,94 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/components.adhd>
+#include <impl/ecs_particles/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_ParticleEmitterDiagnostic = "Particle emitter";
+const u32 s_ParticleEmitterVersion = 1u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleEmitterSettings{
+    public void apply(mut ParticleEmitterComponent emitter)const{
+        emitter.program = this.program;
+        emitter.enabled = this.enabled;
+        emitter.capacity = this.capacity;
+        emitter.seed = this.seed;
+        emitter.rate = this.rate;
+        emitter.lifetime = this.lifetime;
+        emitter.speed = this.speed;
+        emitter.coneAngle = this.coneAngle;
+    }
+
+    public b8 valid()const{
+        ParticleEmitterComponent emitter;
+        this.apply(emitter);
+        return ValidParticleEmitter(emitter);
+    }
+
+
+    public Name program = s_NameNone;
+    public b8 enabled = true;
+    public u32 capacity = 1024u;
+    public u32 seed = 0u;
+    public f32 rate = 0.0f;
+    public f32 lifetime = 1.0f;
+    public f32 speed = 1.0f;
+    public f32 coneAngle = 0.0f;
+}
+
+[serialize]
+class ParticleEmitterBinary{
+    public NameHash program;
+    public u32 version = s_ParticleEmitterVersion;
+    public u32 enabled = 0u;
+    public u32 capacity = 0u;
+    public u32 seed = 0u;
+    public f32 rate = 0.0f;
+    public f32 lifetime = 0.0f;
+    public f32 speed = 0.0f;
+    public f32 coneAngle = 0.0f;
+}
+
+[asset("particle_emitter_component")]
+class ParticleEmitterComponentAsset : IComponent{
+    public b8 allowsMultipleInstances()const override{ return true; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+
+    public b8 validatePayload()const override{
+        return this.checkVirtualPath(s_ParticleEmitterDiagnostic) && this.component.valid();
+    }
+
+    public void applyToEntity(mut Entity entity)const override{
+        const ComponentInstanceId instance = entity.addComponentWithId<ParticleEmitterComponent>();
+        const Optional<mut ParticleEmitterComponent> emitter = entity.borrowComponentById<ParticleEmitterComponent>(instance);
+        if(!emitter.has_value())
+            TerminateInvariant();
+        this.component.apply(emitter.value());
+    }
+
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+
+
+    public ParticleEmitterSettings component;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static_assert(size_of<ParticleEmitterBinary>() == size_of<NameHash>() + 32u, "Particle emitter payload must contain the program hash and eight words");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

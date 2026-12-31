@@ -1,0 +1,74 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+#include <CoolStuff/Testbed/subsystems/testbed_particles.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyOverlappingShakesDoNotAccumulateCameraDrift(){
+    EcsTestWorld test;
+    const VectorSingle origin(2.0f, 3.0f, -1.0f, 0.0f);
+    const EntityID camera = CreateSceneCameraEntity(test.world, origin);
+    mut CameraShakeSystem system = test.world.addSystem<CameraShakeSystem>();
+    CameraShake strong;
+    strong.strength = 0.25f;
+    strong.seconds = 0.5f;
+    CameraShake weak;
+    weak.strength = 0.1f;
+    weak.seconds = 0.25f;
+    test.world.postMessage(strong);
+    test.world.postMessage(weak);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    mut TransformComponent pose = test.world.getComponent<TransformComponent>(camera);
+    EXPECT_NEAR(Length((VectorSingle(pose.position) - origin).xyz), strong.strength, 0.00001f);
+    system.restore(test.world);
+    EXPECT_EQ(LengthSq((VectorSingle(pose.position) - origin).xyz), 0.0f);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    const f32 remaining = Length((VectorSingle(pose.position) - origin).xyz);
+    EXPECT_GT(remaining, 0.0f);
+    EXPECT_LT(remaining, strong.strength);
+    system.restore(test.world);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(LengthSq((VectorSingle(pose.position) - origin).xyz), 0.0f);
+
+    test.world.postMessage(strong);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    pose.position = f32x4(7.0f, 8.0f, 9.0f, 0.0f);
+    system.restore(test.world);
+    EXPECT_EQ(pose.position.x, 7.0f);
+    EXPECT_EQ(pose.position.y, 8.0f);
+}
+
+void VerifyCameraReplacementCannotInheritPreviousOffset(){
+    EcsTestWorld test;
+    const EntityID original = CreateSceneCameraEntity(test.world, VectorSingle(0.0f));
+    mut CameraShakeSystem system = test.world.addSystem<CameraShakeSystem>();
+    CameraShake shake;
+    shake.strength = 0.5f;
+    shake.seconds = 0.25f;
+    test.world.postMessage(shake);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    const f32x4 offset = test.world.getComponent<TransformComponent>(original).position;
+    test.world.destroyEntity(original);
+    const EntityID replacement = CreateSceneCameraEntity(test.world, VectorSingle(offset));
+    EXPECT_EQ(original.index(), replacement.index());
+    system.restore(test.world);
+    EXPECT_EQ(test.world.getComponent<TransformComponent>(replacement).position.x, offset.x);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticleCamera, OverlappingShakesDoNotAccumulateCameraDrift, VerifyOverlappingShakesDoNotAccumulateCameraDrift)
+NWB_ADHD_GTEST(ParticleCamera, CameraReplacementCannotInheritPreviousOffset, VerifyCameraReplacementCannotInheritPreviousOffset)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

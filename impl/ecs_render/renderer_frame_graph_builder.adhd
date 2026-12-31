@@ -311,7 +311,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     featureResources.linearSampler = deferredTargets.bindless.slots.sampler;
     featureResources.gbufferFramebuffer = deferredTargets.framebuffer;
     featureResources.compositeFramebuffer = deferredTargets.compositeFramebuffer;
-    featureResources.compositeDepthFramebuffer = deferredTargets.compositeDebugFramebuffer;
+    featureResources.compositeDepthFramebuffer = deferredTargets.compositeDepthFramebuffer;
     featureResources.viewState = meshViewUpload.viewState;
 
     const auto postGbufferFeatureResult = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterGBuffer, this.m_graphicsPrefixGraph.m_graphicsPrefixTask, featureResources, this.m_renderFeatures, this.m_deferredLightingTaskGraph, this.m_graphics);

@@ -1,0 +1,89 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "programs.adhd"
+
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/assets_particles/components.adhd>
+#include <impl/ecs_particles/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyMalformedEmitterPayloadDoesNotReplaceSettings(){
+    const Name program = "particles/fixture";
+    ParticleEmitterComponentAsset asset(Name("tests/particles/emitter"));
+    asset.component.program = program;
+    asset.component.seed = u32.max;
+    Vector<u8> bytes;
+    ASSERT_TRUE(asset.serializeComponentPayload(bytes));
+    ASSERT_EQ(bytes.size(), size_of<ParticleEmitterBinary>());
+    ParticleEmitterComponentAsset loaded(Name("tests/particles/loaded"));
+    ASSERT_TRUE(loaded.loadComponentPayload(bytes));
+    bytes.push_back(0u);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    bytes.resize(size_of<ParticleEmitterBinary>() - 1u);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    ParticleEmitterBinary data;
+    data.program = program.hash();
+    data.capacity = 32u;
+    data.lifetime = 1.0f;
+    data.enabled = 2u;
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    data.enabled = 1u;
+    data.version = s_ParticleEmitterVersion + 1u;
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    data.version = s_ParticleEmitterVersion;
+    data.rate = bit_cast<f32>(0x7fc00000u);
+    bytes.clear();
+    AppendPOD(bytes, data);
+    EXPECT_FALSE(loaded.loadComponentPayload(bytes));
+    EXPECT_EQ(loaded.component.seed, u32.max);
+    EXPECT_EQ(loaded.component.program, program);
+    EXPECT_EQ(loaded.component.rate, 0.0f);
+}
+
+void VerifyRepeatedEmitterAssetHasIndependentCapacityAndClock(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    const Name program = "particles/fixture";
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(program));
+    ParticleEmitterComponentAsset asset(Name("tests/particles/emitter"));
+    asset.component.program = program;
+    asset.component.capacity = 3u;
+    asset.component.lifetime = 0.5f;
+    Entity entity = test.world.createEntity();
+    asset.applyToEntity(entity);
+    const ParticleEmitterHandle first(entity.id(), entity.componentInstanceIdAt<ParticleEmitterComponent>(cast<usize>(0u)));
+    ASSERT_TRUE(system.burst(first, 4u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    asset.applyToEntity(entity);
+    const ParticleEmitterHandle second(entity.id(), entity.componentInstanceIdAt<ParticleEmitterComponent>(cast<usize>(1u)));
+    ASSERT_TRUE(system.burst(second, 1u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    const Optional<mut ParticleEmitterComponent> a = entity.borrowComponentById<ParticleEmitterComponent>(first.instance);
+    const Optional<mut ParticleEmitterComponent> b = entity.borrowComponentById<ParticleEmitterComponent>(second.instance);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    EXPECT_EQ(a.value().liveCount(), 0u);
+    EXPECT_EQ(b.value().liveCount(), 1u);
+    EXPECT_EQ(system.statistics().alive, 1u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticleAssets, MalformedEmitterPayloadDoesNotReplaceSettings, VerifyMalformedEmitterPayloadDoesNotReplaceSettings)
+NWB_ADHD_GTEST(ParticleAssets, RepeatedEmitterAssetHasIndependentCapacityAndClock, VerifyRepeatedEmitterAssetHasIndependentCapacityAndClock)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -9,7 +9,8 @@
 
 
 class Particle{
-    public f32x4 position = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x3u position = f32x3u(0.0f);
+    public f32 aspectRatio = 1.0f;
     public f32x4 color = f32x4(1.0f);
     public f32 size = 0.1f;
     public f32 rotation = 0.0f;

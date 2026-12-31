@@ -30,6 +30,7 @@ Start with [the project README](../readme.md) for prerequisites or [follow the T
 | Image | [Texture converter](../utilities/tex_conv/README.md) · [Texture storage and loading](../impl/assets_texture/README.md) |
 | Sound | [Audio tool](../utilities/audio_tool/README.md) · [Playback, mixing and device recovery](audio.md) |
 | Typeface | [Font builder](../utilities/font_builder/README.md) · [Font asset](../impl/assets_font/README.md) · [Atlas asset](../impl/assets_font_atlas/README.md) · [Shipped fonts](../impl/assets/ui/fonts/default/README.md) |
+| Particle emitter | [Scene and prefab settings](particle_system_plan.md#configure-an-emitter-in-a-scene-or-prefab) · [Testbed explosion](../CoolStuff/Testbed/assets/prefabs/explosion.nwb) |
 | Widget artwork | [Skin generator](../utilities/ui_skin/README.md) · [Skin asset](../impl/assets_ui_skin/README.md) · [Default skin](../impl/assets/ui/skins/default/README.md) |
 
 ## Develop a UI

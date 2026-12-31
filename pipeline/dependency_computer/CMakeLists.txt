@@ -17,6 +17,7 @@ nwb_target_link_libraries_whole_archive(nwb_dependency_computer
     nwb_assets_material_volume_entry
     nwb_assets_mesh_volume_entries
     nwb_assets_model_volume_entry
+    nwb_assets_particles_volume_entry
     nwb_assets_scene_volume_entry
     nwb_assets_graphics_volume_entry
     nwb_assets_physics_volume_entry

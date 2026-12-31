@@ -193,7 +193,7 @@ b8 RendererFramePipeline::validateResources(const u32 width, const u32 height, c
         this.commitFrameTargets(createdTargetsResult.value());
         targetsReady = this.m_deferredSystem.createDeferredLightingPipeline()
             && this.m_deferredSystem.createDeferredCompositePipeline()
-            && (!CanEnableDebugRuntime() || this.m_deferredSystem.createDeferredDebugLinePipelines(this.m_frameTargets.compositeDebugFramebuffer.deref(), this.m_frameTargets.compositeFramebuffer.deref()))
+            && (!CanEnableDebugRuntime() || this.m_deferredSystem.createDeferredDebugLinePipelines(this.m_frameTargets.compositeDepthFramebuffer.deref(), this.m_frameTargets.compositeFramebuffer.deref()))
         ;
         if(!targetsReady)
             this.resetFrameTargets();
@@ -479,6 +479,8 @@ b8 RendererFramePipeline::prepareResources(const FramebufferPtr framebuffer){
         }
     }
 
+    if(HasPreparedRendererFeaturesForStage(this.m_renderFeatures, RendererFeatureStage::AfterComposite) && !deferredTargets.ensureCompositeDepthFramebuffer(this.m_graphics.getDevice()))
+        return false;
     return true;
 }
 

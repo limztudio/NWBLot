@@ -7,6 +7,7 @@ testbed_sub.physicsBoxPrefab = "project/prefabs/physics_box";
 testbed_sub.physicsSpherePrefab = "project/prefabs/physics_sphere";
 testbed_sub.physicsChassisPrefab = "project/prefabs/physics_chassis";
 testbed_sub.physicsWheelPrefab = "project/prefabs/physics_wheel";
+testbed_sub.explosionPrefab = "project/prefabs/explosion";
 
 asset.subsystems = [
     "renderer",
@@ -19,6 +20,7 @@ asset.subsystems = [
     "skinning",
     "ui",
     "physics",
+    "particles",
     testbed_sub
 ];
 

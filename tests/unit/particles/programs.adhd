@@ -27,7 +27,7 @@ class Impact : IParticleProgram<ImpactState, Shake>{
     }
 
     public void update(mut Particle p, mut ImpactState state, const f32 dt, mut ParticleEvents<Shake> events)const override{
-        p.position = f32x4(VectorSingle(p.position) + VectorSingle(state.velocity) * dt);
+        p.position = f32x3u(VectorSingle(p.position, 1.0f) + VectorSingle(state.velocity) * dt);
         if(p.normalizedAge >= 1.0f){
             Shake hit;
             hit.id = p.id;

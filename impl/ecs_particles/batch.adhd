@@ -28,6 +28,7 @@ class ParticleStatistics{
 interface IParticleBatch{
     b8 advance(const ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats);
     b8 publishPending(mut World world, mut ParticleStatistics stats);
+    ParticleDrawStream drawStream();
     b8 copyParticles(mut Vector<Particle> output);
     b8 detach();
     void clear();
@@ -97,6 +98,27 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         return true;
     }
 
+    public ParticleDrawStream drawStream()override{
+        ParticleDrawStream stream;
+        if(!this.m_gpu.valid()){
+            stream.host = Span<Particle>(this.m_cpu.current);
+            stream.count = cast<u32>(stream.host.size());
+            return stream;
+        }
+        mut ParticleGpuBuffers<S> gpu = this.m_gpu.deref();
+        mut ParticleGpuFrame<S> frame = gpu.current();
+        stream.count = frame.count;
+        if(gpu.onGpu){
+            stream.buffer = frame.particles.gpuBuffer();
+            stream.instances = frame.particles.gpuSpan();
+            stream.ready = frame.ready;
+            stream.readers = Optional<mut ParticleDrawReaders>(frame.readers);
+        }
+        else
+            stream.host = Span<Particle>(frame.particles.readCpu());
+        return stream;
+    }
+
     public b8 copyParticles(mut Vector<Particle> output)override{
         if(!this.m_gpu.valid())
             return TryCopyVector<Particle>(output, Span<Particle>(this.m_cpu.current));
@@ -108,7 +130,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             output.clear();
             return true;
         }
-        return input.particles.syncFromGpu() && TryCopyVector<Particle>(output, Span<Particle>(input.particles.readCpu()));
+        return input.readers.retire() && input.particles.syncFromGpu() && TryCopyVector<Particle>(output, Span<Particle>(input.particles.readCpu()));
     }
 
     public b8 detach()override{
@@ -119,7 +141,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             return false;
         mut ParticleGpuFrame<S> input = gpu.current();
         if(input.count > 0u && input.particles.valid() && input.states.valid()){
-            if(!input.particles.syncFromGpu() || !input.states.syncFromGpu())
+            if(!input.readers.retire() || !input.particles.syncFromGpu() || !input.states.syncFromGpu())
                 return false;
             if(!TryCopyVector<Particle>(this.m_cpu.current, Span<Particle>(input.particles.readCpu())) || !TryCopyVector<S>(this.m_cpu.states, Span<S>(input.states.readCpu())))
                 return false;

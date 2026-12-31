@@ -254,6 +254,11 @@ void NwbSmokeBin(const u32 firstPuff, const u32 blocks, const GpuSpan<NwbSmokeDo
         bit = index / blocks;
         block = index % blocks;
     }
+    if(firstPuff != 0u){
+        const u32 endBlock = WaveActiveMax(block + 1u);
+        if(WaveIsFirstLane())
+            masks.atomicMax(blocks * s_SmokeTiles, endBlock);
+    }
     for(u32 z = cast<u32>(first.z); z <= cast<u32>(last.z); ++z){
         for(u32 y = cast<u32>(first.y); y <= cast<u32>(last.y); ++y){
             for(u32 x = cast<u32>(first.x); x <= cast<u32>(last.x); ++x){
@@ -324,12 +329,21 @@ VectorSingle NwbSmokeTurbulence(const NwbSmokeDomain volume, const VectorSingle 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel]
-void NwbSmokeDensity(const u32 firstPuff, const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
+void NwbSmokeDensityAt(
+    const u32 lane,
+    const u32 firstPuff,
+    const u32 blocks,
+    const u32 endBlock,
+    const VectorSingle phaseFrequency,
+    const f32 strength,
+    const GpuSpan<NwbSmokeDomain> domains,
+    const GpuSpan<NwbSmokePuff> puffs,
+    const GpuSpan<u32> masks,
+    mut GpuSpan<f32x4> cells
+){
     const NwbSmokeDomain volume = domains[0u];
     if(volume.centerScale.w <= 0.0f)
         return;
-    const u32 lane = GpuIndex();
     const u32 tile = lane / (s_SmokeTile * s_SmokeTile * s_SmokeTile);
     const u32 x = (tile % s_SmokeTilesPerAxis) * s_SmokeTile + lane % s_SmokeTile;
     const u32 y = ((tile / s_SmokeTilesPerAxis) % s_SmokeTilesPerAxis) * s_SmokeTile + (lane / s_SmokeTile) % s_SmokeTile;
@@ -340,7 +354,7 @@ void NwbSmokeDensity(const u32 firstPuff, const u32 blocks, const VectorSingle p
     VectorSingle sum(0.0f);
     if(firstPuff != 0u)
         sum = VectorSingle(cells[index]);
-    for(u32 block = 0u; block < blocks; ++block){
+    for(u32 block = 0u; block < endBlock; ++block){
         u32 mask = masks[tile * blocks + block];
         while(mask != 0u){
             const u32 bit = cast<u32>(CountTrailingZeros(mask));
@@ -354,6 +368,19 @@ void NwbSmokeDensity(const u32 firstPuff, const u32 blocks, const VectorSingle p
     }
     sum = NwbSmokeTurbulence(volume, center, sum, phaseFrequency, strength);
     cells[index] = f32x4(sum);
+}
+
+[gpu_kernel]
+void NwbSmokeDensity(const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
+    NwbSmokeDensityAt(GpuIndex(), 0u, blocks, blocks, phaseFrequency, strength, domains, puffs, masks, cells);
+}
+
+[gpu_kernel]
+void NwbSmokeAccumulate(const u32 firstPuff, const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
+    const u32 endBlock = masks[blocks * s_SmokeTiles];
+    if(endBlock == 0u && strength <= 0.0f)
+        return;
+    NwbSmokeDensityAt(GpuIndex(), firstPuff, blocks, endBlock, phaseFrequency, strength, domains, puffs, masks, cells);
 }
 
 

@@ -145,3 +145,45 @@ class NwbParticleAlphaPipeline{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+class NwbParticleMeshVertex{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+}
+
+[
+    topology("TriangleList"),
+    raster(cull = "None", depth_clip = true),
+    depth_stencil(test = true, write = false, func = "LessOrEqual"),
+    blend(target = 0, enable = true, src = "One", dst = "One", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")
+]
+class NwbParticleMeshPipeline{
+    public NwbParticleMeshVertex vertex(
+        [semantic("SV_VertexID")] const u32 vertexId,
+        [semantic("SV_InstanceID")] const u32 instanceId,
+        const MatrixSingle worldToClip,
+        const VectorSingle axis,
+        const GpuSpan<Particle> particles,
+        const GpuSpan<f32x3u> positions,
+        const GpuSpan<u32> indices
+    ){
+        const Particle p = particles[instanceId];
+        const f32 halfAngle = p.rotation * 0.5f;
+        const VectorSingle orientation((axis * Sin(halfAngle)).xyz, Cos(halfAngle));
+        const VectorSingle scale = VectorSingle(Max(0.0f, p.aspectRatio), 1.0f, 1.0f, 0.0f) * Max(0.0f, p.size);
+        const VectorSingle local = VectorSingle(positions[indices[vertexId]], 0.0f) * scale;
+        const VectorSingle world = VectorSingle(p.position, 1.0f) + NwbRotateVectorByQuaternion(local, orientation);
+        NwbParticleMeshVertex output;
+        output.position = f32x4(Mul(worldToClip, world));
+        output.color = p.color;
+        return output;
+    }
+
+    public f32x4 fragment(const NwbParticleMeshVertex input){
+        return f32x4((VectorSingle(input.color) * Saturate(input.color.w)).xyz, 0.0f);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

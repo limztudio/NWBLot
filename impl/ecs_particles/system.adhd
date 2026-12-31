@@ -68,11 +68,26 @@ class ParticleSystem{
         return this.m_bindings[found.value()].batch.deref().copyParticles(output);
     }
 
+    public b8 setMesh(const Name program, const Span<f32x3u> vertices, const Span<u32> indices, const VectorSingle rotationAxis){
+        const auto found = this.m_indices.find(program);
+        if(found == this.m_indices.end())
+            return false;
+        UniquePtr<ParticleMesh> mesh = MakeUnique<ParticleMesh>(this.m_world.arena());
+        if(!mesh.valid() || !mesh.deref().initialize(vertices, indices, rotationAxis))
+            return false;
+        mut ParticleBinding binding = this.m_bindings[found.value()];
+        MoveInto<UniquePtr<ParticleMesh>>(binding.mesh, mesh);
+        binding.blend = ParticleBlend::Additive;
+        return true;
+    }
+
     public b8 setBillboardBlend(const Name program, const ParticleBlend blend){
         const auto found = this.m_indices.find(program);
         if(found == this.m_indices.end() || (blend != ParticleBlend::Additive && blend != ParticleBlend::Alpha))
             return false;
-        this.m_bindings[found.value()].blend = blend;
+        mut ParticleBinding binding = this.m_bindings[found.value()];
+        binding.mesh.reset();
+        binding.blend = blend;
         return true;
     }
 
@@ -87,6 +102,8 @@ class ParticleSystem{
         for(mut ParticleBinding binding : this.m_bindings){
             if(binding.plan.survivors > 0u){
                 ParticleDrawStream stream = binding.batch.deref().drawStream();
+                if(binding.mesh.valid())
+                    stream.mesh = Optional<mut ParticleMesh>(binding.mesh.deref());
                 stream.blend = binding.blend;
                 streams.push_back(stream);
             }

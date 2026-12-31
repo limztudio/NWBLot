@@ -20,6 +20,8 @@ b8 ParticleSystem::detachGraphics(){
     this.m_drawRequested = false;
     b8 ok = true;
     for(mut ParticleBinding binding : this.m_bindings){
+        if(binding.mesh.valid() && !binding.mesh.deref().detach())
+            ok = false;
         if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics) || !binding.batch.deref().detach()){
             this.invalidate(binding);
             ok = false;
@@ -35,8 +37,11 @@ b8 ParticleSystem::prepareTick(){
         return true;
     mut ParticleCompute compute = this.m_compute.deref();
     if(compute.graphics.isDeviceLost() || compute.graphics.getDevice().getDeviceGeneration() != compute.generation){
-        for(mut ParticleBinding binding : this.m_bindings)
+        for(mut ParticleBinding binding : this.m_bindings){
+            if(binding.mesh.valid() && !binding.mesh.deref().detach())
+                binding.mesh.reset();
             this.invalidate(binding);
+        }
         this.m_compute.reset();
         [essential] warning("Particle simulation discarded device state after device loss");
         return false;

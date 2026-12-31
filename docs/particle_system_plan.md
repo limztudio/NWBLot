@@ -159,6 +159,14 @@ Additive billboards draw after the alpha pass. Both modes depth-test against opa
 
 CPU batches stage the sprite data for drawing. Resident batches expose the existing instance buffer and its producer token to the frame graph. A frame retains its storage until all accepted draws finish. Once the last particles expire, the feature unregisters so the renderer can present directly again. Simulation and event delivery continue without a camera or a rendered frame.
 
+### Mesh particles
+
+Call `particles.setMesh(program, positions, indices, rotationAxis)` with a span of local `f32x3u` positions, a span of `u32` triangle indices and a nonzero axis. The system owns a copy and validates the entire replacement before changing the program. An emitter can keep running while its geometry changes between frames.
+
+For a cooked `Mesh`, include [the render helpers](../impl/ecs_particles/render/stream.adhd) and call `SetParticleMeshFromAsset(program, mesh, rotationAxis, particles)`. This decodes the position indices from the meshlets once. The renderer shares vertex and index storage across all instances of the program and uploads geometry on first use.
+
+The mesh is unlit and additive. `size` scales its local coordinates, `aspectRatio` stretches local X, `rotation` turns the result around the chosen axis in radians, and `color` tints it. Each instance depth-tests against the opaque scene. Call `setBillboardBlend` to return to billboards.
+
 ## Simulation contract
 
 - [Particle](../impl/particles/program.adhd) holds world position, linear color, size, aspect ratio, rotation in radians and lifecycle values. Size is the world-space diameter along the local Y axis. Multiply it by `aspectRatio` for the X diameter. Treat `id`, `seed`, `step`, `age`, `lifetime` and `normalizedAge` as inputs. `NwbParticleRandom(seed, id, step, stream)` produces a repeatable value in [0, 1) independent of the storage slot.

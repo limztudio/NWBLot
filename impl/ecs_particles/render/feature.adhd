@@ -53,9 +53,12 @@ class ParticleRenderer : IRendererFeature{
         const FramebufferInfo info = FramebufferInfo(resources.compositeDepthFramebuffer.deref().getFramebufferInfo());
         b8 hasAlpha = false;
         b8 hasAdditive = false;
+        b8 hasMesh = false;
         for(const ParticleDrawStream stream : streams){
             if(stream.blend == ParticleBlend::Alpha)
                 hasAlpha = true;
+            else if(stream.mesh.has_value())
+                hasMesh = true;
             else
                 hasAdditive = true;
         }
@@ -75,9 +78,17 @@ class ParticleRenderer : IRendererFeature{
                 return MakeUnexpected(Failure());
             last = draw.value();
         }
-        if(hasAdditive){
-            if(!this.pipeline(GpuShaderId(NwbParticleBillboardPipeline, "vertex"), GpuShaderId(NwbParticleBillboardPipeline, "fragment"), GpuPipelineStateKey(NwbParticleBillboardPipeline), GpuBuildPipelineDesc(NwbParticleBillboardPipeline), info))
-                return MakeUnexpected(Failure());
+        if(hasAdditive && !this.pipeline(
+            GpuShaderId(NwbParticleBillboardPipeline, "vertex"),
+            GpuShaderId(NwbParticleBillboardPipeline, "fragment"),
+            GpuPipelineStateKey(NwbParticleBillboardPipeline),
+            GpuBuildPipelineDesc(NwbParticleBillboardPipeline),
+            info
+        ))
+            return MakeUnexpected(Failure());
+        if(hasMesh && !this.pipeline(GpuShaderId(NwbParticleMeshPipeline, "vertex"), GpuShaderId(NwbParticleMeshPipeline, "fragment"), GpuPipelineStateKey(NwbParticleMeshPipeline), GpuBuildPipelineDesc(NwbParticleMeshPipeline), info))
+            return MakeUnexpected(Failure());
+        if(hasAdditive || hasMesh){
             for(usize i = 0u; i < streams.size(); ++i){
                 if(streams[i].blend != ParticleBlend::Additive)
                     continue;

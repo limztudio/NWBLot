@@ -4,6 +4,7 @@
 
 #include "billboard.adhd"
 
+#include <impl/assets_mesh/meshlet/triangle_indices.adhd>
 #include <impl/ecs_particles/system.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/render_feature.adhd>
@@ -18,6 +19,13 @@ const u32 s_ParticleBillboardVertices = 4u;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+b8 SetParticleMeshFromAsset(const Name program, const Mesh mesh, const VectorSingle rotationAxis, mut ParticleSystem system){
+    const auto indices = BuildMeshletTriangleIndices(mesh);
+    if(!indices.has_value())
+        return false;
+    return system.setMesh(program, Span<f32x3u>(mesh.positionStream()), Span<u32>(indices.value()), rotationAxis);
+}
 
 b8 ImportParticleInstances(const ParticleDrawStream stream, mut GpuTaskGraph graph){
     if(!stream.instances.valid() || !stream.ready.valid() || !stream.readers.has_value())
@@ -74,17 +82,30 @@ Expected<GpuTaskId> DeclareParticleDraw(
     const Array<GpuTaskResourceUse, 2u> uses(ReadWriteUse(resources.compositeColor, ResourceStates::RenderTarget), ReadUse(resources.depth, ResourceStates::DepthRead));
     const Array<GpuTaskId, 1u> dependencies(dependency);
     GpuTaskDesc desc;
-    desc.setIdentity(FormatIndexedIdentityName("particles.draw", index)).setMarkerLabel("Particle billboards").setResourceUses(uses).setDependencies(dependencies);
+    desc.setIdentity(FormatIndexedIdentityName("particles.draw", index)).setMarkerLabel("Draw particles").setResourceUses(uses).setDependencies(dependencies);
     GpuGraphGraphicsPass pass(desc, graph, graphics, cache);
     BindParticleTarget(pass, framebuffer);
     const MatrixSingle worldToClip(resources.viewState.worldToClip);
-    const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
+    mut Device device = graphics.getDevice();
     if(resident){
         mut ParticleDrawReaders readers = stream.readers.value();
-        mut Device device = graphics.getDevice();
         pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
-        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
     }
+    if(stream.mesh.has_value()){
+        mut ParticleMesh mesh = stream.mesh.value();
+        if(!mesh.prepare(device))
+            return MakeUnexpected(Failure());
+        mut ParticleDrawReaders meshReaders = mesh.readers;
+        pass.addAcceptedHook(lambda[mut meshReaders, mut device](const QueueSubmissionToken token) -> void{ meshReaders.record(device, token); });
+        const VectorSingle axis(mesh.rotationAxis);
+        const u32 vertices = mesh.indices.size();
+        if(resident)
+            return GpuGraphDraw(pass, NwbParticleMeshPipeline, vertices, stream.count, 0u, 0u, worldToClip, axis, stream.instances, mesh.positions, mesh.indices);
+        return GpuGraphDraw(pass, NwbParticleMeshPipeline, vertices, stream.count, 0u, 0u, worldToClip, axis, stream.host, mesh.positions, mesh.indices);
+    }
+    const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
+    if(resident)
+        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
     return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);
 }
 

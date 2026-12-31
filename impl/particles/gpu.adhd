@@ -109,12 +109,87 @@ class ParticleDrawReaders : NoCopy{
     private GpuSubmissionCompletionFrontier m_frontier;
 }
 
+const Name s_ParticleMeshPositions = "particles.mesh.positions";
+const Name s_ParticleMeshIndices = "particles.mesh.indices";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleMesh : NoCopy{
+    public b8 initialize(const Span<f32x3u> vertices, const Span<u32> triangles, const VectorSingle axis){
+        if(vertices.empty() || triangles.empty() || triangles.size() % 3u != 0u || !this.positions.empty() || !this.indices.empty())
+            return false;
+        if(vertices.size() > u32.max / size_of<f32x3u>() || triangles.size() > u32.max / size_of<u32>())
+            return false;
+        const VectorSingle direction(axis.xyz, 0.0f);
+        const f32 lengthSquared = LengthSq(direction);
+        if(!IsFinite(lengthSquared) || lengthSquared <= 1.0e-12f)
+            return false;
+        for(const f32x3u vertex : vertices){
+            if(!IsFinite(VectorSingle(vertex, 0.0f)))
+                return false;
+        }
+        for(const u32 index : triangles){
+            if(index >= vertices.size())
+                return false;
+        }
+        this.rotationAxis = f32x4(direction * Rsqrt(lengthSquared));
+        this.positions.initializeCpu(vertices.size());
+        this.indices.initializeCpu(triangles.size());
+        return this.positions.setCpuData(vertices) && this.indices.setCpuData(triangles);
+    }
+
+    public b8 prepare(mut Device device){
+        if(this.m_device.has_value() && (!SameAddress(this.m_device.value(), device) || this.m_generation != device.getDeviceGeneration())){
+            if(!this.detach())
+                return false;
+        }
+        this.m_device = Optional<mut Device>(device);
+        this.m_generation = device.getDeviceGeneration();
+        return this.positions.resizeForOverwrite(device, this.positions.readCpu().size(), s_ParticleMeshPositions)
+            && this.indices.resizeForOverwrite(device, this.indices.readCpu().size(), s_ParticleMeshIndices);
+    }
+
+    public b8 detach(){
+        if(!this.m_device.has_value())
+            return true;
+        if(!this.readers.retire())
+            return false;
+        GpuOwnedDualBuffer<f32x3u> vertices;
+        GpuOwnedDualBuffer<u32> triangles;
+        vertices.initializeCpu(this.positions.readCpu().size());
+        triangles.initializeCpu(this.indices.readCpu().size());
+        if(!vertices.setCpuData(Span<f32x3u>(this.positions.readCpu())) || !triangles.setCpuData(Span<u32>(this.indices.readCpu())))
+            return false;
+        MoveInto<GpuOwnedDualBuffer<f32x3u>>(this.positions, vertices);
+        MoveInto<GpuOwnedDualBuffer<u32>>(this.indices, triangles);
+        this.m_device.reset();
+        return true;
+    }
+
+
+    private Optional<mut Device> m_device;
+    private u16 m_generation = 0u;
+
+
+    public f32x4 rotationAxis = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    public GpuOwnedDualBuffer<f32x3u> positions;
+    public GpuOwnedDualBuffer<u32> indices;
+    public ParticleDrawReaders readers;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 enum<u8> ParticleBlend{
     Additive,
     Alpha,
 }
 
 class ParticleDrawStream{
+    public Optional<mut ParticleMesh> mesh;
     public ParticleBlend blend = ParticleBlend::Additive;
     public Span<Particle> host;
     public BufferHandle buffer;

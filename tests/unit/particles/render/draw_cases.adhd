@@ -247,6 +247,68 @@ void CheckSortedBillboards(const b8 resident, mut GraphicsRuntime graphics, mut 
     EXPECT_EQ(second[3u].position.z, 0.25f);
 }
 
+void CheckMeshInstances(const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache, mut ParticleMesh mesh){
+    ParticleTestFrame frame;
+    const u32 width = 65u;
+    ASSERT_TRUE(frame.begin(width, width, graphics));
+    Array<Particle, 2u> data;
+    data[0u].position = f32x3u(0.0f, 0.0f, 0.25f);
+    data[0u].size = 1.0f;
+    data[0u].rotation = 1.57079633f;
+    data[0u].color = f32x4(1.0f, 0.25f, 0.0f, 0.75f);
+    data[1u] = data[0u];
+    data[1u].position = f32x3u(1.0f, 0.0f, 0.75f);
+    GpuOwnedDualBuffer<Particle> buffer;
+    ParticleDrawReaders readers;
+    const auto uploaded = TestParticleStream(Span<Particle>(data), resident, graphics.getDevice(), buffer, readers);
+    ASSERT_TRUE(uploaded.has_value());
+    ParticleDrawStream stream = uploaded.value();
+    stream.mesh = Optional<mut ParticleMesh>(mesh);
+    ASSERT_TRUE(cache.beginFrame());
+    ASSERT_TRUE(DeclareParticleDraw(stream, 0u, frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
+    Vector<f32x4> pixels;
+    ASSERT_TRUE(frame.capture(graphics, pixels));
+    ASSERT_TRUE(readers.retire());
+    EXPECT_EQ(mesh.positions.pendingUploadBytes(), 0u);
+    EXPECT_EQ(mesh.indices.pendingUploadBytes(), 0u);
+    const f32x4 front = pixels[(width / 2u) * width + width / 4u];
+    EXPECT_NEAR(front.x, 0.75f, 0.00001f);
+    EXPECT_NEAR(front.y, 0.1875f, 0.00001f);
+    EXPECT_EQ(front.z, 0.0f);
+    EXPECT_EQ(front.w, 0.5f);
+    EXPECT_EQ(pixels[(width / 2u) * width + 3u * width / 4u].x, 0.0f);
+    EXPECT_EQ(pixels[(width / 2u) * width + width / 2u].x, 0.0f);
+}
+
+void VerifyIndexedMeshesShareGeometryAndRespectDepth(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        mut Device device = fixture.device();
+        CompiledTestShaderLibrary shaders("billboard");
+        ASSERT_TRUE(shaders.initialized());
+        GpuGraphicsPipelineCache cache(fixture.graphics());
+        ASSERT_TRUE(cache.ensureBindingLayout());
+        cache.setDeclaredShaderLoader(lambda[mut shaders, mut device](const Name shader, const StringView variant, const ShaderType stage, const ShaderLoadOptions options) -> Expected<ShaderHandle>{
+            return shaders.createShader(device, shader, stage);
+        });
+        const Array<f32x3u, 4u> points(f32x3u(-0.4f, 0.2f, 0.0f), f32x3u(0.4f, 0.2f, 0.0f), f32x3u(0.0f), f32x3u(0.0f, 0.8f, 0.0f));
+        const Array<u32, 3u> indices(0u, 1u, 3u);
+        ParticleMesh mesh;
+        ASSERT_TRUE(mesh.initialize(Span<f32x3u>(points), Span<u32>(indices), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)));
+        CheckMeshInstances(false, fixture.graphics(), cache, mesh);
+        const usize identity = mesh.positions.gpuBuffer().identity();
+        CheckMeshInstances(true, fixture.graphics(), cache, mesh);
+        EXPECT_EQ(mesh.positions.gpuBuffer().identity(), identity);
+        ASSERT_TRUE(mesh.detach());
+        EXPECT_FALSE(mesh.positions.valid());
+        CheckMeshInstances(true, fixture.graphics(), cache, mesh);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyAlphaUsesOneStableOrderAcrossStreams(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -309,6 +371,7 @@ void VerifyMissingDepthCannotProduceCompositeFramebuffer(){
 
 
 NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResize, VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize)
+NWB_ADHD_GTEST(ParticleDraw, IndexedMeshesShareGeometryAndRespectDepth, VerifyIndexedMeshesShareGeometryAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, AlphaUsesOneStableOrderAcrossStreams, VerifyAlphaUsesOneStableOrderAcrossStreams)
 NWB_ADHD_GTEST(ParticleDraw, MissingDepthCannotProduceCompositeFramebuffer, VerifyMissingDepthCannotProduceCompositeFramebuffer)
 

@@ -59,6 +59,44 @@ void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
 }
 
+void VerifyMeshRegistrationValidatesBeforeReplacing(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(s_Drift));
+    Array<f32x3u, 3u> points(f32x3u(0.0f), f32x3u(1.0f, 0.0f, 0.0f), f32x3u(0.0f, 1.0f, 0.0f));
+    Array<u32, 3u> indices(0u, 1u, 2u);
+    const VectorSingle axis(0.0f, 2.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(system.setMesh(s_Impact, Span<f32x3u>(points), Span<u32>(indices), axis));
+    ASSERT_TRUE(system.setMesh(s_Drift, Span<f32x3u>(points), Span<u32>(indices), axis));
+    EXPECT_FALSE(system.setMesh(s_Drift, Span<f32x3u>(points), Span<u32>(indices), VectorSingle(0.0f)));
+    EXPECT_FALSE(system.setMesh(s_Drift, Span<f32x3u>(points), Span<u32>(indices.data(), 2u), axis));
+    indices[1u] = 4u;
+    EXPECT_FALSE(system.setMesh(s_Drift, Span<f32x3u>(points), Span<u32>(indices), axis));
+    indices[1u] = 1u;
+    points[0u].x = bit_cast<f32>(0x7f800000u);
+    EXPECT_FALSE(system.setMesh(s_Drift, Span<f32x3u>(points), Span<u32>(indices), axis));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    found.value().program = s_Drift;
+    ASSERT_TRUE(system.burst(emitter, 1u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    Vector<ParticleDrawStream> streams;
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    ASSERT_TRUE(streams[0u].mesh.has_value());
+    EXPECT_EQ(streams[0u].mesh.value().positions.readCpu()[0u].x, 0.0f);
+    EXPECT_EQ(streams[0u].mesh.value().indices.readCpu()[1u], 1u);
+    EXPECT_NEAR(streams[0u].mesh.value().rotationAxis.y, 1.0f, 0.001f);
+    streams.clear();
+    ASSERT_TRUE(system.setBillboardBlend(s_Drift, ParticleBlend::Alpha));
+    system.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_FALSE(streams[0u].mesh.has_value());
+    EXPECT_EQ(streams[0u].blend, ParticleBlend::Alpha);
+}
+
 void VerifyBlendSelectionIsLocalToTheProgram(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -356,6 +394,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 
 
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
 NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)

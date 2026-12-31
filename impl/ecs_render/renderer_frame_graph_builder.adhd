@@ -562,6 +562,19 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     ))
         return;
 
+    GpuTaskId visibilityReady = this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask;
+    if(HasPreparedRendererFeaturesForStage(this.m_renderFeatures, RendererFeatureStage::AfterShadowVisibility)){
+        RendererFeatureFrameResources shadowResources = featureResources;
+        shadowResources.currentShadowVisibility = graphResources.currentShadowVisibility;
+        shadowResources.sceneShadingConstant = deferredTargets.bindless.slots.sceneShading;
+        shadowResources.lightList = deferredTargets.bindless.slots.lightList;
+        shadowResources.shadowVisibilityStorage = deferredTargets.bindless.shadowVisibilityStorage;
+        const auto shadows = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterShadowVisibility, visibilityReady, shadowResources, this.m_renderFeatures, this.m_deferredLightingTaskGraph, this.m_graphics);
+        if(!shadows.has_value())
+            return;
+        visibilityReady = shadows.value();
+    }
+
     const b8 refractionActive = IsRefractionStageActive(this.m_preparedRefractionActive, ShouldRequestOpticalCapture(hasTransparentRenderers, this.m_refractionEnabled, this.m_reflectionSettings.traceMode != ReflectionTraceMode::Disabled));
     RayTracingRefractionGraphResources refractionResources = this.m_preparedRefractionResources;
     FrameGraphAvboitStage avboitStage(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_materialSystem, this.m_csgSystem, this.m_avboitSystem, this.m_deferredTaskTimingFeedback);
@@ -600,7 +613,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.bindlessSlots = graphResources.bindlessSlots;
     lightingInputs.opaqueColor = graphResources.opaqueColor;
     lightingInputs.graphicsPrefixTask = postGbufferTask;
-    lightingInputs.shadowVisibilityTask = this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask;
+    lightingInputs.shadowVisibilityTask = visibilityReady;
     lightingInputs.surfelGiTask = this.m_surfelGiGraph.m_deferredSurfelGiTask;
     lightingInputs.avboitFinalTask = avboitStageOutput.finalTask;
     lightingInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
@@ -777,7 +790,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.featureResources = featureResources;
     if(declaresHardwareCaustics)
         suffixInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
-    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, timing.deferredCompositeTimingTicket, timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
+    auto suffixResult = suffixBuilder.declare(visibilityReady, suffixInputs, timing.deferredCompositeTimingTicket, timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
     if(!suffixResult.has_value())
         return;
     this.m_deferredCompositeTask = suffixResult.value().compositeTask;

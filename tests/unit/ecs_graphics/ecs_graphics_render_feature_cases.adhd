@@ -223,6 +223,8 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     featUnprepared.shouldDeclareTask = true;
     TestRendererFeature featOtherStage(Name("unit/ecs_graphics/stage_composite_other"), RendererFeatureStage::AfterComposite, eventLog);
     featOtherStage.shouldDeclareTask = true;
+    TestRendererFeature shadow(Name("unit/ecs_graphics/stage_shadow"), RendererFeatureStage::AfterShadowVisibility, eventLog);
+    shadow.shouldDeclareTask = true;
     TestRendererFeature featB(Name("unit/ecs_graphics/stage_gbuffer_b"), RendererFeatureStage::AfterGBuffer, eventLog);
     featB.shouldDeclareTask = true;
 
@@ -250,6 +252,12 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     entryOther.resourcesValidated = true;
     entryOther.framePrepared = true;
     entries.push_back(entryOther);
+
+    RendererFeatureEntry entryShadow;
+    entryShadow.feature = Optional<mut IRendererFeature>(shadow);
+    entryShadow.resourcesValidated = true;
+    entryShadow.framePrepared = true;
+    entries.push_back(entryShadow);
 
     RendererFeatureEntry entryB;
     entryB.feature = Optional<mut IRendererFeature>(featB);
@@ -280,6 +288,13 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     EXPECT_EQ(eventLog[0u], featA.featureName());
     EXPECT_EQ(eventLog[1u], featNoop.featureName());
     EXPECT_EQ(eventLog[2u], featB.featureName());
+    EXPECT_EQ(shadow.declareCount, 0u);
+    const auto shadowResult = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterShadowVisibility, chainedRes.value(), resources, entries, graph, graphics);
+    ASSERT_TRUE(shadowResult.has_value());
+    EXPECT_EQ(shadow.receivedDependency, featB.declaredTask);
+    EXPECT_EQ(shadowResult.value(), shadow.declaredTask);
+    EXPECT_EQ(shadow.declareCount, 1u);
+    EXPECT_EQ(featOtherStage.declareCount, 0u);
 
     graph.reset();
     const Expected<GpuTaskId> seedRes2 = graph.addPayloadTask(seedDesc, RendererFeatureLifecycleSeedPayload());

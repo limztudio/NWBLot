@@ -8,6 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ParticleInteractionChunk = 64u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 enum<u8> ParticleAction{
     Keep,
     Retire,
@@ -68,22 +74,15 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
         this.m_cpu.prepare(plan, plan.work, plan.work);
         this.m_paths.resize(plan.work);
         const u32 segments = plan.trailSegments;
-        for(usize g = 0u; g < plan.groups.size(); ++g){
-            const NwbParticleGroup group = plan.groups[g];
-            u32 end = plan.work;
-            if(g + 1u < plan.groups.size())
-                end = plan.groups[g + 1u].first;
-            const u32 count = end - group.first;
-            if(count >= s_ParticleParallelWork){
-                parallel_for(u32 offset = 0u; offset < count; ++offset){
-                    this.integrate(group, offset, dt, segments);
-                }
-            }
-            else{
-                for(u32 offset = 0u; offset < count; ++offset)
-                    this.integrate(group, offset, dt, segments);
+        if(plan.work >= s_ParticleParallelWork){
+            const u32 chunks = DivideUp(plan.work, s_ParticleInteractionChunk);
+            parallel_for(u32 chunk = 0u; chunk < chunks; ++chunk){
+                const u32 first = chunk * s_ParticleInteractionChunk;
+                this.integrateRange(plan, first, Min(first + s_ParticleInteractionChunk, plan.work), dt);
             }
         }
+        else
+            this.integrateRange(plan, 0u, plan.work, dt);
         if(this.m_query.valid()){
             this.m_contacts.clear();
             this.m_contacts.resize(plan.work);
@@ -101,7 +100,11 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
     public b8 publishPending(mut World world, mut ParticleStatistics stats)override{
         if(this.m_pending){
             this.m_pending = false;
-            PublishParticleEvents<E>(this.m_cpu.payloads, Span<u32>(this.m_cpu.counts), Span<E>(this.m_cpu.payloads), world, stats);
+            if(this.m_emitted != 0u){
+                world.postMessages<E>(Span<E>(this.m_cpu.payloads.data(), this.m_emitted));
+                stats.stepMessages += this.m_emitted;
+                stats.excessEmissions += this.m_excess;
+            }
         }
         return true;
     }
@@ -130,6 +133,32 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
         this.m_contacts.clear();
     }
 
+
+    private void integrateRange(const ParticleBatchPlan plan, const u32 first, const u32 end, const f32 dt){
+        usize groupIndex = 0u;
+        if(first != 0u){
+            usize high = plan.groups.size();
+            while(high - groupIndex > 1u){
+                const usize middle = groupIndex + (high - groupIndex) / 2u;
+                if(plan.groups[middle].first <= first)
+                    groupIndex = middle;
+                else
+                    high = middle;
+            }
+        }
+        u32 index = first;
+        while(index < end){
+            const borrow NwbParticleGroup group = plan.groups[groupIndex];
+            ++groupIndex;
+            u32 limit = end;
+            if(groupIndex < plan.groups.size())
+                limit = Min(limit, plan.groups[groupIndex].first);
+            while(index < limit){
+                this.integrate(group, index - group.first, dt, plan.trailSegments);
+                ++index;
+            }
+        }
+    }
 
     private void integrate(const NwbParticleGroup group, const u32 offset, const f32 dt, const u32 segments){
         const u32 index = group.first + offset;
@@ -172,9 +201,10 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
     }
 
     private void resolve(mut ParticleBatchPlan plan, mut ParticleStatistics stats){
-        plan.livePrefix.resize(cast<usize>(plan.survivors) + 1u);
-        plan.livePrefix[0u] = 0u;
+        usize emitted = 0u;
+        u64 excess = 0u;
         const Response response = Response();
+        usize group = 0u;
         u32 original = 0u;
         u32 kept = 0u;
         for(u32 i = 0u; i < plan.work; ++i){
@@ -189,8 +219,11 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
             mut Particle p = this.m_cpu.next[i];
             mut S state = this.m_cpu.nextStates[i];
             const ParticleAction action = response.afterStep(this.m_paths[i], contact, p, state, events);
-            this.m_cpu.payloads[i] = events.payload;
-            this.m_cpu.counts[i] = events.count;
+            if(events.count != 0u){
+                this.m_cpu.payloads[emitted] = events.payload;
+                ++emitted;
+                excess += events.count - 1u;
+            }
             if(this.m_paths[i].terminal)
                 continue;
             if(action == ParticleAction::Keep){
@@ -206,12 +239,20 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
                 }
                 ++kept;
             }
+            else{
+                if(plan.retiredBeforeGroup.empty())
+                    plan.retiredBeforeGroup.resize(plan.groups.size() + 1u);
+                while(group + 1u < plan.groups.size() && plan.groups[group + 1u].first <= i)
+                    ++group;
+                ++plan.retiredBeforeGroup[group + 1u];
+            }
             ++original;
-            plan.livePrefix[original] = kept;
         }
         assert(original == plan.survivors);
-        if(original == kept)
-            plan.livePrefix.clear();
+        for(usize i = 1u; i < plan.retiredBeforeGroup.size(); ++i)
+            plan.retiredBeforeGroup[i] += plan.retiredBeforeGroup[i - 1u];
+        this.m_emitted = emitted;
+        this.m_excess = excess;
         stats.retiredEarly += original - kept;
         plan.survivors = kept;
         this.m_cpu.next.resize(kept);
@@ -224,6 +265,8 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
     private ParticleCpuBuffers<S, E> m_cpu;
     private Vector<ParticleTravel> m_paths;
     private Vector<ParticleContact> m_contacts;
+    private usize m_emitted = 0u;
+    private u64 m_excess = 0u;
     private b8 m_pending = false;
 }
 

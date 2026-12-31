@@ -47,6 +47,7 @@ class ParticleCohort{
     public f32 lifetime = 0.0f;
     public u32 source = 0u;
     public u32 count = 0u;
+    public u32 group = 0u;
 }
 
 [component("particle_emitter", multiple), friend(ParticleSystem)]

@@ -108,7 +108,7 @@ class RetireOnLanding : IParticleResponse<SparkState, CameraShake>{
 
 Register this response under its own program name. For example, `particles.registerInteractive<SparkState, CameraShake, Spark, RetireOnLanding>("project/landing_sparks")` retires the spark on the same crossing that emits the shake above. For silent effects use `NoParticleEvent` as the event type.
 
-[Interactive programs](../impl/ecs_particles/interaction.adhd) stay on the host so they can query the world and reclaim capacity before the next tick. Large groups integrate in parallel. Responses run in particle order and can change position, custom state and events. The first emission from either callback wins. Natural expiration always retires the particle even when the response returns `Keep`. Both early and natural retirement preserve the final event.
+[Interactive programs](../impl/ecs_particles/interaction.adhd) stay on the host so they can query the world and reclaim capacity before the next tick. When a program has at least 2,048 particles to advance, CPU workers share the work across all of its emitters and birth groups. Responses run in particle order and can change position, custom state and events. The first emission from either callback wins. Natural expiration always retires the particle even when the response returns `Keep`. Both early and natural retirement preserve the final event.
 
 An optional `UniquePtr<IParticleQuery>` passed by mutable reference to registration supplies a query implementation. Its `trace` method receives every segment in one batch. Write hits at the corresponding indices. Missing hits default to `hit == false`. Returning false rejects the step and its burst attachments. The system owns the query after successful registration.
 
@@ -130,7 +130,7 @@ class ImpactResponse : IParticleResponse<SparkState, CameraShake>{
 }
 ```
 
-`ParticleCollisionSettings.radius` defaults to zero for a point ray. A positive radius sweeps a sphere in world units. The adapter queries the full movement segment, skips stationary particles and reports the closest hit. It supports `filter`, `ignoreBodyId`, `ignoreShapeId`, `hitSensors` and `useCustomFilter`. Invalid radii, invalid layers and missing systems fail registration.
+`ParticleCollisionSettings.radius` defaults to zero for a point ray. A positive radius sweeps a sphere in world units. The adapter tests the full movement segment, skips stationary particles and reports the closest hit. Sweeps in a batch share one sphere. The adapter uses conservative bounds to skip paths that cannot reach a collider. Crowded areas and worlds with custom filter callbacks use the full physics query. It supports `filter`, `ignoreBodyId`, `ignoreShapeId`, `hitSensors` and `useCustomFilter`. Invalid radii, invalid layers and missing systems fail registration.
 
 A hit includes the contact point, unit normal, fraction along the movement and the entity ID when available. Use `contact.center(path)` to recover the center of the moving particle at impact. A sphere's surface contact point can be a full radius away. For a bounce, move the particle to that center and change its velocity in the custom state. The response owns restitution and any remaining motion. The query does not apply forces to rigid bodies. Check `world.alive` before acting on a stored entity ID in a later tick.
 

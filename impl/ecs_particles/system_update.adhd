@@ -115,8 +115,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
             [essential] warning("Particle simulation failed to commit a batch for '{}'", binding.name.resolvedText());
             continue;
         }
-        if(!binding.plan.livePrefix.empty())
-            this.compactCohorts(binding.name, Span<u32>(binding.plan.livePrefix));
+        if(!binding.plan.retiredBeforeGroup.empty())
+            this.compactCohorts(binding.name, Span<u32>(binding.plan.retiredBeforeGroup));
         for(const UniquePtr<IParticleBurstMessage> message : binding.messages)
             message.deref().publish(world);
         this.m_statistics.burstMessages += binding.messages.size();
@@ -145,12 +145,13 @@ void ParticleSystem::compactCohorts(const Name program, const Span<u32> prefix){
         emitter.m_live = 0u;
         for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
             ParticleCohort cohort = emitter.m_cohorts[i];
-            const u32 first = prefix[cohort.source];
-            const u32 end = prefix[cohort.source + cohort.count];
-            if(end == first)
+            const u32 before = prefix[cohort.group];
+            const u32 removed = prefix[cohort.group + 1u] - before;
+            assert(before <= cohort.source && removed <= cohort.count);
+            if(removed == cohort.count)
                 continue;
-            cohort.source = first;
-            cohort.count = end - first;
+            cohort.source -= before;
+            cohort.count -= removed;
             emitter.m_live += cohort.count;
             emitter.m_cohorts[write] = cohort;
             ++write;
@@ -352,6 +353,7 @@ void ParticleSystem::appendBirths(const f32 dt, const u32 born, mut NwbParticleG
         cohort.lifetime = emitter.lifetime;
         cohort.source = group.destination;
         cohort.count = born;
+        cohort.group = cast<u32>(plan.groups.size());
         emitter.m_cohorts.push_back(cohort);
         emitter.m_live += born;
         plan.survivors += born;
@@ -379,6 +381,7 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
         else{
             group.destination = plan.survivors;
             cohort.source = group.destination;
+            cohort.group = cast<u32>(plan.groups.size());
             plan.survivors += cohort.count;
             emitter.m_cohorts[write] = cohort;
             ++write;

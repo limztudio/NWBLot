@@ -118,9 +118,12 @@ class SmokePlume : IParticleProgram<SmokeState, NoParticleEvent>{
         const f32 roll = NwbParticleRandom(p.seed, group, 0u, 6u);
         const f32 phase = roll * s_ShaderTwoPi + p.age * 1.8f;
         const f32 eddy = state.phase + p.age * (1.4f + state.heat);
-        const f32 pulse = 0.5f + 0.5f * Sin(phase + age * 2.0f);
+        VectorSingle sine(0.0f);
+        VectorSingle cosine(0.0f);
+        SinCos(VectorSingle(phase, eddy, phase + age * 2.0f, 0.0f), sine, cosine);
+        const f32 pulse = 0.5f + 0.5f * sine.z;
         const f32 curl = 0.28f + 0.8f * age;
-        const VectorSingle drift(0.35f * Cos(eddy) + curl * Sin(phase) - 0.18f, 0.87f + 0.52f * state.heat + 0.38f * pulse, 0.36f * Sin(eddy) + curl * Cos(phase), 0.0f);
+        const VectorSingle drift(0.35f * cosine.y + curl * sine.x - 0.18f, 0.87f + 0.52f * state.heat + 0.38f * pulse, 0.36f * sine.y + curl * cosine.x, 0.0f);
         AdvanceSmokePuff(drift, 1.94f, dt, p, state);
         const f32 tone = 0.38f + 0.22f * roll + 0.14f * state.heat;
         const f32 opacity = (0.09f + 0.25f * pulse) * (1.0f - SmoothStep(0.34f, 1.0f, age));

@@ -137,7 +137,11 @@ void VerifyInteractiveParallelMotionCompactsStableIds(){
     found.value().program = s_Drift;
     found.value().capacity = 12289u;
     found.value().speed = 3.0f;
-    ASSERT_TRUE(system.burst(handle, 12289u));
+    ASSERT_TRUE(system.burst(handle, 1u));
+    for(u32 i = 0u; i < 96u; ++i){
+        ASSERT_TRUE(system.burst(handle, 127u));
+    }
+    ASSERT_TRUE(system.burst(handle, 96u));
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
     EXPECT_EQ(found.value().liveCount(), 4096u);
     ASSERT_TRUE(test.world.tick(0.25f).has_value());

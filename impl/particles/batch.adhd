@@ -25,14 +25,14 @@ class ParticleBatchPlan{
         this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
         this.budgetConfirmed = this.survivors == 0u;
         this.groups.clear();
-        this.livePrefix.clear();
+        this.retiredBeforeGroup.clear();
         this.work = 0u;
         this.survivors = 0u;
     }
 
 
     public Vector<NwbParticleGroup> groups;
-    public Vector<u32> livePrefix;
+    public Vector<u32> retiredBeforeGroup;
     public u32 trailSegments = 0u;
     public u32 remainingBirths = 0u;
     public u32 work = 0u;

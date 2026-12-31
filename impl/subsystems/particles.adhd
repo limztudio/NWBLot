@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_particles/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("particles")]
+class ParticleSubsystem : ISubsystem{
+    public b8 initialize(mut SubsystemContext context)override{
+        mut World world = context.world();
+        if(!world.borrowSystem<ParticleSystem>().has_value())
+            world.addSystem<ParticleSystem>(world);
+        if(!context.hasRuntime())
+            return true;
+        const Optional<mut ParticleSystem> system = world.borrowSystem<ParticleSystem>();
+        if(!system.has_value())
+            return false;
+        mut RuntimeContext runtime = context.runtime().value();
+        this.m_assets = Optional<mut AssetManager>(context.assetManager());
+        this.m_resolver = runtime.shaderPathResolver;
+        this.m_cache = MakeUnique<GpuKernelPipelineCache>(world.arena(), runtime.graphics);
+        if(!this.m_cache.valid())
+            return false;
+        this.m_cache.deref().setAutoAcquire(lambda[mut this](const Name shader, const StringView variantName, const b8 accel, const ShaderLoadOptions options) -> Expected<ComputePipelineHandle>{
+            return this.m_cache.deref().acquire<ShaderArchivePathResolver>(shader, variantName, accel, options, this.m_assets.value(), this.m_resolver);
+        });
+        return system.value().attachGraphics(runtime.graphics, this.m_cache.deref());
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        const Optional<mut ParticleSystem> system = context.world().borrowSystem<ParticleSystem>();
+        return system.has_value() && system.value().prepareTick();
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        const Optional<mut ParticleSystem> system = context.world().borrowSystem<ParticleSystem>();
+        if(system.has_value() && !system.value().detachGraphics())
+            warning("Particle subsystem could not recover simulation data during shutdown");
+        this.m_cache.reset();
+        this.m_assets.reset();
+    }
+
+
+    private Optional<mut AssetManager> m_assets;
+    private ShaderArchivePathResolver m_resolver;
+    private UniquePtr<GpuKernelPipelineCache> m_cache;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

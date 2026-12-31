@@ -1,6 +1,6 @@
 # Particle programs
 
-Write a program in ADHD and add its file to the project target with `nwb_target_adhd_sources`. Link `nwb_ecs_particles` for the world integration or `nwb_particles` for the standalone kernels. A concrete program declaration gives the [ADHD compiler](adhd_language_design.md) the types needed for both the CPU runner and the [shader cooker](../impl/assets_shader/README.md).
+Write a program in ADHD and add its file to the project target with `nwb_target_adhd_sources`. Link `nwb_subsystem_particles` with the project's other subsystem targets for automatic execution, `nwb_ecs_particles` for a directly managed world or `nwb_particles` for standalone kernels. A concrete program declaration gives the [ADHD compiler](adhd_language_design.md) the types needed for both the CPU runner and the [shader cooker](../impl/assets_shader/README.md).
 
 ## Emit a project event
 
@@ -42,10 +42,13 @@ For motion alone, implement `IParticleProgram<State, NoParticleEvent>` and decla
 
 ## Run emitters in a world
 
-Install [ParticleSystem](../impl/ecs_particles/system.adhd) once per world. During project initialization, register each program under a unique name. The name identifies the compiled program in that world. Use `registerMotion<State, Program>` for the motion-only form.
+Add `"particles"` to the scene's subsystem list and to the dependencies of the project subsystem that registers the programs. The [particle subsystem](../impl/subsystems/particles.adhd) installs [ParticleSystem](../impl/ecs_particles/system.adhd) once per world. During project initialization, register each program under a unique name. The name identifies the compiled program in that world. Use `registerMotion<State, Program>` for the motion-only form.
 
 ```cpp
-mut ParticleSystem particles = world.addSystem<ParticleSystem>(world);
+const Optional<mut ParticleSystem> installed = world.borrowSystem<ParticleSystem>();
+if(!installed.has_value())
+    return false;
+mut ParticleSystem particles = installed.value();
 const Name sparks = "project/sparks";
 if(!particles.registerProgram<SparkState, CameraShake, Spark>(sparks))
     return false;
@@ -78,6 +81,16 @@ world.consumeMessages<CameraShake>(lambda[mut strength](const CameraShake shake)
 });
 ```
 
+## Automatic execution and event timing
+
+The [batch drivers](../impl/particles/batch.adhd) pass the same authored kernel to the generated CPU runner and `GpuDispatchAuto`. The automatic path accounts for device features, invocation count, staged data, ownership and pending dependencies. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
+
+[Device buffers](../impl/particles/gpu.adhd) alternate between input and compacted output. A write-only destination can change size without copying its old contents back. For an event-producing program the graph stages just the typed payloads and counts, at a cost of `work × (sizeof(event) + 4)` bytes of logical readback even for sparse events. Motion-only programs skip those copies. Calling `copyParticles` on a GPU batch explicitly synchronizes its particle data for inspection.
+
+The subsystem resolves outstanding event work before [the world swaps its message buffers](../core/ecs/world.cpp). This can wait for the submitted graph if the device runs late. A burst attachment is committed once the batch succeeds. Attachment messages precede step events. A rejected submission discards the batch and its attachments. Removing an emitter cancels queued requests while committed value events survive. Clearing the world discards all pending messages.
+
+A headless caller can install `world.addSystem<ParticleSystem>(world)` and use `world.tick(delta)` directly. If managing graphics outside the subsystem, supply a configured kernel cache to `attachGraphics`, call `prepareTick()` before every `world.tick`, then `detachGraphics()` before destroying the cache or device. Detaching preserves live state and custom values on the host. Without the pre-tick hook the system returns to CPU execution.
+
 ## Simulation contract
 
 - [Particle](../impl/particles/program.adhd) holds position, linear color, size, rotation in radians and lifecycle values. Treat `id`, `seed`, `step`, `age`, `lifetime` and `normalizedAge` as inputs. `NwbParticleRandom(seed, id, step, stream)` produces a repeatable value in [0, 1) independent of the storage slot.
@@ -87,4 +100,4 @@ world.consumeMessages<CameraShake>(lambda[mut strength](const CameraShake shake)
 
 [Simulation](../impl/particles/simulation.adhd) maps work to ordered ranges. Each lane reads the previous state or initializes a birth, runs the same program and writes to its range's compacted destination. An expired range has no destination. Source and destination buffers must be distinct.
 
-Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd) and [emitter ownership and delivery tests](../tests/unit/particles/ecs_cases.adhd).
+Build and run `python -m launcher run nwb_particle_tests --config dbg` for [simulation edge cases](../tests/unit/particles/simulation_cases.adhd) and [emitter ownership and delivery tests](../tests/unit/particles/ecs_cases.adhd). [Dispatch cases](../tests/unit/particles/runtime_cases.adhd) use the selected graphics device without a window to cover migration, rejected submissions and outstanding work during teardown.

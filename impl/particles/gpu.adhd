@@ -1,0 +1,116 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "program.adhd"
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_ParticleBuffer = "particles/instances";
+const Name s_ParticleStateBuffer = "particles/state";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleCompute{
+    public ParticleCompute(mut GlobalAllocator storage, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
+        this.storage = storage;
+        this.graphics = graphics;
+        this.cache = cache;
+        this.generation = graphics.getDevice().getDeviceGeneration();
+    }
+
+
+    public mut GlobalAllocator storage;
+    public mut GraphicsRuntime graphics;
+    public mut GpuKernelPipelineCache cache;
+    public u16 generation;
+}
+
+class ParticleGpuFrame<S>{
+    public b8 prepare(mut Device device, const u32 count){
+        this.ready = QueueSubmissionToken();
+        const usize capacity = Max<usize>(count, 1u);
+        if(!this.particles.resizeForOverwrite(device, capacity, s_ParticleBuffer) || !this.states.resizeForOverwrite(device, capacity, s_ParticleStateBuffer))
+            return false;
+        this.count = count;
+        return true;
+    }
+
+
+    public GpuOwnedDualBuffer<Particle> particles;
+    public GpuOwnedDualBuffer<S> states;
+    public u32 count = 0u;
+    public QueueSubmissionToken ready;
+}
+
+class ParticleGpuBuffers<S> : NoCopy{
+    public ParticleGpuBuffers(mut ParticleCompute compute){
+        this.scope = GpuGraphComputeScope(compute.graphics, compute.cache, "particles.step");
+    }
+
+
+    public mut ParticleGpuFrame<S> current(){
+        if(this.m_second)
+            return this.m_b;
+        return this.m_a;
+    }
+
+    public mut ParticleGpuFrame<S> target(){
+        if(this.m_second)
+            return this.m_a;
+        return this.m_b;
+    }
+
+    public b8 begin(const u32 count, const Span<Particle> particles, const Span<S> states){
+        mut Device device = this.scope.graphics().getDevice();
+        mut ParticleGpuFrame<S> input = this.current();
+        if(!input.particles.valid()){
+            if(!input.prepare(device, cast<u32>(particles.size())))
+                return false;
+            if(!particles.empty() && (!input.particles.setCpuData(particles) || !input.states.setCpuData(states)))
+                return false;
+        }
+        mut ParticleGpuFrame<S> output = this.target();
+        if(!output.prepare(device, count))
+            return false;
+        this.scope.addAcceptedHook(lambda[mut output](const QueueSubmissionToken token) -> void{ output.ready = token; });
+        return true;
+    }
+
+    public b8 submit(){
+        const b8 onGpu = this.target().particles.isGraphPending();
+        if(!this.scope.flushAsync())
+            return false;
+        this.m_second = !this.m_second;
+        this.onGpu = onGpu;
+        this.inFlight = true;
+        return true;
+    }
+
+    public b8 finish(){
+        if(!this.inFlight)
+            return true;
+        if(!this.scope.waitIdle())
+            return false;
+        this.inFlight = false;
+        return this.scope.applyPendingWriteBacks();
+    }
+
+
+    private ParticleGpuFrame<S> m_a;
+    private ParticleGpuFrame<S> m_b;
+    private b8 m_second = false;
+    public b8 onGpu = false;
+    public b8 inFlight = false;
+    public GpuGraphComputeScope scope;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

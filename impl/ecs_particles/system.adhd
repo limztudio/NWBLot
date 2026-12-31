@@ -55,20 +55,34 @@ class ParticleSystem{
 
     public const ParticleStatistics statistics()const{ return this.m_statistics; }
 
+    public b8 attachGraphics(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache);
+    public b8 detachGraphics();
+    public b8 prepareTick();
+
+    public CpuTaskOptions taskOptions()const{
+        CpuTaskOptions options;
+        options.target = CpuTaskTarget::MainThread;
+        options.cost = CpuTaskCost::Heavy;
+        return options;
+    }
+
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
 
 
+    private void invalidate(mut ParticleBinding binding);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
     private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, mut UniquePtr<IParticleBurstMessage> message);
     private void collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter);
     private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
-    private u32 admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter);
+    private u32 admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter, mut ParticleBinding binding);
 
 
     private mut World m_world;
     private HashMap<Name, usize> m_indices;
     private Vector<ParticleBinding> m_bindings;
     private ParticleStatistics m_statistics;
+    private UniquePtr<ParticleCompute> m_compute;
+    private b8 m_prepared = false;
 }
 
 

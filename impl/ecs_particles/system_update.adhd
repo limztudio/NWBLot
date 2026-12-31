@@ -8,7 +8,55 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ParticleSystem::attachGraphics(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
+    if(this.m_compute.valid())
+        return false;
+    this.m_compute = MakeUnique<ParticleCompute>(this.m_world.arena(), graphics, cache);
+    return this.m_compute.valid();
+}
+
+b8 ParticleSystem::detachGraphics(){
+    this.m_prepared = false;
+    b8 ok = true;
+    for(mut ParticleBinding binding : this.m_bindings){
+        if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics) || !binding.batch.deref().detach()){
+            this.invalidate(binding);
+            ok = false;
+        }
+    }
+    this.m_compute.reset();
+    return ok;
+}
+
+b8 ParticleSystem::prepareTick(){
+    this.m_prepared = false;
+    if(!this.m_compute.valid())
+        return true;
+    mut ParticleCompute compute = this.m_compute.deref();
+    if(compute.graphics.isDeviceLost() || compute.graphics.getDevice().getDeviceGeneration() != compute.generation){
+        for(mut ParticleBinding binding : this.m_bindings)
+            this.invalidate(binding);
+        this.m_compute.reset();
+        warning("Particle simulation discarded device state after device loss");
+        return false;
+    }
+    for(mut ParticleBinding binding : this.m_bindings){
+        if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics)){
+            this.invalidate(binding);
+            ++this.m_statistics.failedBatches;
+            warning("Particle event readback failed");
+            return false;
+        }
+    }
+    this.m_prepared = true;
+    return true;
+}
+
 Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, const f32 delta){
+    const b8 prepared = this.m_prepared;
+    this.m_prepared = false;
+    if(!prepared && this.m_compute.valid() && !this.detachGraphics())
+        warning("Particle system could not recover device state without its pre-tick hook");
     if(!IsFinite(delta) || delta <= 0.0f)
         return Expected<void, CpuTaskAdmissionError>();
     this.m_statistics = ParticleStatistics();
@@ -18,18 +66,59 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     world.view<ParticleEmitterComponent>().each(lambda[mut system, const delta](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
         system.collect(entity, delta, emitter);
     });
+    Optional<mut ParticleCompute> compute;
+    b8 prepareDevice = prepared;
     for(mut ParticleBinding binding : this.m_bindings){
-        binding.batch.deref().advance(binding.plan, delta, world, this.m_statistics);
+        if(prepareDevice && binding.plan.work > 0u){
+            prepareDevice = false;
+            mut ParticleCompute runtime = this.m_compute.deref();
+            if(runtime.cache.beginFrame() && runtime.cache.ensureBindingLayout())
+                compute = Optional<mut ParticleCompute>(runtime);
+        }
+        if(!binding.batch.deref().advance(binding.plan, delta, compute, this.m_statistics)){
+            this.invalidate(binding);
+            ++this.m_statistics.failedBatches;
+            warning("Particle simulation failed to commit a batch");
+            continue;
+        }
+        for(const UniquePtr<IParticleBurstMessage> message : binding.messages)
+            message.deref().publish(world);
+        this.m_statistics.burstMessages += binding.messages.size();
+        binding.messages.clear();
         this.m_statistics.alive += binding.plan.survivors;
     }
+    if(!compute.has_value()){
+        for(mut ParticleBinding binding : this.m_bindings){
+            if(!binding.batch.deref().publishPending(world, this.m_statistics)){
+                this.m_statistics.alive -= binding.plan.survivors;
+                this.invalidate(binding);
+                ++this.m_statistics.failedBatches;
+            }
+        }
+    }
     return Expected<void, CpuTaskAdmissionError>();
+}
+
+void ParticleSystem::invalidate(mut ParticleBinding binding){
+    binding.batch.deref().clear();
+    binding.plan.survivors = 0u;
+    binding.messages.clear();
+    const Name name = binding.name;
+    this.m_world.view<ParticleEmitterComponent>().each(lambda[const name](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
+        if(emitter.m_bound == name){
+            emitter.m_cohorts.clear();
+            emitter.m_live = 0u;
+        }
+    });
 }
 
 b8 ParticleSystem::addBinding(const Name name, mut UniquePtr<IParticleBatch> batch){
     if(!batch.valid() || !this.m_indices.try_emplace(name, this.m_bindings.size()).second)
         return false;
     AppendArenaElement<ParticleBinding>(this.m_bindings);
-    MoveInto<UniquePtr<IParticleBatch>>(this.m_bindings[this.m_bindings.size() - 1u].batch, batch);
+    mut ParticleBinding binding = this.m_bindings[this.m_bindings.size() - 1u];
+    binding.name = name;
+    MoveInto<UniquePtr<IParticleBatch>>(binding.batch, batch);
     return true;
 }
 
@@ -67,7 +156,8 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         }
         emitter.m_batch = found.value();
     }
-    mut ParticleBatchPlan plan = this.m_bindings[emitter.m_batch].plan;
+    mut ParticleBinding binding = this.m_bindings[emitter.m_batch];
+    mut ParticleBatchPlan plan = binding.plan;
     const u32 liveBeforeStep = emitter.m_live;
     this.advanceCohorts(dt, emitter, plan);
     if(!emitter.enabled || !ValidParticleEmitter(emitter)){
@@ -81,7 +171,7 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     u32 available = 0u;
     if(emitter.capacity > liveBeforeStep)
         available = emitter.capacity - liveBeforeStep;
-    const u32 born = this.admit(dt, Min(available, plan.remainingBirths), emitter);
+    const u32 born = this.admit(dt, Min(available, plan.remainingBirths), emitter, binding);
     if(born == 0u)
         return;
 
@@ -147,16 +237,14 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
     emitter.m_cohorts.resize(write);
 }
 
-u32 ParticleSystem::admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter){
+u32 ParticleSystem::admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter, mut ParticleBinding binding){
     u32 born = 0u;
-    for(const ParticleBurst request : emitter.m_bursts){
+    for(mut ParticleBurst request : emitter.m_bursts){
         u32 accepted = 0u;
         if(request.program == emitter.program)
             accepted = Min(request.count, available - born);
-        if(accepted > 0u && request.message.valid()){
-            request.message.deref().publish(this.m_world);
-            ++this.m_statistics.burstMessages;
-        }
+        if(accepted > 0u && request.message.valid())
+            AppendOwned<UniquePtr<IParticleBurstMessage>>(binding.messages, request.message);
         born += accepted;
         this.m_statistics.rejected += request.count - accepted;
     }

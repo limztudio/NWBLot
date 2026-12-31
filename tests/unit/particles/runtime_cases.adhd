@@ -1,0 +1,254 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "programs.adhd"
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/shader_library.adhd>
+
+#include <impl/ecs_particles/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_GpuImpact = "particles/impact";
+const Name s_GpuDrift = "particles/drift";
+const Name s_GpuFlash = "particles/flash";
+const u32 s_WaveTail = 4097u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+ParticleEmitterHandle SpawnTestEmitter(mut World world, const Name program, const f32 lifetime){
+    Entity entity = world.createEntity();
+    const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> emitter = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
+    if(!emitter.has_value())
+        return ParticleEmitterHandle();
+    emitter.value().program = program;
+    emitter.value().speed = 4.0f;
+    emitter.value().capacity = 2u * s_WaveTail;
+    emitter.value().lifetime = lifetime;
+    emitter.value().seed = 37u;
+    emitter.value().coneAngle = 0.7f;
+    return handle;
+}
+
+void VerifyWaveTailEventsMatchHostAfterLateReadback(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld host;
+        EcsTestWorld test;
+        mut ParticleSystem reference = host.world.addSystem<ParticleSystem>(host.world);
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(reference.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+        ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        const ParticleEmitterHandle small = SpawnTestEmitter(test.world, s_GpuImpact, 0.5f);
+        const ParticleEmitterHandle smallRef = SpawnTestEmitter(host.world, s_GpuImpact, 0.5f);
+        ASSERT_TRUE(system.burst(small, 8u));
+        ASSERT_TRUE(reference.burst(smallRef, 8u));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(host.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().cpuParticles, 8u);
+        const ParticleEmitterHandle large = SpawnTestEmitter(test.world, s_GpuImpact, 0.75f);
+        const ParticleEmitterHandle largeRef = SpawnTestEmitter(host.world, s_GpuImpact, 0.75f);
+        ASSERT_TRUE(system.burst(large, s_WaveTail));
+        ASSERT_TRUE(reference.burst(largeRef, s_WaveTail));
+        for(u32 step = 0u; step < 4u; ++step){
+            ASSERT_TRUE(system.prepareTick());
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            ASSERT_TRUE(host.world.tick(0.25f).has_value());
+            ASSERT_EQ(system.statistics().failedBatches, 0u);
+            if(step == 0u){
+                EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 8u);
+                EXPECT_GT(system.statistics().readbackBytes, 0u);
+                EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+            }
+            if(step == 1u)
+                EXPECT_EQ(test.world.messageCount<Shake>(), 8u);
+            if(step == 3u)
+                EXPECT_EQ(test.world.messageCount<Shake>(), s_WaveTail);
+            Vector<Shake> expected;
+            host.world.consumeMessages<Shake>(lambda[mut expected](const Shake hit) -> void{ expected.push_back(hit); });
+            ASSERT_EQ(expected.size(), test.world.messageCount<Shake>());
+            usize index = 0u;
+            test.world.consumeMessages<Shake>(lambda[mut index, const expected](const Shake hit) -> void{
+                EXPECT_EQ(hit.id, expected[index].id);
+                EXPECT_NEAR(hit.strength, expected[index].strength, 0.00001f);
+                ++index;
+            });
+        }
+        ASSERT_TRUE(system.detachGraphics());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyResidentStateMigratesWithoutDuplicatingBurst(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerMotion<f32, Drift>(s_GpuDrift));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuDrift, 2.0f);
+        ASSERT_TRUE(system.burst(emitter, s_WaveTail, Shake()));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().cpuParticles, s_WaveTail);
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        EXPECT_EQ(system.statistics().readbackBytes, 0u);
+        ASSERT_TRUE(system.burst(emitter, 4u));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 4u);
+        ASSERT_TRUE(system.detachGraphics());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+        Vector<Particle> result;
+        ASSERT_TRUE(system.copyParticles(s_GpuDrift, result));
+        ASSERT_EQ(result.size(), s_WaveTail + 4u);
+        EXPECT_EQ(result[0u].size, 2.0f);
+        EXPECT_EQ(result[0u].step, 4u);
+        EXPECT_EQ(result.back().size, 1.0f);
+        EXPECT_EQ(result.back().step, 2u);
+        EXPECT_EQ(result.back().id, s_WaveTail + 3u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyRejectedDispatchCannotPublishOrReplayBursts(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
+    HeadlessGraphicsRuntimeFixture fixture;
+    ASSERT_TRUE(fixture.initialized());
+    GpuKernelPipelineCache cache(fixture.graphics());
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+    ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+    const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuImpact, 0.5f);
+    ASSERT_TRUE(system.burst(emitter, s_WaveTail, Pulse()));
+    ASSERT_TRUE(system.prepareTick());
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().failedBatches, 1u);
+    EXPECT_EQ(system.statistics().burstMessages, 0u);
+    EXPECT_EQ(system.statistics().alive, 0u);
+    const Optional<mut ParticleEmitterComponent> component = test.world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    EXPECT_EQ(component.value().liveCount(), 0u);
+    component.value().lifetime = 0.25f;
+    ASSERT_TRUE(system.prepareTick());
+    ASSERT_TRUE(system.burst(emitter, 1u, Pulse()));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(system.statistics().failedBatches, 0u);
+    ASSERT_TRUE(system.prepareTick());
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 1u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    EXPECT_TRUE(logger.sawMessageContainingUtf8("failed to commit a batch"));
+}
+
+void VerifyClearingPendingGpuWorkDiscardsOldWorldEvents(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerProgram<u32, Pulse, Flash>(s_GpuFlash));
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuFlash, 1.0f);
+        ASSERT_TRUE(system.burst(emitter, s_WaveTail, Shake()));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        test.world.clear();
+        mut ParticleSystem replacement = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(replacement.registerProgram<u32, Pulse, Flash>(s_GpuFlash));
+        EXPECT_FALSE(replacement.burst(emitter, 1u));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        ASSERT_TRUE(system.registerProgram<u32, Pulse, Flash>(s_GpuFlash));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuFlash, 1.0f);
+        ASSERT_TRUE(system.burst(emitter, s_WaveTail));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        test.world.destroyEntity(emitter.entity);
+        ASSERT_TRUE(system.prepareTick());
+        EXPECT_EQ(system.statistics().excessEmissions, s_WaveTail);
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Pulse>(), s_WaveTail);
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+        u32 index = 0u;
+        test.world.consumeMessages<Pulse>(lambda[mut index](const Pulse pulse) -> void{
+            EXPECT_EQ(pulse.color.x, cast<f32>(index));
+            EXPECT_EQ(pulse.color.y, 0.25f);
+            ++index;
+        });
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
+NWB_ADHD_GTEST(ParticleDispatch, ResidentStateMigratesWithoutDuplicatingBurst, VerifyResidentStateMigratesWithoutDuplicatingBurst)
+NWB_ADHD_GTEST(ParticleDispatch, RejectedDispatchCannotPublishOrReplayBursts, VerifyRejectedDispatchCannotPublishOrReplayBursts)
+NWB_ADHD_GTEST(ParticleDispatch, ClearingPendingGpuWorkDiscardsOldWorldEvents, VerifyClearingPendingGpuWorkDiscardsOldWorldEvents)
+NWB_ADHD_GTEST(ParticleDispatch, PendingOutputSurvivesRemovalAndPublishesOnce, VerifyPendingOutputSurvivesRemovalAndPublishesOnce)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

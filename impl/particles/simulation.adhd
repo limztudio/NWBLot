@@ -74,9 +74,12 @@ void NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
     }
     const f32 stepTime = Clamp(group.lifetime - p.age, 0.0f, dt);
     p.age += stepTime;
-    if(group.destination == u32.max)
+    if(group.destination == u32.max){
         p.age = group.lifetime;
-    p.normalizedAge = p.age / group.lifetime;
+        p.normalizedAge = 1.0f;
+    }
+    else
+        p.normalizedAge = Min(p.age / group.lifetime, bit_cast<f32>(0x3f7fffffu));
     program.update(p, state, stepTime, events);
     if(group.destination != u32.max){
         ++p.step;

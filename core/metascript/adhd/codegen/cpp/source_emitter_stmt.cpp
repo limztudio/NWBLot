@@ -743,7 +743,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         out.append("](const auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return ");
                         if(!useCpuView){
                             out.append(cmdVarName.data(), cmdVarName.size());
-                            out.append(!m_activeTemplateParams.empty() ? ".template uploadReadOnlySpan<" : ".uploadReadOnlySpan<");
+                            out.append(inTemplateContext() ? ".template uploadReadOnlySpan<" : ".uploadReadOnlySpan<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(");
                         }
@@ -775,7 +775,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                                 out.append(", __adhd_gf_cnt_0");
                             out.append("](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return ");
                             out.append(cmdVarName.data(), cmdVarName.size());
-                            out.append(!m_activeTemplateParams.empty() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
+                            out.append(inTemplateContext() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
@@ -806,7 +806,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         }
                         else{
                             out.append(cmdVarName.data(), cmdVarName.size());
-                            out.append(!m_activeTemplateParams.empty() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
+                            out.append(inTemplateContext() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
                             out.append(">(::Span<");
                             m_typeEmitter.emitTypeCpp(out, *elemType);
@@ -863,7 +863,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             }
                             else{
                                 out.append(cmdVarName.data(), cmdVarName.size());
-                                out.append(!m_activeTemplateParams.empty() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
+                                out.append(inTemplateContext() ? ".template stageWriteBackSpan<" : ".stageWriteBackSpan<");
                                 m_typeEmitter.emitTypeCpp(out, *laneType);
                                 out.append(">(::Span<");
                                 m_typeEmitter.emitTypeCpp(out, *laneType);

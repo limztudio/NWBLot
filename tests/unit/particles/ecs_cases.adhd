@@ -135,6 +135,26 @@ void VerifyExpiredRangeKeepsMessageAfterEmitterRemoval(){
     EXPECT_TRUE(snapshot.empty());
 }
 
+void VerifyBurstPrecedesSameTypeOnExpiry(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    component.value().program = s_Impact;
+    component.value().lifetime = 0.25f;
+    Shake attached;
+    attached.id = 3u;
+    ASSERT_TRUE(system.burst(emitter, 2u, attached));
+    ASSERT_TRUE(test.world.tick(0.5f).has_value());
+    ASSERT_TRUE(test.world.tick(0.5f).has_value());
+    u32 order = 0u;
+    test.world.consumeMessages<Shake>(lambda[mut order](const Shake event) -> void{ order = order * 10u + event.id; });
+    EXPECT_EQ(order, 301u);
+}
+
 void VerifyStaleBurstHandleCannotTargetReusedSlot(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -211,6 +231,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
+NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)
 NWB_ADHD_GTEST(Particles, StaleBurstHandleCannotTargetReusedSlot, VerifyStaleBurstHandleCannotTargetReusedSlot)
 NWB_ADHD_GTEST(Particles, FractionalCreditAndZeroDeltaDoNotRepeatEvents, VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents)
 

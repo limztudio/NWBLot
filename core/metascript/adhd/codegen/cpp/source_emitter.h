@@ -144,6 +144,10 @@ public:
     void emitSynthesizedNoexceptClauses(MString& out, Span<const NoexceptClause> clauses)const;
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
 
+    [[nodiscard]] b8 inTemplateContext()const noexcept{
+        return !m_activeTemplateParams.empty() || !m_activeCallableTemplateParams.empty() || (m_activeOwnerClass && !m_activeOwnerClass->templateParams.empty());
+    }
+
     [[nodiscard]] b8 isDualIndirectBuffer(const Expr* ibArg)const noexcept;
     void emitCpuBindlessHandleResolveCpp(MString& out, const TypeRef& handleType, MStringView slotOrAddrExpr, MStringView countExpr, MStringView byteOffsetExpr, MStringView allowMutCond, MStringView isParallelExpr)const;
 

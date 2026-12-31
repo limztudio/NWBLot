@@ -37,7 +37,8 @@ add_custom_command(
 )
 unset(_nwb_dispatch_sources)
 unset(_nwb_ecs_graphics_shader_sources)
-target_sources(nwb_ecs_graphics_tests PRIVATE "${_nwb_suite_header}")
+add_custom_target(nwb_adhd_gpu_suite_header DEPENDS "${_nwb_suite_header}")
+add_dependencies(nwb_ecs_graphics_tests nwb_adhd_gpu_suite_header)
 target_include_directories(nwb_ecs_graphics_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(nwb_ecs_graphics_tests PRIVATE nwb_gpu_dispatch nwb_ecs_mesh_skinning nwb_ecs_skeleton nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_test_common_gpu_task nwb_common nwb_alloc nwb::slang)
 

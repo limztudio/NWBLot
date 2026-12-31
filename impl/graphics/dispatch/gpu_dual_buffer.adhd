@@ -301,13 +301,21 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     }
 
     public b8 resize(mut Device device, const usize newCount, const Name debugName){
+        return this.resizeStorage(device, newCount, debugName, true);
+    }
+
+    public b8 resizeForOverwrite(mut Device device, const usize newCount, const Name debugName){
+        return this.resizeStorage(device, newCount, debugName, false);
+    }
+
+    private b8 resizeStorage(mut Device device, const usize newCount, const Name debugName, const b8 preserve){
         if(newCount > cast<usize>(u32.max))
             return false;
         if(newCount == this.m_cpuData.size() && this.valid())
             return true;
         if(this.isGraphPending())
             return false;
-        if(newCount > 0u && !this.m_cpuData.empty() && this.isGpuDirty() && !this.syncFromGpu())
+        if(preserve && newCount > 0u && !this.m_cpuData.empty() && this.isGpuDirty() && !this.syncFromGpu())
             return false;
         EnsureOwnedDualBufferSyncState<T>(this.m_syncState, device);
         if(!this.m_syncState.valid())

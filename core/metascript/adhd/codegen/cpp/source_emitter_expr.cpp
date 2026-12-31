@@ -1384,7 +1384,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(".stageWriteBackRaw(::Span<::u8>(__adhd_c.data(), __adhd_c.size()), ").append(uploadInitial.data(), uploadInitial.size()).append("); }(");
                     }
                     else if(expUnw && expUnw->templateArgs.size() == 1u && expUnw->templateArgs[0].type){
-                        out.append(!m_activeTemplateParams.empty() ? ".template " : ".").append(wbKind == WriteBackStageKind::Span ? "stageWriteBackSpan<" : "stageWriteBackBuffer<");
+                        out.append(inTemplateContext() ? ".template " : ".").append(wbKind == WriteBackStageKind::Span ? "stageWriteBackSpan<" : "stageWriteBackBuffer<");
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
                         out.append(">(::Span<");
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
@@ -1400,7 +1400,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         const TypeRef* expUnw = m_symbols.unwrapTypeAlias(meta->type);
                         const MStringView uploadFn = (meta->handleKind == GpuHandleKind::Span) ? MStringView("uploadReadOnlySpan<") : MStringView("uploadReadOnlyBuffer<");
                         out.append("([&__adhd_cmd](const auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return __adhd_cmd");
-                        out.append(!m_activeTemplateParams.empty() ? ".template " : ".");
+                        out.append(inTemplateContext() ? ".template " : ".");
                         out.append(uploadFn.data(), uploadFn.size());
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
                         out.append(">(");
@@ -1420,7 +1420,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     if(meta->handleKind == GpuHandleKind::Constant && baseName != "GpuConstant"){
                         const TypeRef* expUnw = m_symbols.unwrapTypeAlias(meta->type);
                         out.append("__adhd_cmd");
-                        out.append(!m_activeTemplateParams.empty() ? ".template uploadConstant<" : ".uploadConstant<");
+                        out.append(inTemplateContext() ? ".template uploadConstant<" : ".uploadConstant<");
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
                         out.append(">(");
                         emitArgOrCustom(arg, customArgExpr);

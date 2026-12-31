@@ -430,6 +430,21 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
         this.m_pass.setTaskDesc(nextDesc);
     }
 
+    public mut GpuGraphComputePass prepareBatch(){
+        this.ensureReadyToRecord();
+        return this.m_pass;
+    }
+
+    public Expected<GpuTaskId> finishBatch(mut GpuGraphComputeBatch batch){
+        if(!SameAddress(batch.pass(), this.m_pass))
+            return MakeUnexpected(Failure());
+        this.prepareNextTaskDesc();
+        const auto submitted = batch.finish();
+        if(submitted.has_value())
+            this.m_hasUnsubmittedTasks = true;
+        return submitted;
+    }
+
     public b8 hasUnsubmittedTasks()const{
         return this.m_hasUnsubmittedTasks;
     }

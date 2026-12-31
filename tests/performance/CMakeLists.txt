@@ -1,3 +1,5 @@
+add_subdirectory(particles)
+
 nwb_declare_executable(nwb_audio_benchmark)
 set_target_properties(nwb_audio_benchmark PROPERTIES EXCLUDE_FROM_ALL TRUE)
 nwb_target_adhd_sources(nwb_audio_benchmark NAMESPACE "NWB::Tests::AudioCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio/benchmark.adhd")

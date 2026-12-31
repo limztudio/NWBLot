@@ -457,6 +457,51 @@ NWB_ADHD_GTEST(EcsGraphics, RunCpuBindlessAndDispatchAutoRuntime, VerifyRunCpuBi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyForeignScopeCannotCommitPendingBatch(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        GpuKernelPipelineCache cache(graphics);
+        CompiledTestShaderLibrary shaders("gpu_auto_dispatch_cases");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, session.device(), shaders));
+        const Array<u32, 4u> initial(1u, 2u, 3u, 4u);
+        auto data = CreateOwnedGpuDualBufferFromData<u32>(session.device(), Span<u32>(initial), Name("test/compute_batch_scope"));
+        ASSERT_TRUE(data.has_value());
+        mut GpuOwnedDualBuffer<u32> values = data.value();
+        GpuGraphComputeScope owner(graphics, cache, "unit.batch.owner");
+        GpuGraphComputeScope other(graphics, cache, "unit.batch.other");
+        {
+            GpuGraphComputeBatch cpu(owner.prepareBatch());
+            ASSERT_TRUE(GpuDispatchAuto(cpu, AutoDispatchAddKernel, 4u, values, 1u));
+            ASSERT_EQ(cpu.lastOutcome(), GpuDispatchOutcome::CpuCompleted);
+            EXPECT_FALSE(owner.hasUnsubmittedTasks());
+        }
+        {
+            GpuGraphComputeBatch gpu(owner.prepareBatch());
+            ASSERT_TRUE(GpuDispatchAuto(gpu, AutoDispatchAddKernel, 8u, values, 10u));
+            ASSERT_EQ(gpu.lastOutcome(), GpuDispatchOutcome::GpuScheduled);
+            EXPECT_FALSE(other.finishBatch(gpu).has_value());
+            EXPECT_FALSE(other.hasUnsubmittedTasks());
+            EXPECT_TRUE(values.isGraphPending());
+            ASSERT_TRUE(owner.finishBatch(gpu).has_value());
+        }
+        ASSERT_TRUE(owner.executeAndSync());
+        ASSERT_TRUE(values.syncFromGpu());
+        EXPECT_EQ(values.readCpu()[0u], 12u);
+        EXPECT_EQ(values.readCpu()[3u], 15u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, ForeignScopeCannotCommitPendingBatch, VerifyForeignScopeCannotCommitPendingBatch)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyDualOwnershipAndCancellation(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

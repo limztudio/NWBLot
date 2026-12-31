@@ -121,13 +121,19 @@ The [component codec](../impl/assets_particles/runtime.adhd) stores only these s
 
 ## Automatic execution and event timing
 
-The [batch drivers](../impl/particles/batch.adhd) pass the same authored kernel to the generated CPU runner and `GpuDispatchAuto`. The automatic path accounts for device features, invocation count, staged data, ownership and pending dependencies. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
+The [batch drivers](../impl/particles/batch.adhd) pass the same authored kernel to the generated CPU runner and `GpuDispatchAuto`. A new batch below 2,048 particles starts on the serial CPU path and avoids device storage. At or above that boundary, or when a batch already has device state, automatic dispatch accounts for device features, invocation count, staged data, ownership and pending dependencies. CPU decisions complete inline without a graph submission. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
 
 [Device buffers](../impl/particles/gpu.adhd) alternate between input and compacted output. A write-only destination can change size without copying its old contents back. For an event-producing program the graph stages just the typed payloads and counts, at a cost of `work × (sizeof(event) + 4)` bytes of logical readback even for sparse events. Motion-only programs skip those copies. Calling `copyParticles` on a GPU batch explicitly synchronizes its particle data for inspection.
 
 The subsystem resolves outstanding event work before [the world swaps its message buffers](../core/ecs/world.cpp). This can wait for the submitted graph if the device runs late. A burst attachment is committed once the batch succeeds. Attachment messages precede step events. A rejected submission discards the batch and its attachments. Removing an emitter cancels queued requests while committed value events survive. Clearing the world discards all pending messages.
 
 A headless caller can install `world.addSystem<ParticleSystem>(world)` and use `world.tick(delta)` directly. If managing graphics outside the subsystem, supply a configured kernel cache to `attachGraphics`, call `prepareTick()` before every `world.tick`, then `detachGraphics()` before destroying the cache or device. Detaching preserves live state and custom values on the host. Without the pre-tick hook the system returns to CPU execution.
+
+## Measuring a step
+
+`ParticleSystem.statistics()` exposes the CPU and GPU work counts, admitted and rejected births, event counts, excess writes, failed batches, logical simulation transfer bytes and completion wait time. After attaching graphics, enable `setGpuTimingEnabled(true)` to collect device timestamps. Read the previous step after `prepareTick()` and before the next world tick. `timedGpuBatches` counts valid samples contributing to `gpuNs`. Timing also resolves motion-only batches at the pre-tick boundary. Leave it disabled for ordinary playback.
+
+The [particle benchmark](../tests/performance/particles/README.md) compares the automatic path with the CPU runner and produces per-workload CSV data.
 
 ## Rendering
 

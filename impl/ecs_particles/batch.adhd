@@ -22,6 +22,8 @@ class ParticleStatistics{
     public u64 uploadBytes = 0u;
     public u64 readbackBytes = 0u;
     public u64 waitNs = 0u;
+    public u64 gpuNs = 0u;
+    public u32 timedGpuBatches = 0u;
     public u32 failedBatches = 0u;
 }
 
@@ -45,7 +47,8 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         u32 eventSlots = 0u;
         if(this.m_driver.writesEvents())
             eventSlots = plan.work;
-        if(compute.has_value()){
+        const b8 hasHistory = this.m_gpu.valid() && this.m_gpu.deref().current().count > 0u;
+        if(compute.has_value() && (hasHistory || plan.work >= s_ParticleParallelWork)){
             if(!this.m_gpu.valid())
                 this.m_gpu = MakeUnique<ParticleGpuBuffers<S>>(compute.value().storage, compute.value());
             if(this.m_gpu.valid()){
@@ -56,8 +59,9 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                 this.m_cpu.counts.resize(eventSlots);
                 if(gpu.begin(plan.survivors, Span<Particle>(this.m_cpu.current), Span<S>(this.m_cpu.states))){
                     const u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
-                    if(this.m_driver.runAuto(plan, dt, gpu, this.m_cpu)){
-                        if(!gpu.submit())
+                    GpuGraphComputeBatch batch(gpu.scope.prepareBatch());
+                    if(this.m_driver.runAuto(plan, dt, batch, gpu, this.m_cpu)){
+                        if(!gpu.submit(batch, compute.value().profiling))
                             return false;
                         this.m_cpu.current.clear();
                         this.m_cpu.states.clear();
@@ -68,7 +72,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                         }
                         else
                             stats.cpuParticles += plan.work;
-                        this.m_pending = eventSlots != 0u;
+                        this.m_pending = eventSlots != 0u || (gpu.onGpu && compute.value().profiling);
                         return true;
                     }
                 }
@@ -92,6 +96,12 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             if(!this.m_gpu.deref().finish())
                 return false;
             stats.waitNs += DurationInNS<u64>(TimerNow(), start);
+            mut ParticleGpuBuffers<S> gpu = this.m_gpu.deref();
+            const Optional<u64> elapsed = gpu.timer.resolve(gpu.scope.graphics().getDevice());
+            if(elapsed.has_value()){
+                stats.gpuNs += elapsed.value();
+                ++stats.timedGpuBatches;
+            }
         }
         this.m_pending = false;
         this.publish(world, stats);

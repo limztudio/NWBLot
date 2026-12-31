@@ -68,6 +68,11 @@ class ParticleSystem{
     public b8 detachGraphics();
     public b8 prepareTick();
 
+    public void setGpuTimingEnabled(const b8 enabled){
+        if(this.m_compute.valid())
+            this.m_compute.deref().profiling = enabled;
+    }
+
     public CpuTaskOptions taskOptions()const{
         CpuTaskOptions options;
         options.target = CpuTaskTarget::MainThread;

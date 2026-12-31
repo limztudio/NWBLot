@@ -37,14 +37,14 @@ b8 ParticleSystem::prepareTick(){
         for(mut ParticleBinding binding : this.m_bindings)
             this.invalidate(binding);
         this.m_compute.reset();
-        warning("Particle simulation discarded device state after device loss");
+        [essential] warning("Particle simulation discarded device state after device loss");
         return false;
     }
     for(mut ParticleBinding binding : this.m_bindings){
         if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics)){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
-            warning("Particle event readback failed");
+            [essential] warning("Particle event readback failed for '{}'", binding.name.resolvedText());
             return false;
         }
     }
@@ -56,7 +56,7 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     const b8 prepared = this.m_prepared;
     this.m_prepared = false;
     if(!prepared && this.m_compute.valid() && !this.detachGraphics())
-        warning("Particle system could not recover device state without its pre-tick hook");
+        [essential] warning("Particle system could not recover device state without its pre-tick hook");
     if(!IsFinite(delta) || delta <= 0.0f)
         return Expected<void, CpuTaskAdmissionError>();
     this.m_statistics = ParticleStatistics();
@@ -78,7 +78,7 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
         if(!binding.batch.deref().advance(binding.plan, delta, compute, this.m_statistics)){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
-            warning("Particle simulation failed to commit a batch");
+            [essential] warning("Particle simulation failed to commit a batch for '{}'", binding.name.resolvedText());
             continue;
         }
         for(const UniquePtr<IParticleBurstMessage> message : binding.messages)
@@ -149,7 +149,7 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         const auto found = this.m_indices.find(emitter.program);
         if(found == this.m_indices.end()){
             if(!emitter.m_reportedInvalid && emitter.enabled)
-                warning("Particle emitter on entity {} has no registered program '{}'", entity.id, emitter.program.resolvedText());
+                [essential] warning("Particle emitter on entity {} has no registered program '{}'", entity.id, emitter.program.resolvedText());
             emitter.m_reportedInvalid = emitter.enabled;
             emitter.m_bursts.clear();
             return;
@@ -162,7 +162,7 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     this.advanceCohorts(dt, emitter, plan);
     if(!emitter.enabled || !ValidParticleEmitter(emitter)){
         if(emitter.enabled && !emitter.m_reportedInvalid)
-            warning("Particle emitter on entity {} has invalid emission parameters", entity.id);
+            [essential] warning("Particle emitter on entity {} has invalid emission parameters", entity.id);
         emitter.m_reportedInvalid = emitter.enabled;
         emitter.m_bursts.clear();
         return;

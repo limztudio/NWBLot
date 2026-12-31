@@ -1,0 +1,165 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/test_context.adhd>
+#include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
+#include <tests/unit/ecs_graphics/dispatch/shader_library.adhd>
+
+#include <impl/ecs_particles/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ParticleWarmupSteps = 4u;
+const u32 s_ParticleMeasuredSteps = 11u;
+const Name s_ParticleWorkload = "benchmark/sparks";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class BenchmarkState{
+    public f32x4 velocity = f32x4(0.0f);
+}
+
+class BenchmarkEvent{
+    public u32 id = 0u;
+    public f32 intensity = 0.0f;
+}
+
+class BenchmarkMotion : IParticleProgram<BenchmarkState, NoParticleEvent>{
+    public void spawn(mut Particle p, mut BenchmarkState state, const ParticleSpawn birth)const override{
+        state.velocity = f32x4(VectorSingle(birth.direction) * birth.speed);
+    }
+
+    public void update(mut Particle p, mut BenchmarkState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
+        NwbIntegrateBenchmarkParticle(dt, p, state);
+    }
+}
+
+class BenchmarkEmitter : IParticleProgram<BenchmarkState, BenchmarkEvent>{
+    public void spawn(mut Particle p, mut BenchmarkState state, const ParticleSpawn birth)const override{
+        state.velocity = f32x4(VectorSingle(birth.direction) * birth.speed);
+    }
+
+    public void update(mut Particle p, mut BenchmarkState state, const f32 dt, mut ParticleEvents<BenchmarkEvent> events)const override{
+        NwbIntegrateBenchmarkParticle(dt, p, state);
+        if((p.id & p.seed) == 0u){
+            BenchmarkEvent flash;
+            flash.id = p.id;
+            flash.intensity = p.position.y;
+            events.emit(flash);
+        }
+    }
+}
+
+void NwbIntegrateBenchmarkParticle(const f32 dt, mut Particle p, mut BenchmarkState state){
+    const VectorSingle speed = VectorSingle(state.velocity) - VectorSingle(0.0f, dt * 9.81f, 0.0f, 0.0f);
+    p.position = f32x3u(VectorSingle(p.position, 1.0f) + speed * dt);
+    p.color = f32x4(1.0f - p.normalizedAge);
+    state.velocity = f32x4(speed);
+}
+
+NWB_PARTICLE_MOTION(BenchmarkMotion, BenchmarkState)
+NWB_PARTICLE_PROGRAM(BenchmarkEmitter, BenchmarkState, BenchmarkEvent)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void MeasureParticleBatch(const u32 count, const u32 interval, const b8 automatic, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    if(interval == 0u)
+        ASSERT_TRUE(system.registerMotion<BenchmarkState, BenchmarkMotion>(s_ParticleWorkload));
+    else
+        ASSERT_TRUE(system.registerProgram<BenchmarkState, BenchmarkEvent, BenchmarkEmitter>(s_ParticleWorkload));
+    StringView mode = "host";
+    if(automatic){
+        ASSERT_TRUE(system.attachGraphics(graphics, cache));
+        system.setGpuTimingEnabled(true);
+        mode = "auto";
+    }
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> settings = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
+    ASSERT_TRUE(settings.has_value());
+    settings.value().program = s_ParticleWorkload;
+    settings.value().lifetime = 3.0f;
+    settings.value().capacity = count;
+    if(interval != 0u)
+        settings.value().seed = interval - 1u;
+    settings.value().coneAngle = 1.5f;
+    settings.value().speed = 8.0f;
+    u32 expected = 0u;
+    if(interval != 0u)
+        expected = DivideUp(count, interval);
+    ASSERT_TRUE(system.prepareTick());
+    String samples;
+    for(u32 step = 0u; step < s_ParticleWarmupSteps + s_ParticleMeasuredSteps; ++step){
+        u32 requests = 1u;
+        if(step == 0u)
+            requests += count;
+        ASSERT_TRUE(system.burst(handle, requests));
+        const Timer begin = TimerNow();
+        const auto status = test.world.tick(1.0f / 60.0f);
+        const Timer submitted = TimerNow();
+        const b8 ready = system.prepareTick();
+        const Timer finished = TimerNow();
+        ASSERT_TRUE(status.has_value() && ready);
+        const ParticleStatistics metrics = system.statistics();
+        ASSERT_EQ(metrics.alive, count);
+        ASSERT_EQ(metrics.cpuParticles + metrics.gpuParticles, count);
+        if(metrics.gpuParticles != 0u && interval != 0u)
+            ASSERT_EQ(metrics.readbackBytes, cast<u64>(count) * (size_of<BenchmarkEvent>() + size_of<u32>()));
+        else
+            ASSERT_EQ(metrics.readbackBytes, 0u);
+        ASSERT_EQ(metrics.rejected, 1u);
+        ASSERT_EQ(metrics.failedBatches, 0u);
+        ASSERT_EQ(metrics.stepMessages, expected);
+        if(step >= s_ParticleWarmupSteps){
+            const u64 issueNs = DurationInNS<u64>(submitted, begin);
+            const u64 elapsedNs = DurationInNS<u64>(finished, begin);
+            StringAppendFormat(samples, "{},{},{},{},{},{},{},{},{},{}|", metrics.cpuParticles, metrics.gpuParticles, issueNs, elapsedNs, metrics.gpuNs, metrics.timedGpuBatches, metrics.waitNs, metrics.uploadBytes, metrics.readbackBytes, metrics.rejected);
+        }
+    }
+    ASSERT_TRUE(system.detachGraphics());
+    const String label = StringFormat("particles_{}_{}_{}", mode, interval, count);
+    RecordTestProperty(label, samples);
+}
+
+void MeasureParticleDispatch(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        CompiledTestShaderLibrary shaders("benchmark");
+        GpuKernelPipelineCache cache(fixture.graphics());
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        const Array<u32, 9u> sizes(8u, 256u, 1024u, 2047u, 2048u, 4096u, 16384u, 65536u, 262144u);
+        const Array<u32, 3u> intervals(0u, 64u, 1u);
+        for(const u32 interval : intervals){
+            for(const u32 count : sizes){
+                MeasureParticleBatch(count, interval, false, fixture.graphics(), cache);
+                MeasureParticleBatch(count, interval, true, fixture.graphics(), cache);
+            }
+        }
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(ParticlePerformance, DispatchAndDelivery, MeasureParticleDispatch)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

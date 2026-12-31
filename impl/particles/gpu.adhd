@@ -30,12 +30,55 @@ class ParticleCompute{
     public mut GraphicsRuntime graphics;
     public mut GpuKernelPipelineCache cache;
     public u16 generation;
+    public b8 profiling = false;
+}
+
+class ParticleGpuTimer : NoCopy{
+    public void prepare(mut GpuGraphComputeScope scope){
+        if(!this.m_query.valid()){
+            const auto timer = scope.graphics().getDevice().createTimerQuery();
+            if(!timer.has_value())
+                return;
+            this.m_query = timer.value();
+        }
+        this.m_recorded = false;
+        this.m_begin = TimerQueryRecordingToken();
+        scope.addBeforeLaunchHook(lambda[mut this](mut GpuKernelCommandContext context) -> void{
+            mut CommandList command = context.commandList();
+            if(!command.canResetTimerQueryHere() || !command.canRecordTimerQueryHere())
+                return;
+            if(!command.resetTimerQuery(this.m_query.deref()))
+                return;
+            const auto token = command.beginTimerQuery(this.m_query.deref());
+            if(token.has_value())
+                this.m_begin = token.value();
+        });
+        scope.addAfterLaunchHook(lambda[mut this](mut GpuKernelCommandContext context) -> void{
+            if(this.m_begin.valid())
+                this.m_recorded = context.commandList().endTimerQuery(this.m_query.deref(), this.m_begin);
+        });
+    }
+
+    public Optional<u64> resolve(mut Device device){
+        if(!this.m_recorded)
+            return Optional<u64>();
+        this.m_recorded = false;
+        const auto result = device.getTimerQueryResult(this.m_query.deref());
+        if(!result.has_value() || !result.value().valid())
+            return Optional<u64>();
+        return Optional<u64>(cast<u64>(result.value().durationSeconds() * 1000000000.0));
+    }
+
+
+    private b8 m_recorded = false;
+    private TimerQueryHandle m_query;
+    private TimerQueryRecordingToken m_begin;
 }
 
 class ParticleDrawReaders : NoCopy{
     public ~ParticleDrawReaders(){
         if(!this.retire())
-            warning("Failed to retire particle draw buffers");
+            [essential] warning("Failed to retire particle draw buffers");
     }
 
 
@@ -97,7 +140,7 @@ class ParticleGpuFrame<S> : NoCopy{
 
 class ParticleGpuBuffers<S> : NoCopy{
     public ParticleGpuBuffers(mut ParticleCompute compute){
-        this.scope = GpuGraphComputeScope(compute.graphics, compute.cache, "particles.step");
+        this.scope = GpuGraphComputeScope(compute.graphics, compute.cache, "particles.batch");
     }
 
 
@@ -123,28 +166,32 @@ class ParticleGpuBuffers<S> : NoCopy{
                 return false;
         }
         mut ParticleGpuFrame<S> output = this.target();
-        if(!output.prepare(device, count))
-            return false;
-        this.scope.addAcceptedHook(lambda[mut output](const QueueSubmissionToken token) -> void{ output.ready = token; });
-        return true;
+        return output.prepare(device, count);
     }
 
-    public b8 submit(){
-        const b8 onGpu = this.target().particles.isGraphPending();
-        if(!this.scope.flushAsync())
+    public b8 submit(mut GpuGraphComputeBatch batch, const b8 profiling){
+        this.onGpu = batch.lastOutcome() == GpuDispatchOutcome::GpuScheduled;
+        if(this.onGpu){
+            mut ParticleGpuFrame<S> output = this.target();
+            this.scope.addAcceptedHook(lambda[mut output](const QueueSubmissionToken token) -> void{ output.ready = token; });
+            if(profiling)
+                this.timer.prepare(this.scope);
+            if(!this.scope.finishBatch(batch).has_value() || !this.scope.flushAsync())
+                return false;
+            this.m_inFlight = true;
+        }
+        else if(batch.lastOutcome() != GpuDispatchOutcome::CpuCompleted)
             return false;
         this.m_second = !this.m_second;
-        this.onGpu = onGpu;
-        this.inFlight = true;
         return true;
     }
 
     public b8 finish(){
-        if(!this.inFlight)
+        if(!this.m_inFlight)
             return true;
         if(!this.scope.waitIdle())
             return false;
-        this.inFlight = false;
+        this.m_inFlight = false;
         return this.scope.applyPendingWriteBacks();
     }
 
@@ -152,8 +199,11 @@ class ParticleGpuBuffers<S> : NoCopy{
     private ParticleGpuFrame<S> m_a;
     private ParticleGpuFrame<S> m_b;
     private b8 m_second = false;
+    private b8 m_inFlight = false;
+
+
     public b8 onGpu = false;
-    public b8 inFlight = false;
+    public ParticleGpuTimer timer;
     public GpuGraphComputeScope scope;
 }
 

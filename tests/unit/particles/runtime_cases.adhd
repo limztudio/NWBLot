@@ -19,7 +19,7 @@
 const Name s_GpuImpact = "particles/impact";
 const Name s_GpuDrift = "particles/drift";
 const Name s_GpuFlash = "particles/flash";
-const u32 s_WaveTail = 4097u;
+const u32 s_WaveTail = 65537u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -56,6 +56,7 @@ void VerifyWaveTailEventsMatchHostAfterLateReadback(){
         ASSERT_TRUE(reference.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
         ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
         ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        system.setGpuTimingEnabled(true);
         const ParticleEmitterHandle small = SpawnTestEmitter(test.world, s_GpuImpact, 0.5f);
         const ParticleEmitterHandle smallRef = SpawnTestEmitter(host.world, s_GpuImpact, 0.5f);
         ASSERT_TRUE(system.burst(small, 8u));
@@ -64,6 +65,13 @@ void VerifyWaveTailEventsMatchHostAfterLateReadback(){
         ASSERT_TRUE(test.world.tick(0.25f).has_value());
         ASSERT_TRUE(host.world.tick(0.25f).has_value());
         EXPECT_EQ(system.statistics().cpuParticles, 8u);
+        {
+            Vector<ParticleDrawStream> initial;
+            system.collectDrawStreams(initial);
+            ASSERT_EQ(initial.size(), 1u);
+            EXPECT_EQ(initial[0u].host.size(), 8u);
+            EXPECT_FALSE(initial[0u].buffer.valid());
+        }
         const ParticleEmitterHandle large = SpawnTestEmitter(test.world, s_GpuImpact, 0.75f);
         const ParticleEmitterHandle largeRef = SpawnTestEmitter(host.world, s_GpuImpact, 0.75f);
         ASSERT_TRUE(system.burst(large, s_WaveTail));
@@ -76,6 +84,13 @@ void VerifyWaveTailEventsMatchHostAfterLateReadback(){
             if(step == 0u){
                 EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 8u);
                 EXPECT_GT(system.statistics().readbackBytes, 0u);
+                Vector<ParticleDrawStream> streams;
+                system.collectDrawStreams(streams);
+                ASSERT_EQ(streams.size(), 1u);
+                EXPECT_TRUE(streams[0u].host.empty());
+                EXPECT_TRUE(streams[0u].buffer.valid());
+                EXPECT_TRUE(streams[0u].ready.valid());
+                EXPECT_EQ(streams[0u].count, s_WaveTail);
                 EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
             }
             if(step == 1u)

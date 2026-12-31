@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ParticleParallelWork = 1024u;
+const u32 s_ParticleParallelWork = 2048u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
 
 
@@ -56,17 +56,16 @@ class ParticleCpuBuffers<S, E>{
 interface IParticleDriver<S, E>{
     b8 writesEvents()const;
     void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const;
-    b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const;
+    b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const;
 }
 
 class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDriver<S, E>{
     public b8 writesEvents()const override{ return true; }
 
-    public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const override{
+    public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, E> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
-        const Expected<GpuTaskId> task = GpuDispatchAuto(gpu.scope, NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts);
-        return task.has_value();
+        return GpuDispatchAuto(batch, NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const override{
@@ -80,11 +79,10 @@ class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDri
 class ParticleMotionDriver<S, Program : IParticleProgram<S, NoParticleEvent>> : IParticleDriver<S, NoParticleEvent>{
     public b8 writesEvents()const override{ return false; }
 
-    public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
+    public b8 runAuto(const ParticleBatchPlan plan, const f32 dt, mut GpuGraphComputeBatch batch, mut ParticleGpuBuffers<S> gpu, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
-        const Expected<GpuTaskId> task = GpuDispatchAuto(gpu.scope, NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states);
-        return task.has_value();
+        return GpuDispatchAuto(batch, NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states);
     }
 
     public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{

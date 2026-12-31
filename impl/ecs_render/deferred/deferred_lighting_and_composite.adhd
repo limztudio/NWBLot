@@ -482,14 +482,24 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(mut GpuGraphicsCommandContex
     assert(targets.compositeDepthFramebuffer.valid());
     assert(this.m_deferredState.m_debugLineVertices.owned.descriptor.descriptor.valid());
 
-    const Name vertexShader = GpuShaderId(DeferredDebugLinePipeline, "vertex");
-    const Name fragmentShader = GpuShaderId(DeferredDebugLinePipeline, "fragment");
-    const FramebufferInfo depthTarget(targets.compositeDepthFramebuffer.deref().getFramebufferInfo());
-    const FramebufferInfo colorTarget(targets.compositeFramebuffer.deref().getFramebufferInfo());
-    const u64 depthStateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredDebugLinePipeline), depthTarget);
-    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, depthStateKey).has_value());
-    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(depthTarget)).has_value());
-    assert(this.m_graphicsPipelineCache.findGraphics(vertexShader, fragmentShader, s_ShaderArchiveDefaultVariant, DeferredDebugLineOverlayStateKey(colorTarget)).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(
+        GpuShaderId(DeferredDebugLinePipeline, "vertex"),
+        GpuShaderId(DeferredDebugLinePipeline, "fragment"),
+        s_ShaderArchiveDefaultVariant,
+        CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(DeferredDebugLinePipeline), FramebufferInfo(targets.compositeDepthFramebuffer.deref().getFramebufferInfo()))
+    ).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(
+        GpuShaderId(DeferredDebugLinePipeline, "vertex"),
+        GpuShaderId(DeferredDebugLinePipeline, "fragment"),
+        s_ShaderArchiveDefaultVariant,
+        DeferredDebugLineOverlayStateKey(FramebufferInfo(targets.compositeDepthFramebuffer.deref().getFramebufferInfo()))
+    ).has_value());
+    assert(this.m_graphicsPipelineCache.findGraphics(
+        GpuShaderId(DeferredDebugLinePipeline, "vertex"),
+        GpuShaderId(DeferredDebugLinePipeline, "fragment"),
+        s_ShaderArchiveDefaultVariant,
+        DeferredDebugLineOverlayStateKey(FramebufferInfo(targets.compositeFramebuffer.deref().getFramebufferInfo()))
+    ).has_value());
 
     const GpuBuffer<GpuDebugLineVertex> vertices = this.m_deferredState.m_debugLineVertices.owned.handle();
 

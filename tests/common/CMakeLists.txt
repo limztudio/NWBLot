@@ -1,3 +1,17 @@
+function(nwb_attach_dispatch_fixture target shader_target shader_root)
+    nwb_target_adhd_sources(${target} NAMESPACE "NWB::Tests::EcsGraphicsCases" SOURCES
+        "${PROJECT_SOURCE_DIR}/tests/unit/ecs_graphics/dispatch/headless_runtime.adhd"
+        "${PROJECT_SOURCE_DIR}/tests/unit/ecs_graphics/dispatch/shader_library.adhd"
+    )
+    target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/tests/unit/ecs_graphics")
+    target_compile_definitions(${target} PRIVATE
+        NWB_ECS_GRAPHICS_TEST_SHADER_ROOT="${shader_root}"
+        NWB_ECS_GRAPHICS_TEST_SHADER_DIR="${CMAKE_BINARY_DIR}/adhd_gen/${shader_target}/${shader_root}"
+    )
+    add_dependencies(${target} nwb_adhd_gpu_suite_header)
+    target_link_libraries(${target} PRIVATE nwb::slang)
+endfunction()
+
 nwb_declare_static_library(nwb_test_common)
 nwb_target_adhd_sources(nwb_test_common NAMESPACE "NWB::Tests::CommonCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/name_cases.adhd")
 nwb_target_adhd_sources(nwb_test_common NAMESPACE "NWB::Tests" SOURCES

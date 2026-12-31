@@ -1,0 +1,7 @@
+nwb_declare_executable(nwb_particle_benchmark)
+set_target_properties(nwb_particle_benchmark PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_sources(nwb_particle_benchmark PRIVATE "${PROJECT_SOURCE_DIR}/tests/common/gtest_entry.cpp")
+nwb_target_adhd_sources(nwb_particle_benchmark NAMESPACE "NWB::Tests::GTestMain" SOURCES "${PROJECT_SOURCE_DIR}/tests/common/gtest_nwb_main.adhd")
+nwb_target_adhd_sources(nwb_particle_benchmark EMIT_SLANG NAMESPACE "NWB::Tests::ParticlePerformance" SOURCES "${CMAKE_CURRENT_LIST_DIR}/benchmark.adhd")
+nwb_attach_dispatch_fixture(nwb_particle_benchmark nwb_particle_benchmark tests/performance/particles)
+target_link_libraries(nwb_particle_benchmark PRIVATE nwb_test_common nwb_ecs_particles)

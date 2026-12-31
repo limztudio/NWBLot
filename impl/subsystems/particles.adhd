@@ -70,7 +70,7 @@ class ParticleSubsystem : ISubsystem{
         this.m_feature.reset();
         const Optional<mut ParticleSystem> system = context.world().borrowSystem<ParticleSystem>();
         if(system.has_value() && !system.value().detachGraphics())
-            warning("Particle subsystem could not recover simulation data during shutdown");
+            [essential] warning("Particle subsystem could not recover simulation data during shutdown");
         this.m_cache.reset();
         this.m_assets.reset();
     }

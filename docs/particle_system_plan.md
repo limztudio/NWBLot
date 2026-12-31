@@ -139,7 +139,7 @@ The [particle benchmark](../tests/performance/particles/README.md) compares the 
 
 ## Rendering
 
-The [particle renderer](../impl/ecs_particles/render/feature.adhd) registers with `RendererSystem` while particles are alive. It draws instanced additive billboards after compositing, with opaque depth testing and no depth writes. The pass preserves destination alpha. It does not participate in the renderer's transparent-surface sorting or refraction.
+The [particle renderer](../impl/ecs_particles/render/feature.adhd) registers with `RendererSystem` while particles are alive. It draws each instanced additive billboard as a four-vertex triangle strip after compositing, with opaque depth testing and no depth writes. The pass preserves destination alpha. It does not participate in the renderer's transparent-surface sorting or refraction.
 
 CPU batches stage the sprite data for drawing. Resident batches expose the existing instance buffer and its producer token to the frame graph. A frame retains its storage until all accepted draws finish. Once the last particles expire, the feature unregisters so the renderer can present directly again. Simulation and event delivery continue without a camera or a rendered frame.
 

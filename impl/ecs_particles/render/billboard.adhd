@@ -18,16 +18,17 @@ class NwbParticleVertex{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "One", dst = "One", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")]
+[
+    topology("TriangleStrip"),
+    raster(cull = "None", depth_clip = true),
+    depth_stencil(test = true, write = false, func = "LessOrEqual"),
+    blend(target = 0, enable = true, src = "One", dst = "One", op = "Add", src_alpha = "Zero", dst_alpha = "One", op_alpha = "Add")
+]
 class NwbParticleBillboardPipeline{
     public NwbParticleVertex vertex([semantic("SV_VertexID")] const u32 vertexId, [semantic("SV_InstanceID")] const u32 instanceId, const MatrixSingle worldToClip, const VectorSingle scale, const GpuSpan<Particle> particles){
         const Particle p = particles[instanceId];
-        f32 x = -1.0f;
-        f32 y = -1.0f;
-        if(vertexId == 1u || vertexId == 4u || vertexId == 5u)
-            x = 1.0f;
-        if(vertexId == 2u || vertexId == 3u || vertexId == 5u)
-            y = 1.0f;
+        const f32 x = cast<f32>(vertexId & 1u) * 2.0f - 1.0f;
+        const f32 y = cast<f32>(vertexId & 2u) - 1.0f;
         const f32 cosine = Cos(p.rotation);
         const f32 sine = Sin(p.rotation);
         const VectorSingle horizontal(cosine, sine, 0.0f, 0.0f);

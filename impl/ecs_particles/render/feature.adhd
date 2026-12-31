@@ -13,6 +13,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ParticleBillboardVertices = 4u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class ParticleRenderer : IRendererFeature{
     public ParticleRenderer(mut ParticleSystem system, mut GraphicsRuntime graphics, mut AssetManager assets, const ShaderArchivePathResolver resolver){
         this.m_system = system;
@@ -135,9 +141,9 @@ Expected<GpuTaskId> DeclareParticleDraw(
         mut ParticleDrawReaders readers = stream.readers.value();
         mut Device device = graphics.getDevice();
         pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
-        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, 6u, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
+        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
     }
-    return GpuGraphDraw(pass, NwbParticleBillboardPipeline, 6u, stream.count, 0u, 0u, worldToClip, scale, stream.host);
+    return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);
 }
 
 

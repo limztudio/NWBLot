@@ -135,6 +135,26 @@ void CheckParticleOcclusion(const u32 width, const u32 height, const b8 resident
     EXPECT_EQ(behind.y, 0.0f);
     EXPECT_EQ(behind.w, 0.5f);
     EXPECT_EQ(result[0u].x, 0.0f);
+
+    const VectorSingle pixelScale(2.0f / cast<f32>(width), 2.0f / cast<f32>(height), 0.0f, 0.0f);
+    const VectorSingle inverseRadii(1.0f / 0.3f, 1.0f / 0.6f, 0.0f, 0.0f);
+    VectorSingle peak(0.0f);
+    for(u32 y = 0u; y < height; ++y){
+        for(u32 x = 0u; x < width; ++x){
+            const VectorSingle center(cast<f32>(x) + 0.5f, cast<f32>(y) + 0.5f, 0.0f, 0.0f);
+            const VectorSingle uv = (center * pixelScale - VectorSingle(0.5f, 1.0f, 0.0f, 0.0f)) * inverseRadii;
+            const f32 coverage = Saturate(1.0f - Dot(uv.xy, uv.xy));
+            const f32 core = coverage * coverage;
+            const VectorSingle expected(core * (0.3f + 0.7f * core), 0.0f, 0.0f, 0.5f);
+            const VectorSingle actual(result[cast<usize>(y) * width + x]);
+            ASSERT_TRUE(IsFinite(actual));
+            peak = Max(peak, Abs(actual - expected));
+        }
+    }
+    EXPECT_LT(peak.x, 0.001f);
+    EXPECT_EQ(peak.y, 0.0f);
+    EXPECT_EQ(peak.z, 0.0f);
+    EXPECT_EQ(peak.w, 0.0f);
     transaction.reset(compiled);
     recorded.reset(compiled);
     compiled.reset();

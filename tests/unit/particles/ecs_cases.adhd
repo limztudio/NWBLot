@@ -372,6 +372,63 @@ void VerifyQueuedOriginsAndReset(){
     EXPECT_FALSE(particles.burstAt(emitter, 1u, VectorSingle(0.0f)));
 }
 
+void VerifyReclaimedWorkPreservesNeighborUpdates(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    const Name program = "particles/budget";
+    const Name alternate = "particles/rebound";
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(program));
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(alternate));
+    Entity entity = test.world.createEntity();
+    Entity removed = test.world.createEntity();
+    const ParticleEmitterHandle left(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle source(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle right(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle rebound(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle obsolete(removed.id(), removed.addComponentWithId<ParticleEmitterComponent>());
+    const Array<ParticleEmitterHandle, 5u> emitters(left, source, right, rebound, obsolete);
+    const Array<u32, 5u> counts(2u, 3u, 7u, 5u, 4u);
+    for(usize i = 0u; i < emitters.size(); ++i){
+        const ParticleEmitterHandle handle = emitters[i];
+        const Optional<mut ParticleEmitterComponent> emitter = test.world.borrowComponentById<ParticleEmitterComponent>(handle.entity, handle.instance);
+        ASSERT_TRUE(emitter.has_value());
+        emitter.value().program = program;
+        if(i == 0u)
+            emitter.value().lifetime = 0.5f;
+        ASSERT_TRUE(system.burst(handle, counts[i]));
+    }
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(system.statistics().alive, 21u);
+    test.world.destroyEntity(removed.id());
+    const Optional<mut ParticleEmitterComponent> other = entity.borrowComponentById<ParticleEmitterComponent>(rebound.instance);
+    const Optional<mut ParticleEmitterComponent> reset = entity.borrowComponentById<ParticleEmitterComponent>(source.instance);
+    ASSERT_TRUE(other.has_value() && reset.has_value());
+    other.value().program = alternate;
+    ASSERT_TRUE(system.resetEmitter(source));
+    reset.value().burstOnStart = true;
+    reset.value().burstCount = u32.max;
+    reset.value().capacity = u32.max;
+    reset.value().lifetime = 0.125f;
+    ASSERT_TRUE(system.burst(source, 2u, Shake()));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    const u32 admitted = s_ParticleMaxBatchWork - 9u;
+    EXPECT_EQ(system.statistics().births, admitted);
+    EXPECT_EQ(system.statistics().cpuParticles, s_ParticleMaxBatchWork);
+    EXPECT_EQ(system.statistics().rejected, cast<u64>(u32.max) + 2u - admitted);
+    EXPECT_EQ(system.statistics().alive, 7u);
+    EXPECT_EQ(system.statistics().burstMessages, 1u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    EXPECT_EQ(system.statistics().births, 0u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(system.copyParticles(program, snapshot));
+    ASSERT_EQ(snapshot.size(), 7u);
+    for(usize i = 0u; i < snapshot.size(); ++i){
+        EXPECT_EQ(snapshot[i].id, i);
+        EXPECT_EQ(snapshot[i].step, 3u);
+    }
+}
+
 void VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -584,6 +641,7 @@ NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistor
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
 NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
+NWB_ADHD_GTEST(Particles, ReclaimedWorkPreservesNeighborUpdates, VerifyReclaimedWorkPreservesNeighborUpdates)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
 NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)

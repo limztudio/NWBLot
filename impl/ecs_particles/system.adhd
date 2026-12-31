@@ -182,14 +182,15 @@ class ParticleSystem{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
 
 
-    private void invalidate(mut ParticleBinding binding);
     private void compactCohorts(const Name program, const Span<u32> prefix);
+    private void invalidate(mut ParticleBinding binding);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
     private Optional<mut ParticleEmitterComponent> resolve(const ParticleEmitterHandle emitter);
     private b8 enqueue(const ParticleEmitterHandle emitter, const Optional<u32> count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message);
     private void collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter);
-    private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
+    private void confirmBirthBudget(const ParticleEmitterComponent emitter, const u64 automatic, mut ParticleBatchPlan plan);
     private void appendBirths(const f32 dt, const u32 born, mut NwbParticleGroup group, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
+    private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
 
 
     private mut World m_world;

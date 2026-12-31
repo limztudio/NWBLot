@@ -23,6 +23,7 @@ const u32 s_ParticleMaxTrailSegments = 32u;
 class ParticleBatchPlan{
     public void beginStep(){
         this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
+        this.budgetConfirmed = this.survivors == 0u;
         this.groups.clear();
         this.livePrefix.clear();
         this.work = 0u;
@@ -36,6 +37,7 @@ class ParticleBatchPlan{
     public u32 remainingBirths = 0u;
     public u32 work = 0u;
     public u32 survivors = 0u;
+    public b8 budgetConfirmed = false;
 }
 
 class ParticleCpuBuffers<S, E>{

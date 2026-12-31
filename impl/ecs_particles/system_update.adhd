@@ -8,6 +8,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 ParticleSystem::cancelBursts(const ParticleEmitterHandle emitter){
+    const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
+    if(!found.has_value())
+        return false;
+    found.value().m_bursts.clear();
+    return true;
+}
+
+b8 ParticleSystem::resetEmitter(const ParticleEmitterHandle emitter){
+    const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
+    if(!found.has_value())
+        return false;
+    mut ParticleEmitterComponent component = found.value();
+    component.m_bursts.clear();
+    component.m_cohorts.clear();
+    component.m_credit = 0.0;
+    component.m_live = 0u;
+    component.m_nextId = 0u;
+    component.m_started = false;
+    return true;
+}
+
 b8 ParticleSystem::attachGraphics(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
     if(this.m_compute.valid())
         return false;
@@ -164,28 +186,6 @@ Optional<mut ParticleEmitterComponent> ParticleSystem::resolve(const ParticleEmi
     return this.m_world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
 }
 
-b8 ParticleSystem::cancelBursts(const ParticleEmitterHandle emitter){
-    const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
-    if(!found.has_value())
-        return false;
-    found.value().m_bursts.clear();
-    return true;
-}
-
-b8 ParticleSystem::resetEmitter(const ParticleEmitterHandle emitter){
-    const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
-    if(!found.has_value())
-        return false;
-    mut ParticleEmitterComponent component = found.value();
-    component.m_bursts.clear();
-    component.m_cohorts.clear();
-    component.m_credit = 0.0;
-    component.m_live = 0u;
-    component.m_nextId = 0u;
-    component.m_started = false;
-    return true;
-}
-
 b8 ParticleSystem::enqueue(const ParticleEmitterHandle emitter, const Optional<u32> count, const Optional<f32x4> origin, mut UniquePtr<IParticleBurstMessage> message){
     if((count.has_value() && count.value() == 0u) || (origin.has_value() && !IsFinite(VectorSingle(origin.value()))))
         return false;
@@ -254,6 +254,8 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     if(automatic == 0u && emitter.m_bursts.empty())
         return;
 
+    if(available > plan.remainingBirths && !plan.budgetConfirmed)
+        this.confirmBirthBudget(emitter, automatic, plan);
     available = Min(available, plan.remainingBirths);
     if(available == 0u){
         this.m_statistics.rejected += automatic;
@@ -312,6 +314,29 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     }
     if(queued != 0u)
         this.appendBirths(dt, queued, group, emitter, plan);
+}
+
+void ParticleSystem::confirmBirthBudget(const ParticleEmitterComponent emitter, const u64 automatic, mut ParticleBatchPlan plan){
+    u64 requested = automatic;
+    for(const ParticleBurst burst : emitter.m_bursts){
+        if(requested > plan.remainingBirths)
+            break;
+        if(burst.program == emitter.program)
+            requested += burst.count;
+    }
+    if(requested <= plan.remainingBirths)
+        return;
+    const Name program = emitter.program;
+    u32 live = 0u;
+    this.m_world.view<ParticleEmitterComponent>().each(lambda[const program, mut live](const EntityID entity, const ParticleEmitterComponent candidate) -> void{
+        if(candidate.m_bound == program && candidate.program == program)
+            live += candidate.m_live;
+    });
+    assert(live >= plan.survivors);
+    const u32 pending = live - plan.survivors;
+    assert(plan.work <= s_ParticleMaxBatchWork && pending <= s_ParticleMaxBatchWork - plan.work);
+    plan.remainingBirths = s_ParticleMaxBatchWork - plan.work - pending;
+    plan.budgetConfirmed = true;
 }
 
 void ParticleSystem::appendBirths(const f32 dt, const u32 born, mut NwbParticleGroup group, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan){

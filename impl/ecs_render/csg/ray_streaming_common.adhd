@@ -667,7 +667,8 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
         b8 anyCutterOverlap = false;
         [loop] for(u32 k = 0u; k < range.y; ++k){
             const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
-            if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, checkMin, checkMax)){
+            VectorSingle obbInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInt) != s_CsgIntervalResultOk || (obbInt.y > obbInt.x && obbInt.y > checkMin && obbInt.x < checkMax)){
                 anyCutterOverlap = true;
                 break;
             }

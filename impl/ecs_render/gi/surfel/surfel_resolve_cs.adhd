@@ -229,10 +229,15 @@ class SurfelResolvePipeline{
                 GroupMemoryBarrierWithGroupSync();
                 const GpuBuffer<u32x4u> rawPool = GpuBuffer<u32x4u>(pool.slot);
                 const f32 invFullConfF = 1.0f / s_ShaderSurfelGatherFullConfidenceSampleCount;
+                const b8 planarTile = c1Count == 0u && All(tileNormMin.xyz == tileNormMax.xyz);
+                const f32 tileY1Scale = s_ShaderSurfelShY1Scale * s_ShaderSurfelShL1CosineReconstructionScale;
+                const VectorSingle tileShBasis = VectorSingle(s_ShaderSurfelShY00Scale, tileY1Scale * tileNormMin.y, tileY1Scale * tileNormMin.z, tileY1Scale * tileNormMin.x);
                 const f32 invC0SpanXY = 1.0f / cast<f32>(c0SpanXY);
                 const f32 invC0SpanX = 1.0f / cast<f32>(c0SpanX);
                 const f32 invC1SpanXY = 1.0f / cast<f32>(c1SpanXY);
                 const f32 invC1SpanX = 1.0f / cast<f32>(c1SpanX);
+                const VectorSingle cellSizeVec = VectorSingle(safeCellSize, safeCellSize, safeCellSize, 0.0f);
+                const f32 cellRadiusSq = radiusSq * (1.0f + 8.0f * s_FloatEpsilon);
                 const u32 cellCount = c0Count + c1Count;
                 for(u32 idx = lane; idx < cellCount; idx += 64u){
                     i32 cx = 0;
@@ -259,6 +264,22 @@ class SurfelResolvePipeline{
                         if(cx >= c0MinX && cx <= c0MaxX && cy >= c0MinY && cy <= c0MaxY && cz >= c0MinZ && cz <= c0MaxZ)
                             continue;
                     }
+                    const VectorSingle rawCellMin = VectorSingle(cast<f32>(cx), cast<f32>(cy), cast<f32>(cz), 0.0f) * safeCellSize;
+                    const VectorSingle rawCellMax = rawCellMin + cellSizeVec;
+                    const VectorSingle cellPad = (16.0f * s_FloatEpsilon) * (Max(Abs(rawCellMin), Abs(rawCellMax)) + cellSizeVec);
+                    const VectorSingle cellMin = rawCellMin - cellPad;
+                    const VectorSingle cellMax = rawCellMax + cellPad;
+                    b8 cellInRange = !All(Max(Abs(cellMin), Abs(cellMax)).xyz <= VectorSingle(s_FloatMax).xyz);
+                    if(!cellInRange){
+                        const VectorSingle cd0 = Max(Max(c0PosMin - cellMax, cellMin - c0PosMax), VectorSingle(0.0f));
+                        cellInRange = Dot(cd0.xyz, cd0.xyz) <= cellRadiusSq;
+                        if(!cellInRange && c1Count != 0u){
+                            const VectorSingle cd1 = Max(Max(c1PosMin - cellMax, cellMin - c1PosMax), VectorSingle(0.0f));
+                            cellInRange = Dot(cd1.xyz, cd1.xyz) <= cellRadiusSq;
+                        }
+                    }
+                    if(!cellInRange)
+                        continue;
                     const i32x3u cell = i32x3u(cx, cy, cz);
                     const u32 bucket = ((cast<u32>(cy) * s_ShaderSurfelHashPrimeY) ^ (cast<u32>(cz) * s_ShaderSurfelHashPrimeZ) ^ (cast<u32>(cx) * s_ShaderSurfelHashPrimeX)) & cellMask;
                     u32 id = cellHead.loadUniform(bucket);
@@ -292,9 +313,23 @@ class SurfelResolvePipeline{
                                             const u32x4u w3 = rawPool[vecBase + 3u];
                                             const f16 conf = cast<f16>(Saturate(cast<f32>(sampleCount) * invFullConfF));
                                             g_SurfelResolveTilePos[dst] = pos;
-                                            g_SurfelResolveTileNormConf[dst] = f16x4(cast<f16>(surfelNormal.x), cast<f16>(surfelNormal.y), cast<f16>(surfelNormal.z), conf);
-                                            g_SurfelResolveTileSh0[dst] = u32x4u(w2.z, w2.w, w3.x, w3.y);
-                                            g_SurfelResolveTileSh1[dst] = u32x2u(w3.z, w3.w);
+                                            if(planarTile){
+                                                const f32 nwConf = Saturate(Dot(tileNormMin.xyz, surfelNormal.xyz)) * cast<f32>(conf);
+                                                const VectorSingle shR = NwbUnpackHalf4(u32x2u(w2.z, w2.w));
+                                                const VectorSingle shG = NwbUnpackHalf4(u32x2u(w3.x, w3.y));
+                                                const VectorSingle shB = NwbUnpackHalf4(u32x2u(w3.z, w3.w));
+                                                g_SurfelResolveTileSh0[dst] = u32x4u(
+                                                    bit_cast<u32>(Max(Dot(shR, tileShBasis), 0.0f)),
+                                                    bit_cast<u32>(Max(Dot(shG, tileShBasis), 0.0f)),
+                                                    bit_cast<u32>(Max(Dot(shB, tileShBasis), 0.0f)),
+                                                    bit_cast<u32>(nwConf)
+                                                );
+                                            }
+                                            else{
+                                                g_SurfelResolveTileNormConf[dst] = f16x4(cast<f16>(surfelNormal.x), cast<f16>(surfelNormal.y), cast<f16>(surfelNormal.z), conf);
+                                                g_SurfelResolveTileSh0[dst] = u32x4u(w2.z, w2.w, w3.x, w3.y);
+                                                g_SurfelResolveTileSh1[dst] = u32x2u(w3.z, w3.w);
+                                            }
                                         }
                                         else{
                                             g_SurfelResolveTileOverflow = 1u;
@@ -317,31 +352,53 @@ class SurfelResolvePipeline{
                         }
                         else{
                             const u32 count = g_SurfelResolveTileCount;
-                            const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
-                            const f32 y1Scale = s_ShaderSurfelShY1Scale * s_ShaderSurfelShL1CosineReconstructionScale;
-                            const VectorSingle shBasis = VectorSingle(s_ShaderSurfelShY00Scale, y1Scale * normal3.y, y1Scale * normal3.z, y1Scale * normal3.x);
                             VectorSingle irradianceSum = VectorSingle(0.0f);
                             f32 totalWeight = 0.0f;
-                            [loop] for(u32 s = 0u; s < count; ++s){
-                                const f32x3u pos = g_SurfelResolveTilePos[s];
-                                const VectorSingle delta = biasedPosition - VectorSingle(pos.x, pos.y, pos.z, 0.0f);
-                                const f32 distSq = Dot(delta.xyz, delta.xyz);
-                                if(distSq < radiusSq){
-                                    const f16x4 normConf = g_SurfelResolveTileNormConf[s];
-                                    const VectorSingle surfelNormal = VectorSingle(cast<f32>(normConf.x), cast<f32>(normConf.y), cast<f32>(normConf.z), 0.0f);
-                                    const f32 normalWeight = Saturate(Dot(normal3.xyz, surfelNormal.xyz));
-                                    if(normalWeight > 0.0f){
-                                        const f32 distanceWeight = Saturate(1.0f - Sqrt(distSq) * invRadius);
-                                        const f32 weight = normalWeight * distanceWeight * cast<f32>(normConf.w);
-                                        if(weight > 0.0f){
-                                            const u32x4u sh0 = g_SurfelResolveTileSh0[s];
-                                            const u32x2u sh1 = g_SurfelResolveTileSh1[s];
-                                            const VectorSingle shR = NwbUnpackHalf4(u32x2u(sh0.x, sh0.y));
-                                            const VectorSingle shG = NwbUnpackHalf4(u32x2u(sh0.z, sh0.w));
-                                            const VectorSingle shB = NwbUnpackHalf4(sh1);
-                                            const VectorSingle rec = VectorSingle(Max(Dot(shR, shBasis), 0.0f), Max(Dot(shG, shBasis), 0.0f), Max(Dot(shB, shBasis), 0.0f), 0.0f);
-                                            irradianceSum = irradianceSum + rec * weight;
-                                            totalWeight = totalWeight + weight;
+                            if(planarTile){
+                                [loop] for(u32 s = 0u; s < count; ++s){
+                                    const f32x3u pos = g_SurfelResolveTilePos[s];
+                                    const VectorSingle delta = biasedPosition - VectorSingle(pos.x, pos.y, pos.z, 0.0f);
+                                    const f32 distSq = Dot(delta.xyz, delta.xyz);
+                                    if(distSq < radiusSq){
+                                        const u32x4u pre = g_SurfelResolveTileSh0[s];
+                                        const f32 nwConf = bit_cast<f32>(pre.w);
+                                        if(nwConf > 0.0f){
+                                            const f32 distanceWeight = Saturate(1.0f - Sqrt(distSq) * invRadius);
+                                            const f32 weight = nwConf * distanceWeight;
+                                            if(weight > 0.0f){
+                                                const VectorSingle rec = VectorSingle(bit_cast<f32>(pre.x), bit_cast<f32>(pre.y), bit_cast<f32>(pre.z), 0.0f);
+                                                irradianceSum = irradianceSum + rec * weight;
+                                                totalWeight = totalWeight + weight;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else{
+                                const VectorSingle normal3 = VectorSingle(normal.xyz, 0.0f);
+                                const f32 y1Scale = s_ShaderSurfelShY1Scale * s_ShaderSurfelShL1CosineReconstructionScale;
+                                const VectorSingle shBasis = VectorSingle(s_ShaderSurfelShY00Scale, y1Scale * normal3.y, y1Scale * normal3.z, y1Scale * normal3.x);
+                                [loop] for(u32 s = 0u; s < count; ++s){
+                                    const f32x3u pos = g_SurfelResolveTilePos[s];
+                                    const VectorSingle delta = biasedPosition - VectorSingle(pos.x, pos.y, pos.z, 0.0f);
+                                    const f32 distSq = Dot(delta.xyz, delta.xyz);
+                                    if(distSq < radiusSq){
+                                        const f16x4 normConf = g_SurfelResolveTileNormConf[s];
+                                        const VectorSingle surfelNormal = VectorSingle(cast<f32>(normConf.x), cast<f32>(normConf.y), cast<f32>(normConf.z), 0.0f);
+                                        const f32 normalWeight = Saturate(Dot(normal3.xyz, surfelNormal.xyz));
+                                        if(normalWeight > 0.0f){
+                                            const f32 distanceWeight = Saturate(1.0f - Sqrt(distSq) * invRadius);
+                                            const f32 weight = normalWeight * distanceWeight * cast<f32>(normConf.w);
+                                            if(weight > 0.0f){
+                                                const u32x4u sh0 = g_SurfelResolveTileSh0[s];
+                                                const u32x2u sh1 = g_SurfelResolveTileSh1[s];
+                                                const VectorSingle shR = NwbUnpackHalf4(u32x2u(sh0.x, sh0.y));
+                                                const VectorSingle shG = NwbUnpackHalf4(u32x2u(sh0.z, sh0.w));
+                                                const VectorSingle shB = NwbUnpackHalf4(sh1);
+                                                const VectorSingle rec = VectorSingle(Max(Dot(shR, shBasis), 0.0f), Max(Dot(shG, shBasis), 0.0f), Max(Dot(shB, shBasis), 0.0f), 0.0f);
+                                                irradianceSum = irradianceSum + rec * weight;
+                                                totalWeight = totalWeight + weight;
+                                            }
                                         }
                                     }
                                 }

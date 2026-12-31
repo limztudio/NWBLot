@@ -176,8 +176,7 @@ class DeferredLightingPipeline{
             const i32 tapX = Clamp(causticMinGroupBaseX + offX, 0, causticHw - 1);
             const i32 tapY = Clamp(causticMinGroupBaseY + offY, 0, causticHh - 1);
             const i32x3u tapCoord = i32x3u(tapX, tapY, 0);
-            const VectorSingle geomSample = VectorSingle(causticHalfGeometry.loadUniform(tapCoord));
-            g_NwbLightingCausticGeom[lane] = f16x4(cast<f16>(geomSample.x), cast<f16>(geomSample.y), cast<f16>(geomSample.z), cast<f16>(geomSample.w));
+            f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             f16x4 packedColor = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
             b8 tapTileActive = true;
             if(causticActivity.valid()){
@@ -186,9 +185,12 @@ class DeferredLightingPipeline{
                 tapTileActive = (causticTileMask & (1u << ((ty - causticMinTileY) * 3u + (tx - causticMinTileX)))) != 0u;
             }
             if(tapTileActive){
+                const VectorSingle geomSample = VectorSingle(causticHalfGeometry.loadUniform(tapCoord));
+                packedGeom = f16x4(cast<f16>(geomSample.x), cast<f16>(geomSample.y), cast<f16>(geomSample.z), cast<f16>(geomSample.w));
                 const VectorSingle colorSample = VectorSingle(causticHalfColor.loadUniform(tapCoord));
                 packedColor = f16x4(cast<f16>(colorSample.x), cast<f16>(colorSample.y), cast<f16>(colorSample.z), 0.0h);
             }
+            g_NwbLightingCausticGeom[lane] = packedGeom;
             g_NwbLightingCausticColor[lane] = packedColor;
         }
 #endif

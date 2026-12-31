@@ -800,7 +800,7 @@ VectorHalf NwbRefractionResolveFastTir(
     }
     if(!exited)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-    return NwbRefractionResolveFastCsgBackground<false>(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, rec.entryBias, exitBounce + 1u + queryOffset, exitBounce, contAtten, outWords, outOutcome);
+    return NwbRefractionResolveFastCsgBackground<true>(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, rec.entryBias, exitBounce + 1u + queryOffset, exitBounce, contAtten, outWords, outOutcome);
 }
 
 [shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]

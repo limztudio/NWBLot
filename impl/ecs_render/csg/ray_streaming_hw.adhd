@@ -414,10 +414,12 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
         if(noCutsFast){
             if(t <= minimum || t >= maximum)
                 continue;
+#if !NWB_REFRACTION_CSG_STREAM
             if(!strictNormals){
                 sharedQuery.CommitNonOpaqueTriangleHit();
             }
             else{
+#endif
                 if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u && NwbCsgRaySameDistance(t, state.bestTriT)){
                     sharedQuery.Abort();
                     return 1u;
@@ -430,7 +432,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
                     state.bestTriPrim = sharedQuery.CandidatePrimitiveIndex();
                     state.bestTriBary = sharedQuery.CandidateTriangleBarycentrics();
                 }
+#if !NWB_REFRACTION_CSG_STREAM
             }
+#endif
             continue;
         }
         const u32 prim = sharedQuery.CandidatePrimitiveIndex();
@@ -451,6 +455,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
     }
 
     if(noCutsFast){
+#if !NWB_REFRACTION_CSG_STREAM
         if(!strictNormals){
             if(sharedQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                 outBoundary.hit = true;
@@ -462,6 +467,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
             }
         }
         else if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
+#else
+        if((state.stateFlags & s_CsgStreamFlagHasBestTri) != 0u){
+#endif
             outBoundary.hit = true;
             outBoundary.primitive = state.bestTriPrim;
             outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
@@ -1053,7 +1061,8 @@ void NwbCsgRayResolveStreamingWithBehindHw<const b8 unlimitedQueries, const b8 t
                             bCheckMin = bT - bWinEps;
                         [loop] for(u32 bi = 0u; bi < bRange.y; ++bi){
                             const NwbCsgCutter bCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_CSG_STREAM_HDR, bRange.x + bi);
-                            if(!NwbCsgFastCutterClearOnWindow(o3, d3, bCutter, bCheckMin, bT + bWinEps)){
+                            VectorSingle bObbInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryFastCutterObbInterval(o3, d3, bCutter, bObbInt) != s_CsgIntervalResultOk || (bObbInt.y > bObbInt.x && bObbInt.y > bCheckMin && bObbInt.x < bT + bWinEps)){
                                 hitOutsideCutter = false;
                                 break;
                             }

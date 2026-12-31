@@ -308,7 +308,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     featureResources.opaqueColorStorage = deferredTargets.bindless.slots.opaqueColorStorage;
     featureResources.compositeColorTexture = deferredTargets.bindless.slots.compositeColor;
     featureResources.compositeColorStorage = deferredTargets.bindless.slots.compositeColorStorage;
-    featureResources.linearSampler = deferredTargets.bindless.slots.sampler;
+    featureResources.linearSampler = deferredTargets.bindless.slots.avboitLinearSampler;
     featureResources.gbufferFramebuffer = deferredTargets.framebuffer;
     featureResources.compositeFramebuffer = deferredTargets.compositeFramebuffer;
     featureResources.compositeDepthFramebuffer = deferredTargets.compositeDepthFramebuffer;
@@ -790,7 +790,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.featureResources = featureResources;
     if(declaresHardwareCaustics)
         suffixInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
-    auto suffixResult = suffixBuilder.declare(visibilityReady, suffixInputs, timing.deferredCompositeTimingTicket, timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
+    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, timing.deferredCompositeTimingTicket, timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
     if(!suffixResult.has_value())
         return;
     this.m_deferredCompositeTask = suffixResult.value().compositeTask;

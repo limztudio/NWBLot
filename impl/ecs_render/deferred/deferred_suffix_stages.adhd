@@ -275,7 +275,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     const b8 avboitAccumEmptyCopy = inputs.avboitAccumEmpty;
     const AcquiredPresentationFrame presentationFrameCopy = presentationFrame;
     const GpuDescriptorHandle outputLayerSampledImage = outputLayer.sampledImage;
-    const borrow GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
+    const GpuTaskId recordedShadowTask = shadowVisibilityTask;
     const auto presentTaskResult = presentPass.submitBatch(
         lambda[
             mut deferredSystemRef,
@@ -289,9 +289,9 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             const outputLayerSampledImage,
             const directCompositePresent,
             mut asyncFinalTiming,
-            const shadowVisibilityTaskRef
+            const recordedShadowTask
         ](mut GpuGraphicsCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
-            const auto shadowQueue = QueueForTask(context, shadowVisibilityTaskRef);
+            const auto shadowQueue = QueueForTask(context, recordedShadowTask);
             if(!presentationFrameCopy.valid() || !backbuffer.valid() || !shadowQueue.has_value())
                 return false;
             const FramebufferDesc framebuffer = presentationFrameCopy.framebuffer.deref().getDescription();

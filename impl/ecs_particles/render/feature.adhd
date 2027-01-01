@@ -165,14 +165,10 @@ class ParticleRenderer : IRendererFeature{
         if(hasTrail && !this.pipeline(GpuShaderId(NwbParticleTrailPipeline, "vertex"), GpuShaderId(NwbParticleTrailPipeline, "fragment"), GpuPipelineStateKey(NwbParticleTrailPipeline), GpuBuildPipelineDesc(NwbParticleTrailPipeline), info))
             return MakeUnexpected(Failure());
         if(hasAdditive || hasMesh || hasTrail){
-            for(usize i = 0u; i < streams.size(); ++i){
-                if(streams[i].blend != ParticleBlend::Additive)
-                    continue;
-                const auto draw = DeclareParticleDraw(streams[i], i, last, resources, graph, graphics, this.m_cache);
-                if(!draw.has_value())
-                    return MakeUnexpected(Failure());
-                last = draw.value();
-            }
+            const auto draw = DeclareAdditiveParticles(Span<ParticleDrawStream>(streams), last, resources, graph, graphics, this.m_cache);
+            if(!draw.has_value())
+                return MakeUnexpected(Failure());
+            last = draw.value();
         }
         return Optional<GpuTaskId>(last);
     }

@@ -517,6 +517,28 @@ class GpuGraphPassBase : IGpuGraphPass, NoCopy{
         return stagedSpan;
     }
 
+    public GpuSpan<T> uploadReadOnlySpans<T>(const Span<Span<T>> parts){
+        GpuSpan<T> span;
+        if(parts.size() == 1u)
+            return this.uploadReadOnlySpan<T>(parts[0u]);
+        b8 hasValues = false;
+        for(const Span<T> values : parts){
+            if(values.empty())
+                continue;
+            hasValues = true;
+            if(this.hasPendingWriteBack<T>(values)){
+                this.markResourcePreparationFailed();
+                return GpuSpan<T>();
+            }
+        }
+        if(!hasValues)
+            return span;
+        const BufferHandle staged = this.m_spillRecorder.value().spillAllocator().uploadReadOnlySpansWithBuffer<T>(parts, this.m_graphics.value(), span);
+        if(!this.prepared(staged.valid() && this.importSpillBufferToGraph(staged)))
+            return GpuSpan<T>();
+        return span;
+    }
+
     public GpuBuffer<T> uploadReadOnlyBuffer<T>(const Span<T> values){
         GpuBuffer<T> stagedBuf;
         if(values.empty())

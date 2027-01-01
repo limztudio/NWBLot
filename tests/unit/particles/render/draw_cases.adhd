@@ -27,7 +27,18 @@ void CheckParticleOcclusion(const u32 width, const u32 height, const b8 resident
     const Expected<ParticleDrawStream> stream = TestParticleStream(Span<Particle>(instances), resident, device, buffer, readers);
     ASSERT_TRUE(stream.has_value());
     ASSERT_TRUE(cache.beginFrame());
-    const auto draw = DeclareParticleDraw(stream.value(), 0u, frame.cleared, frame.resources, frame.graph, graphics, cache);
+    Vector<ParticleDrawStream> sources;
+    sources.push_back(stream.value());
+    if(!resident){
+        const Span<Particle> all(instances);
+        sources[0u].host = all.subspan(0u, 2u);
+        sources[0u].count = 2u;
+        ParticleDrawStream extra;
+        extra.host = all.subspan(2u, 1u);
+        extra.count = 1u;
+        sources.push_back(extra);
+    }
+    const auto draw = DeclareAdditiveParticles(Span<ParticleDrawStream>(sources), frame.cleared, frame.resources, frame.graph, graphics, cache);
     ASSERT_TRUE(draw.has_value());
     Vector<f32x4> result;
     ASSERT_TRUE(frame.capture(graphics, result));
@@ -134,7 +145,8 @@ void CheckMeshInstances(const b8 resident, mut GraphicsRuntime graphics, mut Gpu
     ParticleDrawStream stream = uploaded.value();
     stream.mesh = Optional<mut ParticleMesh>(mesh);
     ASSERT_TRUE(cache.beginFrame());
-    ASSERT_TRUE(DeclareParticleDraw(stream, 0u, frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
+    const Array<ParticleDrawStream, 1u> sources(stream);
+    ASSERT_TRUE(DeclareAdditiveParticles(Span<ParticleDrawStream>(sources), frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
     Vector<f32x4> pixels;
     ASSERT_TRUE(frame.capture(graphics, pixels));
     ASSERT_TRUE(readers.retire());
@@ -204,7 +216,8 @@ void CheckParticleRibbon(const b8 resident, const b8 bySegment, mut GraphicsRunt
     else
         stream.hostTrail = Span<f32x3u>(path);
     ASSERT_TRUE(cache.beginFrame());
-    ASSERT_TRUE(DeclareParticleDraw(stream, 0u, frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
+    const Array<ParticleDrawStream, 1u> sources(stream);
+    ASSERT_TRUE(DeclareAdditiveParticles(Span<ParticleDrawStream>(sources), frame.cleared, frame.resources, frame.graph, graphics, cache).has_value());
     Vector<f32x4> result;
     ASSERT_TRUE(frame.capture(graphics, result));
     ASSERT_TRUE(readers.retire());
@@ -269,6 +282,32 @@ void VerifyIndexedMeshesShareGeometryAndRespectDepth(){
         CheckMeshInstances(true, fixture.graphics(), cache, mesh);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+void VerifyBillboardGroupsRespectDrawBoundaries(){
+    ParticleMesh mesh;
+    Array<Particle, 2u> sprites;
+    Array<ParticleDrawStream, s_ParticleDrawStreamLimit + 1u> streams;
+    for(mut ParticleDrawStream stream : streams){
+        stream.count = 2u;
+        stream.host = Span<Particle>(sprites);
+    }
+    const Span<ParticleDrawStream> source(streams);
+    Array<Span<Particle>, s_ParticleDrawStreamLimit> parts;
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), s_ParticleDrawStreamLimit);
+    streams[3u].blend = ParticleBlend::Alpha;
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 3u);
+    streams[2u].blend = ParticleBlend::Smoke;
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 2u);
+    streams[1u].trailSegments = 1u;
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
+    streams[1u].trailSegments = 0u;
+    streams[1u].mesh = Optional<mut ParticleMesh>(mesh);
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
+    streams[1u].mesh.reset();
+    streams[1u].count = 3u;
+    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
+    EXPECT_EQ(GatherParticleBillboardSpans(source.subspan(0u, 1u), parts), 0u);
 }
 
 void VerifyHostAlphaOrderingMatchesDepthComparator(){
@@ -434,6 +473,7 @@ void VerifyMissingDepthCannotProduceCompositeFramebuffer(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(ParticleDraw, BillboardGroupsRespectDrawBoundaries, VerifyBillboardGroupsRespectDrawBoundaries)
 NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResize, VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize)
 NWB_ADHD_GTEST(ParticleDraw, TrailsTaperAndRespectDepth, VerifyTrailsTaperAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, IndexedMeshesShareGeometryAndRespectDepth, VerifyIndexedMeshesShareGeometryAndRespectDepth)

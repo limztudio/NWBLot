@@ -443,6 +443,12 @@ class GpuSpillParamAllocator : NoCopy{
     }
 
     private b8 stageInlineDataWithBuffer<PayloadT>(const u64 frameIndex, const PayloadT payload, const usize rawBytes, const usize alignment, mut Device device, out u32 outSlot, out u32 outByteOffset, out BufferHandle outBuffer){
+        return this.stageUpload(frameIndex, payload, rawBytes, alignment, device, outSlot, outByteOffset, outBuffer, lambda[](mut Device target, mut Buffer buffer, const PayloadT data, const u64 offset) -> b8{
+            return target.writeMappedBuffer(buffer, data, offset);
+        });
+    }
+
+    private b8 stageUpload<PayloadT, Writer>(const u64 frameIndex, const PayloadT payload, const usize rawBytes, const usize alignment, mut Device device, out u32 outSlot, out u32 outByteOffset, out BufferHandle outBuffer, const Writer write){
         const usize aligned = AlignGpuSpillBytes(rawBytes);
         Vector<QueueSubmissionToken> completedWaitTokens;
         while(true){
@@ -462,7 +468,7 @@ class GpuSpillParamAllocator : NoCopy{
 
                     mut GpuSpillFrameSlot slot = this.m_ringSlots[slotIdx];
                     mut GpuSpillChunk activeChunk = slot.chunks[chunkIdx];
-                    if(!device.writeMappedBuffer(activeChunk.buffer.deref(), payload, cast<u64>(offsetBytes)))
+                    if(!write(device, activeChunk.buffer.deref(), payload, cast<u64>(offsetBytes)))
                         return false;
 
                     const usize newOffset = offsetBytes + aligned;
@@ -533,6 +539,37 @@ class GpuSpillParamAllocator : NoCopy{
             outSpan.byteOffset = byteOffset;
         }
         return stagedBuffer;
+    }
+
+    public BufferHandle uploadReadOnlySpansWithBuffer<T>(const Span<Span<T>> parts, mut GraphicsRuntime graphics, out GpuSpan<T> outSpan){
+        outSpan = GpuSpan<T>();
+        const usize limit = cast<usize>(u32.max) / size_of<T>();
+        usize total = 0u;
+        for(const Span<T> values : parts){
+            if(values.size() > limit - total)
+                return BufferHandle();
+            total += values.size();
+        }
+        if(total == 0u)
+            return BufferHandle();
+        BufferHandle staged;
+        u32 slot = 0u;
+        u32 byteOffset = 0u;
+        const b8 copied = this.stageUpload(graphics.getFrameIndex(), parts, total * size_of<T>(), align_of<T>(), graphics.getDevice(), slot, byteOffset, staged, lambda[](mut Device target, mut Buffer buffer, const Span<Span<T>> inputs, const u64 offset) -> b8{
+            u64 cursor = offset;
+            for(const Span<T> values : inputs){
+                if(!values.empty() && !target.writeMappedBuffer(buffer, values, cursor))
+                    return false;
+                cursor += values.size() * size_of<T>();
+            }
+            return true;
+        });
+        if(copied){
+            outSpan.slot = slot;
+            outSpan.count = cast<u32>(total);
+            outSpan.byteOffset = byteOffset;
+        }
+        return staged;
     }
 
     private Expected<GpuDescriptorHandle> stageTransientRangedDescriptorWithBuffer<ContainerT>(

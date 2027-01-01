@@ -117,6 +117,63 @@ NWB_ADHD_GTEST(EcsGraphics, TextureSamplingAndDualResourceCoherence, VerifyTextu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifySpillSpansShareOneRange(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+        mut GraphicsRuntime graphics = session.graphics();
+        GpuSpillParamAllocator allocator(2u);
+        ASSERT_TRUE(allocator.beginFrame(device, graphics.getFrameIndex()));
+        const Array<u32, 3u> prefix(33u, 44u, 55u);
+        const Array<u32, 4u> values(2u, 5u, 7u, 9u);
+        const Span<u32> data(values);
+        GpuSpan<u32> header;
+        const BufferHandle first = allocator.uploadReadOnlySpanWithBuffer<u32>(Span<u32>(prefix), graphics, header);
+        ASSERT_TRUE(first.valid() && header.valid());
+        Array<Span<u32>, 4u> parts;
+        parts[0u] = data.subspan(1u, 2u);
+        parts[2u] = Span<u32>(prefix);
+        parts[3u] = data.subspan(0u, 1u);
+        GpuSpan<u32> joined;
+        const BufferHandle staged = allocator.uploadReadOnlySpansWithBuffer<u32>(Span<Span<u32>>(parts), graphics, joined);
+        ASSERT_TRUE(staged.valid() && joined.valid());
+        EXPECT_EQ(staged.identity(), first.identity());
+        EXPECT_EQ(joined.slot, header.slot);
+        EXPECT_EQ(joined.byteOffset, header.byteOffset + 16u);
+        EXPECT_EQ(joined.size(), 6u);
+
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const auto list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value());
+        mut CommandList cmd = list.value().deref();
+        GpuReadbackHandle<u32> readback;
+        cmd.open();
+        ASSERT_TRUE(readback.recordCopy(device, cmd, staged.deref(), 6u, joined.byteOffset, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/spill/segments")));
+        cmd.close();
+        const auto receipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), QueueSubmissionDesc());
+        ASSERT_TRUE(receipt.has_value() && receipt.value().token.valid());
+        readback.attachToken(receipt.value().token);
+        Vector<u32> actual;
+        ASSERT_TRUE(readback.waitAndRead(device, actual));
+        const Array<u32, 6u> expected(5u, 7u, 33u, 44u, 55u, 2u);
+        ASSERT_EQ(actual.size(), expected.size());
+        for(usize i = 0u; i < expected.size(); ++i)
+            EXPECT_EQ(actual[i], expected[i]);
+        allocator.release(device);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, SpillSpansShareOneRange, VerifySpillSpansShareOneRange)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyMappedBufferUploadRanges(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

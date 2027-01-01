@@ -15,6 +15,8 @@
 
 
 const u32 s_ParticleBillboardVertices = 4u;
+const usize s_ParticleDrawStreamLimit = 32u;
+const u32 s_ParticleDrawInstanceLimit = 131072u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,7 +71,37 @@ VectorSingle NwbParticleProjectionScale(const MatrixSingle worldToClip){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> DeclareParticleDraw(const ParticleDrawStream stream, const usize index, const GpuTaskId dependency, const RendererFeatureFrameResources resources, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
+usize GatherParticleBillboardSpans(const Span<ParticleDrawStream> streams, mut Array<Span<Particle>, s_ParticleDrawStreamLimit> parts){
+    if(streams.size() < 2u)
+        return 0u;
+    u32 count = 0u;
+    usize used = 0u;
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Additive || stream.buffer.valid() || stream.mesh.has_value() || stream.trailSegments != 0u)
+            break;
+        if(stream.count == 0u || stream.count != stream.host.size() || stream.count > s_ParticleDrawInstanceLimit - count)
+            break;
+        parts[used] = stream.host;
+        count += stream.count;
+        ++used;
+        if(used == parts.size())
+            break;
+    }
+    if(used < 2u)
+        return 0u;
+    return used;
+}
+
+Expected<GpuTaskId> DeclareParticleDraw(
+    const Span<Span<Particle>> parts,
+    const ParticleDrawStream stream,
+    const usize index,
+    const GpuTaskId dependency,
+    const RendererFeatureFrameResources resources,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuGraphicsPipelineCache cache
+){
     const FramebufferHandle framebuffer = resources.compositeDepthFramebuffer;
     if(stream.count == 0u || !framebuffer.valid() || stream.trailSegments > s_ParticleMaxTrailSegments)
         return MakeUnexpected(Failure());
@@ -116,7 +148,33 @@ Expected<GpuTaskId> DeclareParticleDraw(const ParticleDrawStream stream, const u
     }
     if(resident)
         return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);
+    if(!parts.empty()){
+        const GpuSpan<Particle> combined = pass.uploadReadOnlySpans<Particle>(parts);
+        if(!combined.valid())
+            return MakeUnexpected(Failure());
+        return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, cast<u32>(combined.size()), 0u, 0u, worldToClip, scale, combined);
+    }
     return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.host);
+}
+
+Expected<GpuTaskId> DeclareAdditiveParticles(const Span<ParticleDrawStream> streams, const GpuTaskId dependency, const RendererFeatureFrameResources resources, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache){
+    GpuTaskId last = dependency;
+    Array<Span<Particle>, s_ParticleDrawStreamLimit> parts;
+    usize i = 0u;
+    while(i < streams.size()){
+        const borrow ParticleDrawStream stream = streams[i];
+        if(stream.blend != ParticleBlend::Additive){
+            ++i;
+            continue;
+        }
+        const usize used = GatherParticleBillboardSpans(streams.subspan(i, streams.size() - i), parts);
+        const auto draw = DeclareParticleDraw(Span<Span<Particle>>(parts.data(), used), stream, i, last, resources, graph, graphics, cache);
+        if(!draw.has_value())
+            return MakeUnexpected(Failure());
+        last = draw.value();
+        i += Max<usize>(used, 1u);
+    }
+    return last;
 }
 
 

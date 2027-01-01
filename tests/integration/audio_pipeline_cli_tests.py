@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import shutil
 import struct
 import tempfile
@@ -115,7 +116,41 @@ def write_wave(path: pathlib.Path, second: int) -> None:
         output.writeframes(struct.pack("<4h", 0, second, -32768, 8192))
 
 
+def check_preview_boundaries(tool: str, root: pathlib.Path) -> None:
+    source = root / "edges.wav"
+    preview = root / "edges-preview.wav"
+    plot = root / "edges.svg"
+    frames = 4099
+    samples = bytearray(4 * frames)
+    heights = [[0] * 960 for _ in range(2)]
+    for frame, pair in (
+        (0, (8192, -32768)),
+        (255, (-16384, 8192)),
+        (256, (8192, -32768)),
+        (257, (-32768, 16384)),
+        (frames - 1, (-8192, 16384)),
+    ):
+        struct.pack_into("<hh", samples, frame * 4, *pair)
+        column = frame * 960 // frames
+        for channel, value in enumerate(pair):
+            heights[channel][column] = max(heights[channel][column], abs(value) * 136 // 32768)
+    with wave.open(str(source), "wb") as output:
+        output.setnchannels(2)
+        output.setsampwidth(2)
+        output.setframerate(48000)
+        output.writeframes(samples)
+    run_command([tool, "--source", str(source), "--wave", str(preview), "--report", str(plot)], root)
+    with wave.open(str(preview)) as output:
+        if output.getnframes() != frames or output.readframes(frames) != samples:
+            raise AssertionError("Stereo preview lost samples at a block or channel boundary")
+    paths = ElementTree.parse(plot).getroot().iter("{http://www.w3.org/2000/svg}path")
+    envelopes = [list(map(int, re.findall(r"h1v([0-9]+)h-1Z", path.get("d", "")))) for path in paths]
+    if [bars for bars in envelopes if bars] != heights:
+        raise AssertionError("Stereo peaks were assigned to the wrong waveform column")
+
+
 def check_audio_tool(tool: str, root: pathlib.Path, sidecar: pathlib.Path, volume: pathlib.Path) -> None:
+    check_preview_boundaries(tool, root)
     run_command([tool, "--help"], root)
     preview = root / "master preview.wav"
     report = root / "meters.json"

@@ -9,11 +9,38 @@
 
 
 const u32 s_Columns = 960u;
+const u32 s_PreviewHeaderBytes = 44u;
+const u32 s_PreviewFrameBytes = 4u;
 
 
 class AudioColumn{
     public f32 left = 0.0f;
     public f32 right = 0.0f;
+}
+
+void StorePreviewSample(mut Span<u8> output, const usize offset, const f32 sample){
+    const u32 bits = cast<u32>(cast<i32>(sample));
+    output[offset] = cast<u8>(bits & 255u);
+    output[offset + 1u] = cast<u8>((bits >> 8u) & 255u);
+}
+
+void WritePreviewWave(mut Span<u8> output, const Span<f32> samples){
+    for(usize i = 0u; i < samples.size(); i += 4u){
+        const b8 pair = i + 4u <= samples.size();
+        VectorSingle input = VectorSingle(0.0f);
+        if(pair)
+            input = VectorSingle(samples[i], samples[i + 1u], samples[i + 2u], samples[i + 3u]);
+        else
+            input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+        const VectorSingle pcm = Clamp(Floor(input * VectorSingle(32768.0f) + VectorSingle(0.5f)), VectorSingle(-32768.0f), VectorSingle(32767.0f));
+        const usize offset = i * 2u;
+        StorePreviewSample(output, offset, pcm.x);
+        StorePreviewSample(output, offset + 2u, pcm.y);
+        if(pair){
+            StorePreviewSample(output, offset + 4u, pcm.z);
+            StorePreviewSample(output, offset + 6u, pcm.w);
+        }
+    }
 }
 
 class AudioPreview{
@@ -55,8 +82,8 @@ class AudioPreview{
         if(!options.report.empty())
             this.count = Min(s_Columns, this.frames);
         if(!options.wave.empty()){
-            const u32 size = this.frames * 4u;
-            this.wave.reserve(size + 44u);
+            const u32 size = this.frames * s_PreviewFrameBytes;
+            this.wave.reserve(size + s_PreviewHeaderBytes);
             AppendU32LittleEndian(this.wave, 0x46464952u);
             AppendU32LittleEndian(this.wave, size + 36u);
             AppendU32LittleEndian(this.wave, 0x45564157u);
@@ -64,37 +91,55 @@ class AudioPreview{
             AppendU32LittleEndian(this.wave, 16u);
             AppendU32LittleEndian(this.wave, 0x00020001u);
             AppendU32LittleEndian(this.wave, s_AudioSampleRate);
-            AppendU32LittleEndian(this.wave, s_AudioSampleRate * 4u);
+            AppendU32LittleEndian(this.wave, s_AudioSampleRate * s_PreviewFrameBytes);
             AppendU32LittleEndian(this.wave, 0x00100004u);
             AppendU32LittleEndian(this.wave, 0x61746164u);
             AppendU32LittleEndian(this.wave, size);
+            this.wave.resize(size + s_PreviewHeaderBytes);
         }
     }
 
     public b8 renderBlock(const u32 first, const u32 frames){
+        if(frames > s_AudioBlockFrames || first > this.frames || frames > this.frames - first)
+            return false;
         Array<f32, s_AudioBlockFrames * s_AudioChannels> block;
         mut Span<f32> output(block.data(), frames * s_AudioChannels);
         if(!this.renderer.render(output).has_value())
             return false;
-        if(this.wave.empty() && this.count == 0u)
-            return true;
-        for(u32 i = 0u; i < frames; ++i){
-            const VectorSingle sample = VectorSingle(block[2u * i], block[2u * i + 1u], 0.0f, 0.0f);
-            if(!this.wave.empty()){
-                const VectorSingle pcm = Clamp(Floor(sample * VectorSingle(32768.0f) + VectorSingle(0.5f)), VectorSingle(-32768.0f), VectorSingle(32767.0f));
-                const u32 left = cast<u32>(cast<i32>(pcm.x)) & 65535u;
-                const u32 right = cast<u32>(cast<i32>(pcm.y)) & 65535u;
-                AppendU32LittleEndian(this.wave, left | (right << 16u));
-            }
-            if(this.count > 0u){
-                const usize bin = cast<usize>(cast<u64>(first + i) * this.count / this.frames);
-                mut AudioColumn column = this.columns[bin];
-                const VectorSingle peak = Max(Abs(sample), VectorSingle(column.left, column.right, 0.0f, 0.0f));
-                column.left = peak.x;
-                column.right = peak.y;
-            }
+        if(!this.wave.empty()){
+            mut Span<u8> wave(this.wave.data(), this.wave.size());
+            mut Span<u8> destination = wave.subspan(s_PreviewHeaderBytes + first * s_PreviewFrameBytes, frames * s_PreviewFrameBytes);
+            WritePreviewWave(destination, output);
         }
+        if(this.count > 0u)
+            this.updateColumns(output, first);
         return true;
+    }
+
+
+    private void updateColumns(const Span<f32> samples, const u32 first){
+        const u64 total = this.frames;
+        u64 bin = cast<u64>(first) * this.count / total;
+        usize i = 0u;
+        while(i < samples.size()){
+            const u64 next = ((bin + 1ul) * total + this.count - 1ul) / this.count;
+            const usize end = Min(samples.size(), cast<usize>(next - first) * s_AudioChannels);
+            mut AudioColumn column = this.columns[cast<usize>(bin)];
+            VectorSingle peak = VectorSingle(column.left, column.right, 0.0f, 0.0f);
+            while(i + 4u <= end){
+                const VectorSingle pair = VectorSingle(samples[i], samples[i + 1u], samples[i + 2u], samples[i + 3u]);
+                peak = Max(peak, Abs(pair));
+                i += 4u;
+            }
+            if(i < end){
+                peak = Max(peak, Abs(VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f)));
+                i += s_AudioChannels;
+            }
+            peak = Max(peak, VectorSingle(peak.zwxy));
+            column.left = peak.x;
+            column.right = peak.y;
+            ++bin;
+        }
     }
 }
 

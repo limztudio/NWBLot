@@ -3,6 +3,7 @@
 
 
 #include "mixer.h"
+#include "samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -343,10 +344,61 @@ void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
     m_selectedCount = stable ? static_cast<u16>(count) : s_NoSlot;
 }
 
+FOUNDATION_NOINLINE b8 AudioMixer::mixPair(VoiceSet::Cursor& voices, const Span<f32> output, const u64 duration)noexcept NWB_AUDIO_NONBLOCKING{
+    const u16 index = voices.index;
+    auto next = voices;
+    if(m_slots[index].gainAction != s_NoAction || !next.advance())
+        return false;
+    AudioVoice& first = m_voices[index];
+    AudioVoice& second = m_voices[next.index];
+    const Slot& slot = m_slots[next.index];
+    if(
+        first.bus != second.bus || first.channels != second.channels || slot.stream != s_NoStream
+        || slot.scheduled || slot.gainAction != s_NoAction || !second.steadyPcm(duration)
+        || (m_acousticsActive && m_acoustics.voices[next.index].enabled()) || slot.cancelled.load(MemoryOrder::acquire)
+    )
+        return false;
+
+    const u32 a = first.sourceFrame();
+    const u32 b = second.sourceFrame();
+    const Span<const f32> sourceA = first.samples.subspan(static_cast<usize>(a) * first.channels);
+    const Span<const f32> sourceB = second.samples.subspan(static_cast<usize>(b) * second.channels);
+    const SIMDVectorSingle gainA = first.heldGains();
+    const SIMDVectorSingle gainB = second.heldGains();
+    const auto add = [&](const usize offset, const SIMDVectorSingle x, const SIMDVectorSingle y)noexcept{
+        const Span<f32> destination = output.subspan(offset, 4u);
+        const SIMDVectorSingle sum = VectorMultiplyAdd(x, gainA, LoadAudioSamples<4u>(destination));
+        StoreAudioSamples<4u>(destination, VectorMultiplyAdd(y, gainB, sum));
+    };
+    if(first.channels == 1u){
+        for(usize i = 0u; i < output.size(); i += 8u){
+            const SIMDVectorSingle x = LoadAudioSamples<4u>(sourceA.subspan(i / s_AudioChannels));
+            const SIMDVectorSingle y = LoadAudioSamples<4u>(sourceB.subspan(i / s_AudioChannels));
+            add(i, VectorSwizzle<0, 0, 1, 1>(x), VectorSwizzle<0, 0, 1, 1>(y));
+            add(i + 4u, VectorSwizzle<2, 2, 3, 3>(x), VectorSwizzle<2, 2, 3, 3>(y));
+        }
+    }
+    else{
+        for(usize i = 0u; i < output.size(); i += 4u)
+            add(i, LoadAudioSamples<4u>(sourceA.subspan(i)), LoadAudioSamples<4u>(sourceB.subspan(i)));
+    }
+
+    first.position += duration;
+    second.position += duration;
+    const u32 frames = static_cast<u32>(output.size() / s_AudioChannels);
+    m_slots[index].snapshot.store({ AudioVoiceState::Playing, a + frames }, MemoryOrder::release);
+    m_slots[next.index].snapshot.store({ AudioVoiceState::Playing, b + frames }, MemoryOrder::release);
+    voices = next;
+    return true;
+}
+
 void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame, const b8 discard)noexcept NWB_AUDIO_NONBLOCKING{
     if(m_dsp.m_snapshotCancelled.load(MemoryOrder::acquire))
         m_dsp.restoreLevels();
     const b8 skipDry = discard && !m_diagnostics.m_active && !m_dsp.m_plans[m_dsp.m_active].effectCount;
+    const usize frames = interleaved.size() / s_AudioChannels;
+    const b8 pairable = !m_selection && m_live.count > 1u && frames >= 32u && frames % 4u == 0u;
+    const u64 duration = frames * AudioVoice::s_FrameUnits;
     AudioResampleCache cache;
     if(m_selection)
         selectVoices();
@@ -383,8 +435,11 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame, const b8
         else if(!voice.paused){
             if(bypass || (!process && voice.gain == 0.0f && m_slots[index].gainAction == s_NoAction))
                 voice.skip(static_cast<u32>(samples.size() / s_AudioChannels));
-            else
+            else{
+                if(pairable && !process && voice.steadyPcm(duration) && mixPair(voices, samples, duration))
+                    continue;
                 rendered = voice.mix(samples, gainRamp(index, frame), cache);
+            }
             state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
         }
         if(process){

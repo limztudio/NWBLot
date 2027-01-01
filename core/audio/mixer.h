@@ -354,6 +354,7 @@ private:
     [[nodiscard]] b8 outranks(u16 a, u16 b)const noexcept;
     [[nodiscard]] b8 refreshStream(u16 index, const AudioStreamLane& lane)noexcept NWB_AUDIO_NONBLOCKING;
     void selectVoices()noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] b8 mixPair(VoiceSet::Cursor& voices, Span<f32> output, u64 duration)noexcept NWB_AUDIO_NONBLOCKING;
     void mixRange(Span<f32> interleaved, u64 frame, b8 discard)noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> interleaved, b8 discard)noexcept NWB_AUDIO_NONBLOCKING;
 

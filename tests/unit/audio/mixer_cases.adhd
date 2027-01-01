@@ -128,6 +128,74 @@ void VerifyAudioMixer_StereoBalanceAndFinalClampingRespectCancellationAndOddTail
     EXPECT_EQ(output[6u], -0.125f);
 }
 
+void VerifyAudioMixer_PairedPcmPreservesVoiceOrderOffsetsAndIndependentControls(){
+    Array<f32, 1534u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = (cast<f32>((i * 83u) % 193u) - 96.0f) / 128.0f;
+    for(u32 channels = 1u; channels <= 2u; ++channels){
+        const auto clip = CreateAudioClip(Span<f32>(pcm.data(), 767u * channels), s_AudioSampleRate, channels);
+        ASSERT_TRUE(clip.has_value());
+        AudioRenderer renderer;
+        ASSERT_TRUE(renderer.start().has_value());
+        mut AudioMixer mixer = renderer.mixer();
+        Array<f32, 1024u> expected;
+        Array<f32, 1024u> output;
+        Array<u32, 6u> positions;
+        for(u32 pass = 0u; pass < 2u; ++pass){
+            renderer.reset();
+            ASSERT_TRUE(mixer.setBusGain(1u, 0.375f).has_value());
+            Array<AudioVoiceHandle, 6u> handles;
+            for(u32 i = 0u; i < handles.size(); ++i){
+                AudioVoiceParams params;
+                params.looping = true;
+                params.startFrame = 81u * i;
+                params.pan = cast<f32>(i) * 0.3125f - 0.75f;
+                params.volume = cast<f32>(i + 1u) * 0.0625f;
+                const auto started = mixer.play(clip.value(), params);
+                ASSERT_TRUE(started.has_value());
+                handles[i] = started.value();
+            }
+            mut Span<f32> samples(output.data(), output.size());
+            for(usize block = 0u; block < 4u; ++block){
+                if(block == 1u){
+                    ASSERT_TRUE(mixer.pause(handles[1u]).has_value());
+                    ASSERT_TRUE(mixer.setBus(handles[4u], 1u).has_value());
+                    AudioVoiceMix change;
+                    change.volume = 0.25f;
+                    change.pan = -0.625f;
+                    ASSERT_TRUE(mixer.setMix(handles[3u], change, 71u).has_value());
+                }
+                if(block == 2u){
+                    ASSERT_TRUE(mixer.resume(handles[1u]).has_value());
+                    ASSERT_TRUE(mixer.setPitch(handles[0u], 1.125f).has_value());
+                }
+                usize step = 256u;
+                if(pass == 0u)
+                    step = 26u;
+                for(usize i = 0u; i < 256u; i += step){
+                    mut Span<f32> part = samples.subspan(block * 256u + i, Min<usize>(step, 256u - i));
+                    ASSERT_TRUE(renderer.render(part).has_value());
+                }
+            }
+            if(pass == 0u)
+                expected = output;
+            else{
+                for(usize i = 0u; i < samples.size(); ++i)
+                    ASSERT_EQ(output[i], expected[i]);
+            }
+            for(usize i = 0u; i < handles.size(); ++i){
+                const auto snapshot = mixer.snapshot(handles[i]);
+                ASSERT_TRUE(snapshot.has_value());
+                EXPECT_EQ(snapshot.value().state, AudioVoiceState::Playing);
+                if(pass == 0u)
+                    positions[i] = snapshot.value().sourceFrame;
+                else
+                    EXPECT_EQ(snapshot.value().sourceFrame, positions[i]);
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -135,6 +203,7 @@ void VerifyAudioMixer_StereoBalanceAndFinalClampingRespectCancellationAndOddTail
 NWB_ADHD_GTEST(AudioMixer, InvalidPcmDoesNotAllocateOrChangeTheMixer, VerifyAudioMixer_InvalidPcmDoesNotAllocateOrChangeTheMixer)
 NWB_ADHD_GTEST(AudioMixer, TwoVoicesRetainOneImmutableCopyUntilCollectedOffTheRenderer, VerifyAudioMixer_TwoVoicesRetainOneImmutableCopyUntilCollectedOffTheRenderer)
 NWB_ADHD_GTEST(AudioMixer, StereoBalanceAndFinalClampingRespectCancellationAndOddTails, VerifyAudioMixer_StereoBalanceAndFinalClampingRespectCancellationAndOddTails)
+NWB_ADHD_GTEST(AudioMixer, PairedPcmPreservesVoiceOrderOffsetsAndIndependentControls, VerifyAudioMixer_PairedPcmPreservesVoiceOrderOffsetsAndIndependentControls)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

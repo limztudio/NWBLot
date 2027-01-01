@@ -115,6 +115,14 @@ struct AudioVoice{
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     [[nodiscard]] b8 setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] b8 muted()const noexcept{ return !rampRemaining && left == 0.0f && right == 0.0f; }
+    [[nodiscard]] b8 steadyPcm(const u64 duration)const noexcept{
+        return length - position > duration && step == s_FrameUnits && (channels == 1u || !spatial)
+            && !rampRemaining && !pitchRemaining && !paused && !virtualized
+            && gain != 0.0f && (left != 0.0f || right != 0.0f) && position % s_FrameUnits == 0u;
+    }
+    [[nodiscard]] SIMDVectorSingle startGains()const noexcept{ return VectorSet(startLeft, startRight, startLeft, startRight); }
+    [[nodiscard]] SIMDVectorSingle targetGains()const noexcept{ return VectorSet(left, right, left, right); }
+    [[nodiscard]] SIMDVectorSingle heldGains()const noexcept{ return VectorMultiply(targetGains(), VectorReplicate(gain)); }
     void skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] u32 mix(Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] StreamResult mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;

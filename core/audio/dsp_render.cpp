@@ -35,6 +35,10 @@ FOUNDATION_INLINE void Add(const Span<const f32> source, const SIMDVectorSingle 
 void Route(const Span<const f32> source, const f32 gain, const Span<f32> destination)noexcept{
     const SIMDVectorSingle scale = VectorReplicate(gain);
     usize i = 0u;
+    for(; i + 16u <= source.size(); i += 16u){
+        for(usize j = 0u; j < 16u; j += 4u)
+            Add<4u>(source.subspan(i + j, 4u), scale, destination.subspan(i + j, 4u));
+    }
     for(; i + 4u <= source.size(); i += 4u)
         Add<4u>(source.subspan(i, 4u), scale, destination.subspan(i, 4u));
     if(i < source.size())
@@ -56,10 +60,42 @@ template<b8 Final>
 void Scale(const Span<f32> samples, const f32 gain)noexcept{
     const SIMDVectorSingle scale = VectorReplicate(gain);
     usize i = 0u;
+    for(; i + 16u <= samples.size(); i += 16u){
+        for(usize j = 0u; j < 16u; j += 4u)
+            Scale<4u, Final>(samples.subspan(i + j, 4u), scale);
+    }
     for(; i + 4u <= samples.size(); i += 4u)
         Scale<4u, Final>(samples.subspan(i, 4u), scale);
     if(i < samples.size())
         Scale<2u, Final>(samples.subspan(i, 2u), scale);
+}
+
+template<b8 Final>
+void Fade(const Span<f32> samples, const f32 initial, const f32 gain, const Span<const SIMDVectorSingle> weights)noexcept{
+    const SIMDVectorSingle start = VectorReplicate(initial);
+    const SIMDVectorSingle target = VectorReplicate(gain);
+    usize i = 0u;
+    const usize ramp = Min(samples.size(), weights.size() * 8u);
+    for(; i + 8u <= ramp; i += 8u){
+        const SIMDVectorSingle gains = BlendAudioGains(start, target, weights[i / 8u]);
+        Scale<4u, Final>(samples.subspan(i, 4u), VectorSwizzle<0, 0, 1, 1>(gains));
+        Scale<4u, Final>(samples.subspan(i + 4u, 4u), VectorSwizzle<2, 2, 3, 3>(gains));
+    }
+    if(i == samples.size())
+        return;
+    if(i / 8u == weights.size()){
+        Scale<Final>(samples.subspan(i), gain);
+        return;
+    }
+    const SIMDVectorSingle gains = BlendAudioGains(start, target, weights[i / 8u]);
+    if(i + 4u <= samples.size()){
+        Scale<4u, Final>(samples.subspan(i, 4u), VectorSwizzle<0, 0, 1, 1>(gains));
+        i += 4u;
+    }
+    if(i < samples.size()){
+        const SIMDVectorSingle last = i % 8u ? VectorSplatZ(gains) : VectorSplatX(gains);
+        Scale<2u, Final>(samples.subspan(i, 2u), last);
+    }
 }
 
 
@@ -85,24 +121,6 @@ void AudioDsp::Plan::process(const u32 first, const u32 count, const Span<f32> s
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void AudioDsp::fade(const SnapshotLevel& level, const Span<f32> samples, const f32 gain)const noexcept{
-    const SIMDVectorSingle start = VectorReplicate(level.start * gain);
-    const SIMDVectorSingle target = VectorReplicate(level.target * gain);
-    const SIMDVectorSingle duration = VectorReplicate(static_cast<f32>(m_fadeFrames));
-    u32 remaining = m_fadeRemaining;
-    for(usize i = 0u; i < samples.size(); i += 4u){
-        const f32 first = static_cast<f32>(remaining - Min(remaining, 1u));
-        remaining -= Min(remaining, 2u);
-        const f32 second = static_cast<f32>(remaining);
-        const SIMDVectorSingle weight = VectorDivide(VectorSet(first, first, second, second), duration);
-        const SIMDVectorSingle gains = VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
-        if(i + 4u <= samples.size())
-            __hidden_audio_bus::Scale<4u, false>(samples.subspan(i, 4u), gains);
-        else
-            __hidden_audio_bus::Scale<2u, false>(samples.subspan(i, 2u), gains);
-    }
-}
 
 Span<f32> AudioDsp::input(const u32 bus, const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
     if(bus == s_AudioMasterBus){
@@ -130,7 +148,10 @@ void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noe
 
     Plan& plan = m_plans[m_active];
     const Span<f32> history(m_history.get(), m_config.delayFrameCapacity * s_AudioChannels);
-    for(u32 step = 0u; step < m_config.busCount; ++step){
+    Array<SIMDVectorSingle, s_AudioBlockFrames / 4u> weights;
+    usize groups = 0u;
+    const b8 masterOnly = m_touched <= 1u && plan.effectCount == plan.buses[s_AudioMasterBus].effectCount;
+    for(u32 step = masterOnly ? m_config.busCount - 1u : 0u; step < m_config.busCount; ++step){
         const u32 index = plan.order[step];
         const Bus& bus = plan.buses[index];
         const SnapshotLevel& level = m_levels[index];
@@ -144,11 +165,24 @@ void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noe
 
         f32 gain = bus.gain * level.target;
         if(fading){
-            fade(level, samples, bus.gain);
+            if(!groups){
+                u32 remaining = m_fadeRemaining;
+                while(remaining && groups * 8u < output.size()){
+                    weights[groups] = AudioRampWeights<4u>(remaining, m_fadeFrames);
+                    ++groups;
+                }
+            }
+            const f32 start = level.start * bus.gain;
+            const Span<const SIMDVectorSingle> curve(weights.data(), groups);
+            if(index == s_AudioMasterBus && !diagnostics.m_active && !bus.muted && bus.preFaderCount == bus.effectCount){
+                __hidden_audio_bus::Fade<true>(samples, start, gain, curve);
+                break;
+            }
+            __hidden_audio_bus::Fade<false>(samples, start, gain, curve);
             gain = 1.0f;
         }
         if(bus.effectCount > bus.preFaderCount){
-            if(!fading)
+            if(!fading && (gain != 1.0f || bus.preFaderCount == 0u))
                 __hidden_audio_bus::Scale<false>(samples, gain);
             gain = 1.0f;
             plan.process(bus.firstEffect + bus.preFaderCount, bus.effectCount - bus.preFaderCount, samples, history);

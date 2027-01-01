@@ -63,6 +63,21 @@ template<typename Decode>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle BlendAudioGains(const SIMDVectorSingle start, const SIMDVectorSingle target, const SIMDVectorSingle weight)noexcept NWB_AUDIO_NONBLOCKING{
+    return VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
+}
+
+template<usize Frames>
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle AudioRampWeights(u32& remaining, const u32 frames)noexcept NWB_AUDIO_NONBLOCKING{
+    const SIMDVectorDouble times = VectorDoubleSubtract(VectorDoubleReplicate(remaining), VectorDoubleSet(1.0, 2.0, 3.0, 4.0));
+    remaining -= Min<u32>(remaining, Frames);
+    return VectorDivide(VectorMax(ConvertVectorDoubleToSingle(times), VectorZero()), VectorReplicate(static_cast<f32>(frames)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_CORE_END
 
 

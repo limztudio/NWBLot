@@ -26,6 +26,7 @@ enum<u8> Workload{
     Ramp,
     Fragmented,
     Envelope,
+    Snapshot,
     Stream,
     Timeline,
     Acoustic,
@@ -76,6 +77,8 @@ class AudioWorkload{
     public b8 prepare(const Scenario spec, const borrow StreamingFixture source){
         AudioMixerConfig config;
         config.maxVoices = spec.capacity;
+        if(spec.mode == Workload::Snapshot)
+            config.busCount = s_AudioMaxBuses;
         config.maxRenderedVoices = spec.limit;
         config.commandCapacity = Max(config.commandCapacity, spec.capacity);
         if(spec.pitchFrames != 0u || spec.mode == Workload::Ramp || spec.mode == Workload::Envelope)
@@ -154,6 +157,8 @@ class AudioWorkload{
                 params.volume = 0.0f;
             if(spec.mode == Workload::Meters || spec.mode == Workload::Buses)
                 params.bus = i % 8u;
+            if(spec.mode == Workload::Snapshot)
+                params.bus = i;
             if(spec.mode == Workload::Acoustic){
                 params.acoustics.occlusion = 0.65f;
                 params.acoustics.reverb = 0.25f;
@@ -200,6 +205,15 @@ class AudioWorkload{
                 if(!mixer.setMix(this.voices[i], mix, frames).has_value())
                     return false;
             }
+        }
+        else if(spec.mode == Workload::Snapshot){
+            Array<AudioBusLevel, s_AudioMaxBuses> levels;
+            for(u32 i = 0u; i < s_AudioMaxBuses; ++i){
+                levels[i].bus = i;
+                levels[i].gain = 0.125f + cast<f32>((i + this.block) % 2u) * 0.8125f;
+            }
+            if(!mixer.setSnapshot(Span<AudioBusLevel>(levels), s_AudioBlockFrames).has_value())
+                return false;
         }
         else if(spec.mode == Workload::Envelope){
             Array<AudioGainChange, 64u> changes;
@@ -332,7 +346,7 @@ i32 RunConsole(const ConsoleArguments args){
     streamPitch.limit = 1u;
     streamPitch.pitchFrames = s_AudioBlockFrames;
 
-    const Array<Scenario, 34u> cases = Array<Scenario, 34u>(
+    const Array<Scenario, 35u> cases = Array<Scenario, 35u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -352,6 +366,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("reverb", Workload::Reverb, 1u, 2u, s_AudioSampleRate),
         Scenario("filter", Workload::Filter, 1u, 2u, s_AudioSampleRate),
         Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
+        Scenario("snapshot", Workload::Snapshot, s_AudioMaxBuses, 2u, s_AudioSampleRate),
         Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
         pitch, shortPitch, limitedPitch, streamPitch,
         Scenario("streamMono", Workload::Stream, 8u, 1u, s_AudioSampleRate),

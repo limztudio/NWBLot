@@ -32,31 +32,20 @@ struct GainPairs{
 };
 
 
-FOUNDATION_INLINE SIMDVectorSingle Blend(const SIMDVectorSingle start, const SIMDVectorSingle target, const SIMDVectorSingle weight)noexcept{
-    return VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
-}
-
-template<usize Frames>
-FOUNDATION_INLINE SIMDVectorSingle RampWeights(u32& remaining, const u32 frames)noexcept{
-    const SIMDVectorDouble times = VectorDoubleSubtract(VectorDoubleReplicate(remaining), VectorDoubleSet(1.0, 2.0, 3.0, 4.0));
-    remaining -= Min<u32>(remaining, Frames);
-    return VectorDivide(VectorMax(ConvertVectorDoubleToSingle(times), VectorZero()), VectorReplicate(static_cast<f32>(frames)));
-}
-
 template<usize Frames>
 FOUNDATION_INLINE GainPairs NextGains(AudioVoice& voice, const SIMDVectorSingle gains, AudioGainRamp& envelope)noexcept{
     GainPairs result{ gains, gains };
     if(voice.rampRemaining){
         const SIMDVectorSingle start = VectorSet(voice.startLeft, voice.startRight, voice.startLeft, voice.startRight);
-        const SIMDVectorSingle weights = RampWeights<Frames>(voice.rampRemaining, voice.rampFrames);
-        result.first = Blend(start, gains, VectorSwizzle<0, 0, 1, 1>(weights));
+        const SIMDVectorSingle weights = AudioRampWeights<Frames>(voice.rampRemaining, voice.rampFrames);
+        result.first = BlendAudioGains(start, gains, VectorSwizzle<0, 0, 1, 1>(weights));
         if constexpr(Frames == 4u)
-            result.second = Blend(start, gains, VectorSwizzle<2, 2, 3, 3>(weights));
+            result.second = BlendAudioGains(start, gains, VectorSwizzle<2, 2, 3, 3>(weights));
     }
     if(envelope.remaining || envelope.target != 1.0f){
         SIMDVectorSingle fade = VectorReplicate(envelope.target);
         if(envelope.remaining)
-            fade = Blend(VectorReplicate(envelope.start), fade, RampWeights<Frames>(envelope.remaining, envelope.frames));
+            fade = BlendAudioGains(VectorReplicate(envelope.start), fade, AudioRampWeights<Frames>(envelope.remaining, envelope.frames));
         result.first = VectorMultiply(result.first, VectorSwizzle<0, 0, 1, 1>(fade));
         if constexpr(Frames == 4u)
             result.second = VectorMultiply(result.second, VectorSwizzle<2, 2, 3, 3>(fade));
@@ -339,7 +328,7 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
         if(rampRemaining){
             const SIMDVectorSingle start = VectorSet(startLeft, startRight, startLeft, startRight);
             const SIMDVectorSingle weight = VectorDivide(VectorReplicate(static_cast<f32>(rampRemaining)), VectorReplicate(static_cast<f32>(rampFrames)));
-            current = __hidden_audio_voice::Blend(start, current, weight);
+            current = BlendAudioGains(start, current, weight);
         }
         startLeft = VectorGetX(current);
         startRight = VectorGetY(current);

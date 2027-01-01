@@ -218,6 +218,37 @@ void VerifyAudioResampling_SharedPhasesRespectIndependentClipsOffsetsAndGainTail
         ASSERT_EQ(output[i], expected[i]);
 }
 
+void VerifyAudioResampling_IntegralStridesCanReadTheLastFrameWithoutLookahead(){
+    Array<f32, 1022u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = (cast<f32>(i % 31u) - 15.0f) / 16.0f;
+    for(u32 channels = 1u; channels <= 2u; ++channels){
+        const auto clip = CreateAudioClip(Span<f32>(pcm.data(), 511u * channels), 96000u, channels);
+        ASSERT_TRUE(clip.has_value());
+        AudioRenderer renderer;
+        ASSERT_TRUE(renderer.start().has_value());
+        AudioVoiceParams params;
+        params.looping = channels == 1u;
+        const auto voice = renderer.mixer().play(clip.value(), params);
+        ASSERT_TRUE(voice.has_value());
+        Array<f32, 512u> output;
+        mut Span<f32> samples(output.data(), output.size());
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        for(usize i = 0u; i < output.size(); i += s_AudioChannels){
+            ASSERT_EQ(output[i], pcm[i * channels]);
+            ASSERT_EQ(output[i + 1u], pcm[i * channels + channels - 1u]);
+        }
+        const auto state = renderer.mixer().snapshot(voice.value());
+        ASSERT_TRUE(state.has_value());
+        if(params.looping){
+            EXPECT_EQ(state.value().sourceFrame, 1u);
+            EXPECT_EQ(state.value().state, AudioVoiceState::Playing);
+        }
+        else
+            EXPECT_EQ(state.value().state, AudioVoiceState::Stopped);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -228,6 +259,7 @@ NWB_ADHD_GTEST(AudioResampling, PitchChangeCanSkipMultipleWrapsAndPreservesTheCu
 NWB_ADHD_GTEST(AudioResampling, FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices, VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices)
 NWB_ADHD_GTEST(AudioResampling, RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled, VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled)
 NWB_ADHD_GTEST(AudioResampling, SharedPhasesRespectIndependentClipsOffsetsAndGainTails, VerifyAudioResampling_SharedPhasesRespectIndependentClipsOffsetsAndGainTails)
+NWB_ADHD_GTEST(AudioResampling, IntegralStridesCanReadTheLastFrameWithoutLookahead, VerifyAudioResampling_IntegralStridesCanReadTheLastFrameWithoutLookahead)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

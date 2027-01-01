@@ -41,6 +41,7 @@ class ParticleBatchPlan{
         this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
         this.budgetConfirmed = this.survivors == 0u;
         this.scheduled = false;
+        this.trailStepLimit = 1u;
         this.groups.clear();
         this.retired.clear();
         this.work = 0u;
@@ -79,6 +80,7 @@ class ParticleBatchPlan{
     public Vector<NwbParticleGroup> groups;
     public Vector<ParticleRetirementBlock> retired;
     public u32 trailSegments = 0u;
+    public u32 trailStepLimit = 1u;
     public u32 remainingBirths = 0u;
     public u32 work = 0u;
     public u32 survivors = 0u;

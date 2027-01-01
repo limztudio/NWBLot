@@ -464,6 +464,8 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
         else{
             group.destination = plan.survivors;
             cohort.source = group.destination;
+            cohort.trailSteps = Min(cohort.trailSteps + 1u, s_ParticleMaxTrailSegments);
+            plan.trailStepLimit = Max(plan.trailStepLimit, cohort.trailSteps);
             plan.survivors += cohort.count;
             emitter.m_cohorts[write] = cohort;
             ++write;

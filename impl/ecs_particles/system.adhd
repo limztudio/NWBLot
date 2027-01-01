@@ -215,6 +215,7 @@ class ParticleSystem{
                     stream.mesh = Optional<mut ParticleMesh>(binding.mesh.deref());
                 if(stream.trailSegments != binding.plan.trailSegments)
                     stream.trailSegments = 0u;
+                stream.trailStepLimit = binding.plan.trailStepLimit;
                 stream.blend = binding.blend;
                 stream.smokeDensity = binding.smokeDensity;
                 streams.push_back(stream);

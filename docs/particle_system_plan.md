@@ -279,7 +279,7 @@ To use the same volume without collision queries, register `Vapor` with `particl
 
 ### Trails
 
-Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first segment starts at the position set by the project's `spawn` callback. Each positive simulation step records the previous position, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. History retires with its particle. Select a mesh or billboard to disable trails.
+Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first segment starts at the position set by the project's `spawn` callback. Each positive simulation step records the previous position, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. The renderer limits the strip to the steps that surviving particles can use. The history buffers keep their configured length and layout. History retires with its particle. Select a mesh or billboard to disable trails.
 
 The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail variants](../impl/particles/simulation.adhd) write history in the simulation kernel, sharing its group lookup and dispatch. Programs without active trails use the ordinary variant. A device-resident draw consumes the history buffer directly.
 

@@ -253,6 +253,10 @@ enum<u8> ParticleBlend{
 }
 
 class ParticleDrawStream{
+    public u32 drawTrailSegments()const{
+        return Min(this.trailSegments, Max(1u, this.trailStepLimit));
+    }
+
     public f32x3u hostTrailPoint(const u32 particle, const u32 segment)const{
         assert(particle < this.count && segment < this.trailSegments && !this.hostTrail.empty());
         return this.hostTrail[ParticleTrailBase(particle, this.trailSegments, this.trailStride) + segment * this.trailStride];
@@ -264,6 +268,7 @@ class ParticleDrawStream{
     public f32 smokeDensity = 1.0f;
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
+    public u32 trailStepLimit = u32.max;
     public Span<f32x3u> hostTrail;
     public BufferHandle trailBuffer;
     public GpuSpan<f32x3u> trail;

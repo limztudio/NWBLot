@@ -295,6 +295,42 @@ void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
     EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
 }
 
+void VerifyMixedAgeTrailsLimitDrawLength(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(s_Drift));
+    ASSERT_TRUE(system.setTrail(s_Drift, s_ParticleMaxTrailSegments));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    found.value().program = s_Drift;
+    found.value().lifetime = 1.0f;
+    ASSERT_TRUE(system.burst(emitter, 2u));
+    Vector<ParticleDrawStream> streams;
+    const Array<u32, 5u> expected(1u, 2u, 3u, 2u, 1u);
+    for(u32 i = 0u; i < expected.size(); ++i){
+        if(i == 2u){
+            found.value().lifetime = 2.0f;
+            ASSERT_TRUE(system.burst(emitter, 3u));
+        }
+        if(i == 4u){
+            ASSERT_TRUE(system.resetEmitter(emitter));
+            ASSERT_TRUE(system.burst(emitter, 1u));
+        }
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        system.collectDrawStreams(streams);
+        ASSERT_EQ(streams.size(), 1u);
+        const borrow ParticleDrawStream stream = streams[0u];
+        EXPECT_EQ(stream.drawTrailSegments(), expected[i]);
+        EXPECT_EQ(stream.trailSegments, s_ParticleMaxTrailSegments);
+        EXPECT_EQ(stream.hostTrail.size(), stream.count * s_ParticleMaxTrailSegments);
+        for(const Particle p : stream.host)
+            EXPECT_LE(p.step, stream.drawTrailSegments());
+        streams.clear();
+    }
+}
+
 void VerifyTrailHistoryTracksStepsWithoutDraws(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
@@ -317,6 +353,7 @@ void VerifyTrailHistoryTracksStepsWithoutDraws(){
     system.collectDrawStreams(streams);
     ASSERT_EQ(streams.size(), 1u);
     ASSERT_EQ(streams[0u].hostTrail.size(), 3u);
+    EXPECT_EQ(streams[0u].drawTrailSegments(), 3u);
     EXPECT_EQ(streams[0u].host[0u].position.y, 4.0f);
     EXPECT_EQ(streams[0u].hostTrail[0u].y, 3.0f);
     EXPECT_EQ(streams[0u].hostTrail[2u].y, 1.0f);
@@ -324,6 +361,7 @@ void VerifyTrailHistoryTracksStepsWithoutDraws(){
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
     system.collectDrawStreams(streams);
     ASSERT_EQ(streams[0u].hostTrail.size(), 5u);
+    EXPECT_EQ(streams[0u].drawTrailSegments(), 5u);
     EXPECT_EQ(streams[0u].hostTrail[0u].y, 4.0f);
     EXPECT_EQ(streams[0u].hostTrail[4u].y, 1.0f);
     ASSERT_TRUE(system.setTrail(s_Impact, 1u));
@@ -787,6 +825,7 @@ NWB_ADHD_GTEST(Particles, RetirementAcrossMergedEmitters, VerifyRetirementAcross
 NWB_ADHD_GTEST(Particles, InteractiveRetirementPreservesEventsAndNeighborState, VerifyInteractiveRetirementPreservesEventsAndNeighborState)
 NWB_ADHD_GTEST(Particles, InteractiveParallelMotionCompactsStableIds, VerifyInteractiveParallelMotionCompactsStableIds)
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, MixedAgeTrailsLimitDrawLength, VerifyMixedAgeTrailsLimitDrawLength)
 NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistoryTracksStepsWithoutDraws)
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
 NWB_ADHD_GTEST(Particles, SmokeCanChangeAppearanceWithoutReset, VerifySmokeCanChangeAppearanceWithoutReset)

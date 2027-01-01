@@ -107,7 +107,7 @@ Expected<GpuTaskId> DeclareParticleDraw(const ParticleDrawStream stream, const u
     }
     const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
     if(stream.trailSegments != 0u){
-        const u32 vertices = 2u * (stream.trailSegments + 1u);
+        const u32 vertices = 2u * (stream.drawTrailSegments() + 1u);
         if(resident)
             return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.instances, stream.trail);
         if(stream.hostTrail.size() != cast<usize>(stream.count) * stream.trailSegments)

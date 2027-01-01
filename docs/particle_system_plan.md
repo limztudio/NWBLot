@@ -185,7 +185,7 @@ The CPU keeps fewer than 2,048 particles on one thread. From that minimum upward
 
 | Work in one program | Updates | Surviving sprites with a draw consumer |
 | --- | ---: | ---: |
-| Motion only | 48,000 | 6,144 |
+| Motion only | 47,040 | 6,144 |
 | Direct readback with events up to 8 bytes and no live CPU particles | 56,000 | 8,192 |
 | Other event programs | 64,000 | 8,192 |
 

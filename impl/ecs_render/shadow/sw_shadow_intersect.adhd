@@ -31,7 +31,7 @@ VectorSingle NwbSwShadowSafeInvDir(const VectorSingle direction){
     return NwbBvhSafeInvDir(direction);
 }
 
-b8 NwbSwShadowRayTriangleWoopAssumeValidUvwScaled(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, out f32 outTScaled, out f32 outDet, out VectorSingle outUvw){
+b8 NwbSwShadowRayTriangleWoopAssumeValidCore<const b8 needUvw>(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, out f32 outTScaled, out f32 outDet, out VectorSingle outUvw){
     outTScaled = 0.0f;
     outDet = 1.0f;
     outUvw = VectorSingle(0.0f);
@@ -78,13 +78,14 @@ b8 NwbSwShadowRayTriangleWoopAssumeValidUvwScaled(const NwbWoopRay ray, const f3
         return false;
     outTScaled = tScaled;
     outDet = det;
-    outUvw = uvw;
+    if(needUvw)
+        outUvw = uvw;
     return true;
 }
 
 b8 NwbSwShadowRayTriangleWoopAssumeValidScaled(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, out f32 outTScaled, out f32 outDet){
     VectorSingle unusedUvw = VectorSingle(0.0f);
-    return NwbSwShadowRayTriangleWoopAssumeValidUvwScaled(ray, tMin, tMax, v0, v1, v2, outTScaled, outDet, unusedUvw);
+    return NwbSwShadowRayTriangleWoopAssumeValidCore<false>(ray, tMin, tMax, v0, v1, v2, outTScaled, outDet, unusedUvw);
 }
 
 NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2){
@@ -94,7 +95,12 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(const Nwb
     f32 tScaled = 0.0f;
     f32 det = 1.0f;
     VectorSingle uvw = VectorSingle(0.0f);
-    if(!NwbSwShadowRayTriangleWoopAssumeValidUvwScaled(ray, tMin, tMax, v0, v1, v2, tScaled, det, uvw))
+    b8 hit = false;
+    if(detailMode >= 2u)
+        hit = NwbSwShadowRayTriangleWoopAssumeValidCore<true>(ray, tMin, tMax, v0, v1, v2, tScaled, det, uvw);
+    else
+        hit = NwbSwShadowRayTriangleWoopAssumeValidCore<false>(ray, tMin, tMax, v0, v1, v2, tScaled, det, uvw);
+    if(!hit)
         return result;
     result.hit = true;
     if(detailMode >= 1u){

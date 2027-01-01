@@ -29,13 +29,18 @@ class CsgRefractionCapFillPipeline{
     public NwbCsgRefractionCapFillPixelOutput fragment(const NwbFullscreenTriangleVertexOutput input, const CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;
         const u32 receiverIndex = push.receiverIndex;
-        const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), receiverIndex);
-        if(!cap.visible)
+        const u32x2u pixel = u32x2u(cast<u32>(input.position.x), cast<u32>(input.position.y));
+        const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+        const NwbCsgRemovedCapSample sample = NwbCsgFindNearestIntervalCapSample(contextSlots, pixel, receiverIndex);
+        if(!sample.visible)
             discard;
 
-        const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-        const f32 opaqueDepth = NwbLoadDeferredBindlessResources(contextSlots.deferredBindlessResources).gbufferDepth.loadUniform(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
-        if(cap.depth > opaqueDepth)
+        const f32 opaqueDepth = NwbLoadDeferredBindlessResources(contextSlots.deferredBindlessResources).gbufferDepth.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
+        if(sample.depth > opaqueDepth)
+            discard;
+
+        const NwbCsgIntervalCapPixel cap = NwbCsgReconstructIntervalCapPixel(contextSlots, pixel, sample);
+        if(!cap.visible)
             discard;
 
         const NwbCsgReceiverRange receiver = contextSlots.receiverRanges.loadUniform(cap.receiverIndex);

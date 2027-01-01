@@ -176,17 +176,19 @@ b8 NwbCsgReceiverIntervalPixelDiscardChecked(const u32 csgContextHeapSlot, const
 #endif
 }
 
-NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex){
-    const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
-    const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+NwbCsgRemovedCapSample NwbCsgFindNearestIntervalCapSample(const CsgClipContextSlots csgSlots, const u32x2u pixel, const u32 receiverIndex){
     const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);
     const u32x4u workRect = u32x4u(sampleState.workMinX, sampleState.workMinY, sampleState.workMaxX, sampleState.workMaxY);
-    const NwbCsgRemovedCapSample sample = NwbCsgSampleNearestRemovedCap(pixel, workRect, csgSlots.removedIntervalDepth, csgSlots.removedIntervalData, csgSlots.removedIntervalCount, receiverIndex);
+    return NwbCsgSampleNearestRemovedCap(pixel, workRect, csgSlots.removedIntervalDepth, csgSlots.removedIntervalData, csgSlots.removedIntervalCount, receiverIndex);
+}
+
+NwbCsgIntervalCapPixel NwbCsgReconstructIntervalCapPixel(const CsgClipContextSlots csgSlots, const u32x2u pixel, const NwbCsgRemovedCapSample sample){
     NwbCsgIntervalCapPixel result;
     result.depth = sample.depth;
     if(!sample.visible || !IsFinite(sample.linearDepth) || sample.linearDepth <= 0.0f)
         return result;
 
+    const CsgIntervalSampleStateGpuData sampleState = NwbHeapCsgIntervalSampleState(csgSlots.intervalSampleState);
     const u32x3u dims = csgSlots.removedIntervalDepth.getDimensionsUniform();
     const VectorSingle worldPos = NwbMeshViewRadialPosition(sampleState.meshView.slot, pixel, sample.pixel, u32x2u(dims.x, dims.y), sample.linearDepth);
     if(!IsFinite(VectorSingle(worldPos.xyz, 0.0f)))
@@ -200,6 +202,13 @@ NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSl
     result.receiverIndex = sample.receiverIndex;
     result.visible = true;
     return result;
+}
+
+NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(const u32 csgContextHeapSlot, const VectorSingle rasterPosition, const u32 receiverIndex){
+    const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
+    const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+    const NwbCsgRemovedCapSample sample = NwbCsgFindNearestIntervalCapSample(csgSlots, pixel, receiverIndex);
+    return NwbCsgReconstructIntervalCapPixel(csgSlots, pixel, sample);
 }
 
 

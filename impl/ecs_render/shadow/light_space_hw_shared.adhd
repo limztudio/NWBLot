@@ -125,7 +125,12 @@ void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextS
         g_NwbHwFastHasOpaqueCsgMask = 0u;
         if(needOpaqueCsgMask && activeBoundsOk)
             g_NwbHwFastHasOpaqueCsgMask = 1u;
-        if(contextValid && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+#if NWB_LIGHT_SPACE_SHARED_CUTTER
+        const b8 wantSharedOpaqueCutter = true;
+#else
+        const b8 wantSharedOpaqueCutter = !needOpaqueCsgMask;
+#endif
+        if(wantSharedOpaqueCutter && contextValid && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
             const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
             if(sharedIdx < h.cutterCount){
                 g_NwbHwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, h, sharedIdx);

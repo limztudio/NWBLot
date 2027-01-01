@@ -133,8 +133,8 @@ b8 NwbSwShadowOpaqueCutterSegment(const VectorSingle origin, const VectorSingle 
 }
 
 u32x4u NwbSwShadowResolveRange(const u32 csgContextSlot, const u32 instanceIndex, const u32 packedRange){
-    if((packedRange & 0x80000000u) != 0u)
-        return u32x4u(packedRange & 0xffu, (packedRange >> 8u) & 0xffu, (packedRange >> 16u) & 0xffu, 0u);
+    if((packedRange & 0x8000u) != 0u)
+        return u32x4u(packedRange & 0xffu, (packedRange >> 8u) & 0x7fu, ((packedRange >> 16u) & 0xffu) | (packedRange & 0xff000000u), 0u);
     return NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
 }
 
@@ -161,8 +161,28 @@ void NwbSwShadowEvalInstanceCuts(
             instOverlapsCuts = false;
         }
         else if(instRange.y <= s_ShaderCsgRayMaxCutters){
-            [loop] for(u32 cutIdx = 0u; cutIdx < instRange.y; ++cutIdx){
-                const NwbCsgCutter cutter = NwbSwShadowLoadCutter(csgContextSlot, instRange.x + cutIdx);
+            const b8 useBaseMask = (instRange.z & s_ShaderCsgRayReceiverHasBaseCutterMask) != 0u;
+            u32 remCuts = instRange.z >> s_ShaderCsgRayReceiverBaseCutterMaskShift;
+            if(useBaseMask && remCuts == 0u){
+                instOverlapsCuts = false;
+                return;
+            }
+            u32 cutIdx = 0u;
+            [loop] while(true){
+                u32 cutterIdx = 0u;
+                if(useBaseMask){
+                    if(remCuts == 0u)
+                        break;
+                    cutterIdx = cast<u32>(CountTrailingZeros(remCuts));
+                    remCuts &= remCuts - 1u;
+                }
+                else{
+                    if(cutIdx >= instRange.y)
+                        break;
+                    cutterIdx = instRange.x + cutIdx;
+                    ++cutIdx;
+                }
+                const NwbCsgCutter cutter = NwbSwShadowLoadCutter(csgContextSlot, cutterIdx);
                 const u32 cutFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 u32 evalStatus = s_CsgIntervalResultUnhandled;
@@ -394,17 +414,6 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                             }
                         }
                     }
-                    if(hasTos){
-                        hasTos = false;
-                        meshNode = NwbBvhLoadNodeVec(meshNodesVec, tos);
-                    }
-                    else if(meshSp == 0u){
-                        break;
-                    }
-                    else{
-                        --meshSp;
-                        meshNode = NwbBvhLoadNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
-                    }
                 }
                 else{
                     const u32 left = meshNode.leftChild;
@@ -434,34 +443,27 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                         hasNearChild = true;
                         if(hitLeft && (!hitRight || lNear <= rNear)){
                             farChild = right;
+                            if(NwbBvhNodeIsLeaf(rightNode))
+                                farChild = rightNode.leftChild;
                             hasFarChild = hitRight;
                             meshNode = leftNode;
                         }
                         else{
                             farChild = left;
+                            if(NwbBvhNodeIsLeaf(leftNode))
+                                farChild = leftNode.leftChild;
                             hasFarChild = hitLeft;
                             meshNode = rightNode;
                         }
                     }
-                    if(!hasNearChild){
-                        if(hasTos){
-                            hasTos = false;
-                            meshNode = NwbBvhLoadNodeVec(meshNodesVec, tos);
+                    if(hasNearChild){
+                        if(!hasFarChild)
+                            continue;
+                        if(!hasTos){
+                            tos = farChild;
+                            hasTos = true;
                             continue;
                         }
-                        if(meshSp == 0u)
-                            break;
-                        --meshSp;
-                        meshNode = NwbBvhLoadNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
-                        continue;
-                    }
-                    if(!hasFarChild)
-                        continue;
-                    if(!hasTos){
-                        tos = farChild;
-                        hasTos = true;
-                    }
-                    else{
                         if(meshSp >= s_LightSpaceSwFastMeshStackSize){
                             cutFlags |= s_SwFastCutFlagOverflow;
                             break;
@@ -469,8 +471,25 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                         g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex] = tos;
                         ++meshSp;
                         tos = farChild;
+                        continue;
                     }
                 }
+                u32 popped = 0u;
+                if(hasTos){
+                    hasTos = false;
+                    popped = tos;
+                }
+                else if(meshSp == 0u){
+                    break;
+                }
+                else{
+                    --meshSp;
+                    popped = g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex];
+                }
+                if((popped & s_BvhLeafFlag) != 0u)
+                    meshNode.leftChild = popped;
+                else
+                    meshNode = NwbBvhLoadNodeVec(meshNodesVec, popped);
             }
         }
     }
@@ -719,8 +738,8 @@ void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const 
                             u32 packedRange = 0u;
                             if(contextValid && (matFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
                                 const u32x4u r = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instIdx);
-                                if(r.x <= 255u && r.y <= 255u)
-                                    packedRange = 0x80000000u | (r.x & 0xffu) | ((r.y & 0xffu) << 8u) | ((r.z & 0xffu) << 16u);
+                                if(r.x <= 255u && r.y <= 127u)
+                                    packedRange = 0x8000u | (r.x & 0xffu) | ((r.y & 0x7fu) << 8u) | ((r.z & 0xffu) << 16u) | (r.z & 0xff000000u);
                             }
                             g_NwbSwFastSceneStack[flatSlot * 2u + 0u] = u32x4u(bit_cast<u32>(node.aabbMin.x), bit_cast<u32>(node.aabbMin.y), bit_cast<u32>(node.aabbMin.z), instIdx);
                             g_NwbSwFastSceneStack[flatSlot * 2u + 1u] = u32x4u(bit_cast<u32>(node.aabbMax.x), bit_cast<u32>(node.aabbMax.y), bit_cast<u32>(node.aabbMax.z), packedRange);

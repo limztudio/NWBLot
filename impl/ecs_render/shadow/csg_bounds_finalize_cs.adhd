@@ -173,6 +173,11 @@ void NwbCsgCopyCutterWords(const u32 srcWordBase, const u32 dstWordBase, mut Gpu
         csgContext[dstWordBase + w] = csgContext[srcWordBase + w];
 }
 
+void NwbCsgBoundsClearBaseCutterMask(const u32 rangeBase, mut GpuBuffer<u32> csgContext){
+    const u32 clearMask = s_ShaderCsgRayReceiverHasBaseCutterMask | (s_ShaderCsgRayReceiverBaseCutterMask << s_ShaderCsgRayReceiverBaseCutterMaskShift);
+    csgContext[rangeBase + 2u] = csgContext[rangeBase + 2u] & ~clearMask;
+}
+
 void NwbCsgAccumulateFallbackCutters(
     const u32 cutterWordOffset,
     const u32 baseCutterCount,
@@ -194,6 +199,7 @@ void NwbCsgAccumulateFallbackCutters(
     mut u32 threadOpqShared,
     mut u32 threadTransShared
 ){
+    NwbCsgBoundsClearBaseCutterMask(rangeBase, csgContext);
     if(isTransparent)
         threadTransShared = s_CsgSharedStateInvalid;
     else
@@ -566,6 +572,7 @@ class CsgReceiverBoundsFinalizePipeline{
 
             if(hasPruneMeta){
                 if(isUnsupported || origCount > s_ShaderCsgRayMaxCutters || origFirst > baseCutterCount || origCount > baseCutterCount - origFirst){
+                    NwbCsgBoundsClearBaseCutterMask(rangeBase, csgContext);
                     if(isTransparent){
                         threadTransCutInf = 1u;
                         threadTransShared = s_CsgSharedStateInvalid;
@@ -676,6 +683,13 @@ class CsgReceiverBoundsFinalizePipeline{
                         else
                             threadOpqShared = NwbCsgMergeSharedCutterState(threadOpqShared, candState);
                     }
+                    const u32 clearMask = s_ShaderCsgRayReceiverHasBaseCutterMask | (s_ShaderCsgRayReceiverBaseCutterMask << s_ShaderCsgRayReceiverBaseCutterMaskShift);
+                    u32 updatedRangeFlags = rangeFlags & ~clearMask;
+                    if(origFirst <= s_ShaderCsgRayMaxCutters && origCount <= s_ShaderCsgRayMaxCutters - origFirst){
+                        const u32 recBaseMask = (survivingMask << origFirst) & s_ShaderCsgRayReceiverBaseCutterMask;
+                        updatedRangeFlags |= s_ShaderCsgRayReceiverHasBaseCutterMask | (recBaseMask << s_ShaderCsgRayReceiverBaseCutterMaskShift);
+                    }
+                    csgContext[rangeBase + 2u] = updatedRangeFlags;
                 }
             }
 

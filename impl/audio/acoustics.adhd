@@ -53,14 +53,112 @@ class AudioOcclusionBox{
     }
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+MatrixSingle InverseRotateAudioSegments(const MatrixSingle orientations, const MatrixSingle vectors){
+    const VectorSingle x = -orientations[0u];
+    const VectorSingle y = -orientations[1u];
+    const VectorSingle z = -orientations[2u];
+    const VectorSingle w = orientations[3u];
+    const VectorSingle a = vectors[0u];
+    const VectorSingle b = vectors[1u];
+    const VectorSingle c = vectors[2u];
+    const VectorSingle tx = VectorNegativeMultiplySubtract(z, b, y * c) * VectorSingle(2.0f);
+    const VectorSingle ty = VectorNegativeMultiplySubtract(x, c, z * a) * VectorSingle(2.0f);
+    const VectorSingle tz = VectorNegativeMultiplySubtract(y, a, x * b) * VectorSingle(2.0f);
+    return MatrixSingle(
+        a + tx * w + VectorNegativeMultiplySubtract(z, ty, y * tz),
+        b + ty * w + VectorNegativeMultiplySubtract(x, tz, z * tx),
+        c + tz * w + VectorNegativeMultiplySubtract(y, tx, x * ty),
+        VectorSingle(0.0f)
+    );
+}
+
+VectorSingle AudioSegmentCrossMask(const VectorSingle ay, const VectorSingle az, const VectorSingle by, const VectorSingle bz, const VectorSingle ey, const VectorSingle ez){
+    const VectorSingle limit = ey * Abs(bz) + ez * Abs(by);
+    return VectorLessOrEqual(Abs(VectorNegativeMultiplySubtract(az, by, ay * bz)), limit);
+}
+
+class AudioOcclusionBatch{
+    public f32x4x4 centersAndTransmission = f32x4x4(MatrixSingle());
+    public f32x4x4 extentsAndOcclusion = f32x4x4(MatrixSingle());
+    public f32x4x4 rotations = f32x4x4(MatrixSingle());
+    public b8 rotated = false;
+
+
+    public b8 matches(const AudioOcclusionBatch other)const{
+        const MatrixSingle points = MatrixSingle(this.centersAndTransmission);
+        const MatrixSingle sizes = MatrixSingle(this.extentsAndOcclusion);
+        const MatrixSingle rotations = MatrixSingle(this.rotations);
+        const MatrixSingle otherPoints = MatrixSingle(other.centersAndTransmission);
+        const MatrixSingle otherSizes = MatrixSingle(other.extentsAndOcclusion);
+        const MatrixSingle otherRotations = MatrixSingle(other.rotations);
+        VectorSingle differences = VectorSingle(0.0f);
+        for(usize i = 0u; i < 4u; ++i){
+            differences = VectorOrInt(differences, VectorXorInt(points[i], otherPoints[i]));
+            differences = VectorOrInt(differences, VectorXorInt(sizes[i], otherSizes[i]));
+            differences = VectorOrInt(differences, VectorXorInt(rotations[i], otherRotations[i]));
+        }
+        return Vector4EqualInt(differences, VectorSingle(0.0f));
+    }
+}
+
+AudioOcclusionBatch PrepareAudioBoxes(const Array<AudioOcclusionBox, 4u> boxes){
+    Array<f32x4, 4u> points;
+    Array<f32x4, 4u> extents;
+    for(usize i = 0u; i < 4u; ++i){
+        points[i] = f32x4(VectorSingle(VectorSingle(boxes[i].center), boxes[i].transmission));
+        extents[i] = f32x4(VectorSingle(VectorSingle(boxes[i].halfSize), boxes[i].occlusion));
+    }
+    const MatrixSingle rotations = MatrixTranspose(MatrixSingle(VectorSingle(boxes[0u].rotation), VectorSingle(boxes[1u].rotation), VectorSingle(boxes[2u].rotation), VectorSingle(boxes[3u].rotation)));
+    AudioOcclusionBatch batch;
+    batch.centersAndTransmission = f32x4x4(MatrixTranspose(MatrixSingle(VectorSingle(points[0u]), VectorSingle(points[1u]), VectorSingle(points[2u]), VectorSingle(points[3u]))));
+    batch.extentsAndOcclusion = f32x4x4(MatrixTranspose(MatrixSingle(VectorSingle(extents[0u]), VectorSingle(extents[1u]), VectorSingle(extents[2u]), VectorSingle(extents[3u]))));
+    batch.rotations = f32x4x4(rotations);
+    batch.rotated = !Vector4Equal(Max(Abs(rotations[0u]), Max(Abs(rotations[1u]), Abs(rotations[2u]))), VectorSingle(0.0f));
+    return batch;
+}
+
+VectorSingle IntersectAudioBoxes(const AudioOcclusionBatch batch, const VectorSingle center, const VectorSingle delta){
+    const MatrixSingle points = MatrixSingle(batch.centersAndTransmission);
+    const MatrixSingle size = MatrixSingle(batch.extentsAndOcclusion);
+    const MatrixSingle rotations = MatrixSingle(batch.rotations);
+    const VectorSingle zero = VectorSingle(0.0f);
+    MatrixSingle midpoint = MatrixSingle(VectorSingle(center.x) - points[0u], VectorSingle(center.y) - points[1u], VectorSingle(center.z) - points[2u], zero);
+    MatrixSingle direction = MatrixSingle(VectorSingle(delta.x), VectorSingle(delta.y), VectorSingle(delta.z), zero);
+    if(batch.rotated){
+        midpoint = InverseRotateAudioSegments(rotations, midpoint);
+        direction = InverseRotateAudioSegments(rotations, direction);
+    }
+    const VectorSingle x = VectorLessOrEqual(Abs(midpoint[0u]), size[0u] + Abs(direction[0u]));
+    const VectorSingle y = VectorLessOrEqual(Abs(midpoint[1u]), size[1u] + Abs(direction[1u]));
+    const VectorSingle z = VectorLessOrEqual(Abs(midpoint[2u]), size[2u] + Abs(direction[2u]));
+    const VectorSingle inside = VectorAndInt(x, VectorAndInt(y, z));
+    if(Vector4EqualInt(inside, zero))
+        return zero;
+    const VectorSingle yz = AudioSegmentCrossMask(midpoint[1u], midpoint[2u], direction[1u], direction[2u], size[1u], size[2u]);
+    const VectorSingle zx = AudioSegmentCrossMask(midpoint[2u], midpoint[0u], direction[2u], direction[0u], size[2u], size[0u]);
+    const VectorSingle xy = AudioSegmentCrossMask(midpoint[0u], midpoint[1u], direction[0u], direction[1u], size[0u], size[1u]);
+    return VectorAndInt(VectorAndInt(inside, yz), VectorAndInt(zx, xy));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+
 class AudioEnvironment{
     public Vector<AudioOcclusionBox> obstacles;
+    public Vector<AudioOcclusionBatch> batches;
     public f32 reverb = 0.0f;
     private u32 m_priority = 0u;
 
 
     public void clear(){
         this.obstacles.clear();
+        this.batches.clear();
         this.resetZones();
     }
 
@@ -69,7 +167,7 @@ class AudioEnvironment{
         this.m_priority = 0u;
     }
 
-    public b8 enabled()const{ return this.reverb > 0.0f || !this.obstacles.empty(); }
+    public b8 enabled()const{ return this.reverb > 0.0f || !this.obstacles.empty() || !this.batches.empty(); }
 
     public void zone(const VectorSingle listener, const VectorSingle center, const f32 radius, const f32 fade, const f32 wet, const u32 priority){
         if(priority < this.m_priority)
@@ -95,12 +193,14 @@ class AudioEnvironment{
         if(!spatial.enabled || spatial.gain <= 0.0f)
             return result;
         result.reverb = this.reverb;
-        if(this.obstacles.empty())
+        if(this.obstacles.empty() && this.batches.empty())
             return result;
         const VectorSingle offset = VectorSingle(emitter - listener, 0.0f);
         if(Dot(offset.xyz, offset.xyz) == 0.0f)
             return result;
         VectorSingle passage = VectorSingle(1.0f);
+        if(!this.batches.empty())
+            passage = this.batchPassage(listener, emitter);
         for(const AudioOcclusionBox box : this.obstacles){
             if(box.intersects(listener, emitter))
                 passage = passage * VectorSingle(box.transmission, 1.0f - box.occlusion, 1.0f, 1.0f);
@@ -108,6 +208,27 @@ class AudioEnvironment{
         spatial.gain *= passage.x;
         result.occlusion = 1.0f - passage.y;
         return result;
+    }
+
+    private VectorSingle batchPassage(const VectorSingle listener, const VectorSingle emitter)const{
+        VectorSingle passage = VectorSingle(1.0f);
+        const VectorSingle half = VectorSingle(0.5f);
+        const VectorSingle center = listener * half + emitter * half;
+        const VectorSingle delta = VectorSingle(emitter - listener, 0.0f) * half;
+        for(const AudioOcclusionBatch batch : this.batches){
+            const VectorSingle hits = IntersectAudioBoxes(batch, center, delta);
+            if(Vector4EqualInt(hits, VectorSingle(0.0f)))
+                continue;
+            const VectorSingle transmission = MatrixSingle(batch.centersAndTransmission)[3u];
+            const VectorSingle occlusion = MatrixSingle(batch.extentsAndOcclusion)[3u];
+            for(isize lane = 0; lane < 4; ++lane){
+                if(VectorGetIntByIndex(hits, lane) != 0u)
+                    passage = passage * VectorSingle(VectorGetByIndex(transmission, lane), 1.0f - VectorGetByIndex(occlusion, lane), 1.0f, 1.0f);
+            }
+            if(passage.x == 0.0f && passage.y == 0.0f)
+                break;
+        }
+        return passage;
     }
 }
 

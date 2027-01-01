@@ -1360,6 +1360,11 @@ void VerifyAudioEcs_StationaryOcclusionUpdatesForWallEditsDistanceAndEitherEndpo
     emitter.dopplerScale = 0.0f;
     emitter.minDistance = 4.0f;
     emitter.maxDistance = 6.0f;
+    for(usize i = 0u; i < 3u; ++i){
+        Entity outside = test.world.createEntity();
+        outside.addComponent<TransformComponent>().position = f32x4(0.0f, 50.0f, 0.0f, 0.0f);
+        outside.addComponent<AudioOccluderComponent>().enabled = true;
+    }
     Entity barrier = test.world.createEntity();
     barrier.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
     mut AudioOccluderComponent wall = barrier.addComponent<AudioOccluderComponent>();

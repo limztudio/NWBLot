@@ -111,30 +111,51 @@ void ReadAudioEnvironment(mut World world, mut AudioListenerFrame listener, mut 
         if(transform.has_value())
             environment.zone(position, VectorSingle(transform.value().position), zone.radius, zone.fadeDistance, zone.wet, zone.priority);
     });
+    Array<AudioOcclusionBox, 4u> boxes;
     usize count = 0u;
+    usize batches = 0u;
     b8 changed = false;
-    world.view<AudioOccluderComponent>().each(lambda[mut world, mut environment, mut count, mut changed](const EntityID entity, const AudioOccluderComponent wall) -> void{
+    world.view<AudioOccluderComponent>().each(lambda[mut world, mut environment, mut boxes, mut count, mut batches, mut changed](const EntityID entity, const AudioOccluderComponent wall) -> void{
         if(!wall.enabled || !ValidAudioOccluder(wall))
             return;
         const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(entity);
         if(!transform.has_value())
             return;
         const TransformComponent pose = transform.value();
-        AudioOcclusionBox box;
+        mut AudioOcclusionBox box = boxes[count];
         if(!box.configure(VectorSingle(pose.position), VectorSingle(pose.rotation), VectorSingle(pose.scale)))
             return;
         box.transmission = wall.transmission;
         box.occlusion = wall.occlusion;
-        if(count == environment.obstacles.size()){
-            environment.obstacles.push_back(box);
-            changed = true;
-        }
-        else if(changed || !environment.obstacles[count].matches(box)){
-            environment.obstacles[count] = box;
-            changed = true;
-        }
         ++count;
+        if(count < boxes.size())
+            return;
+        const AudioOcclusionBatch batch = PrepareAudioBoxes(boxes);
+        if(batches == environment.batches.size()){
+            environment.batches.push_back(batch);
+            changed = true;
+        }
+        else if(changed || !environment.batches[batches].matches(batch)){
+            environment.batches[batches] = batch;
+            changed = true;
+        }
+        count = 0u;
+        ++batches;
     });
+    if(batches != environment.batches.size()){
+        environment.batches.resize(batches);
+        changed = true;
+    }
+    for(usize i = 0u; i < count; ++i){
+        if(i == environment.obstacles.size()){
+            environment.obstacles.push_back(boxes[i]);
+            changed = true;
+        }
+        else if(changed || !environment.obstacles[i].matches(boxes[i])){
+            environment.obstacles[i] = boxes[i];
+            changed = true;
+        }
+    }
     if(count != environment.obstacles.size()){
         environment.obstacles.resize(count);
         changed = true;

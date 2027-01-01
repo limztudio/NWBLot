@@ -58,8 +58,12 @@ Expected<AudioSpatialMix, AudioError> ResolveAudioSpatialMix(const AudioListener
     const VectorSingle lengths = Sqrt(VectorSingle(distanceSquared, rotationSquared, 0.0f, 0.0f));
     const f32 distance = lengths.x;
     const VectorSingle direction = offset / VectorSingle(distance);
-    const VectorSingle right = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), orientation / VectorSingle(lengths.y));
-    mix.pan = Clamp(Dot(direction.xyz, right.xyz), -1.0f, 1.0f);
+    f32 pan = direction.x;
+    if(!Vector3Equal(orientation, VectorSingle(0.0f))){
+        const VectorSingle right = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), orientation / VectorSingle(lengths.y));
+        pan = Dot(direction.xyz, right.xyz);
+    }
+    mix.pan = Clamp(pan, -1.0f, 1.0f);
     if(distance >= emitter.maxDistance)
         mix.gain = 0.0f;
     else if(distance > emitter.minDistance)

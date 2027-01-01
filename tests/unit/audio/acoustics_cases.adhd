@@ -182,6 +182,41 @@ void VerifyAudioAcoustics_DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirAr
     EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes);
 }
 
+void VerifyAudioAcoustics_PackedAndIndividualWallsAgreeOnContactsRotationsAndMaterialOrder(){
+    AudioEnvironment reference;
+    AudioEnvironment grouped;
+    Array<AudioOcclusionBox, 4u> boxes;
+    const VectorSingle identity = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    const VectorSingle size = VectorSingle(2.0f, 2.0f, 2.0f, 0.0f);
+    for(usize i = 0u; i < 9u; ++i){
+        mut AudioOcclusionBox box = boxes[i % 4u];
+        const VectorSingle position = VectorSingle(cast<f32>(i) - 4.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle rotation = identity;
+        if(i == 4u || i == 6u)
+            rotation = VectorSingle(0.0f, 1.0f, 1.0f, 1.0f);
+        ASSERT_TRUE(box.configure(position, rotation, size));
+        box.transmission = 0.85f - cast<f32>(i) * 0.05f;
+        box.occlusion = 0.03125f * cast<f32>(i);
+        reference.obstacles.push_back(box);
+        if(i % 4u == 3u)
+            grouped.batches.push_back(PrepareAudioBoxes(boxes));
+    }
+    grouped.obstacles.push_back(boxes[0u]);
+    const VectorSingle listener = VectorSingle(-8.0f, 1.0f, 0.0f, 0.0f);
+    for(i32 i = -24; i <= 24; ++i){
+        const VectorSingle source = VectorSingle(8.0f, cast<f32>(i) / 16.0f, 0.0f, 0.0f);
+        AudioSpatialMix a;
+        a.enabled = true;
+        AudioSpatialMix b = a;
+        const AudioAcousticMix expected = reference.resolve(listener, source, a);
+        const AudioAcousticMix actual = grouped.resolve(listener, source, b);
+        ASSERT_EQ(b.gain, a.gain);
+        ASSERT_EQ(actual.occlusion, expected.occlusion);
+    }
+    grouped.clear();
+    EXPECT_FALSE(grouped.enabled());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -191,6 +226,7 @@ NWB_ADHD_GTEST(AudioAcoustics, OcclusionIsLocalToEachVoiceAndResetOnSlotReuse, V
 NWB_ADHD_GTEST(AudioAcoustics, ProjectRoomReturnsToItsOwnBusAndRampsAcrossOddSpans, VerifyAudioAcoustics_ProjectRoomReturnsToItsOwnBusAndRampsAcrossOddSpans)
 NWB_ADHD_GTEST(AudioAcoustics, ZoneFalloffAndOverlappingRotatedWallsUseWorldSpace, VerifyAudioAcoustics_ZoneFalloffAndOverlappingRotatedWallsUseWorldSpace)
 NWB_ADHD_GTEST(AudioAcoustics, DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop, VerifyAudioAcoustics_DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop)
+NWB_ADHD_GTEST(AudioAcoustics, PackedAndIndividualWallsAgreeOnContactsRotationsAndMaterialOrder, VerifyAudioAcoustics_PackedAndIndividualWallsAgreeOnContactsRotationsAndMaterialOrder)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

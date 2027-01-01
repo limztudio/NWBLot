@@ -361,7 +361,7 @@ wall.occlusion = 0.8;
 asset.components = [wall_pose, wall];
 ```
 
-For each box intersecting the listener-to-emitter segment, `transmission` multiplies the spatial gain and `occlusion` sets the low-pass blend. Two walls with 0.5 transmission and 0.5 occlusion each leave 25% gain and a 75% low-pass blend. Degenerate boxes are ignored. The ECS system reuses an emitter’s occlusion and transmitted gain while both endpoints, distance gain and all valid boxes stay unchanged. Rotating the listener still updates pan. Reverb zones are evaluated independently. Use simple acoustic shapes for significant obstructions.
+For each box intersecting the listener-to-emitter segment, `transmission` multiplies the spatial gain and `occlusion` sets the low-pass blend. Two walls with 0.5 transmission and 0.5 occlusion each leave 25% gain and a 75% low-pass blend. Degenerate boxes are ignored. The ECS system reuses an emitter’s occlusion and transmitted gain while both endpoints, distance gain and all valid boxes stay unchanged. Rotating the listener still updates pan. Reverb zones are evaluated independently. The system tests four walls together and applies their material values in scene order. It tests any remaining walls individually. Use simple acoustic shapes for significant obstructions.
 
 | Component field | Default | Valid values |
 |---|---:|---|

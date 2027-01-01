@@ -343,9 +343,10 @@ void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
     m_selectedCount = stable ? static_cast<u16>(count) : s_NoSlot;
 }
 
-void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame, const b8 discard)noexcept NWB_AUDIO_NONBLOCKING{
     if(m_dsp.m_snapshotCancelled.load(MemoryOrder::acquire))
         m_dsp.restoreLevels();
+    const b8 skipDry = discard && !m_diagnostics.m_active && !m_dsp.m_plans[m_dsp.m_active].effectCount;
     AudioResampleCache cache;
     if(m_selection)
         selectVoices();
@@ -363,7 +364,7 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
         AudioVoiceState::Enum state = AudioVoiceState::Paused;
         const u32 stream = m_slots[index].stream;
         const b8 acoustic = m_acousticsActive && m_acoustics.voices[index].enabled();
-        const b8 bypass = voice.virtualized || voice.paused || (!acoustic && m_dsp.silentInput(voice.bus));
+        const b8 bypass = voice.virtualized || voice.paused || (!acoustic && (skipDry || m_dsp.silentInput(voice.bus)));
         const Span<f32> output = bypass ? interleaved : m_dsp.input(voice.bus, interleaved);
         const b8 process = acoustic && !bypass;
         const Span<f32> samples = process ? m_acoustics.scratch(output.size()) : output;
@@ -403,7 +404,7 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
     m_dsp.process(interleaved, m_diagnostics);
 }
 
-void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioMixer::mix(const Span<f32> interleaved, const b8 discard)noexcept NWB_AUDIO_NONBLOCKING{
     const u64 firstFrame = m_renderHead.load(MemoryOrder::relaxed);
     const u64 lastFrame = firstFrame + interleaved.size() / s_AudioChannels;
     const u64 end = m_published.load(MemoryOrder::acquire);
@@ -427,7 +428,7 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
             boundary = Min(boundary, m_timeline.actions[m_timeline.heap[0u]].frame);
         const usize offset = static_cast<usize>(cursor - firstFrame) * s_AudioChannels;
         const usize count = static_cast<usize>(boundary - cursor) * s_AudioChannels;
-        mixRange(interleaved.subspan(offset, count), cursor);
+        mixRange(interleaved.subspan(offset, count), cursor, discard);
         cursor = boundary;
         dispatch(cursor);
         m_timeline.prune(voices, { m_slots.get(), m_capacity });

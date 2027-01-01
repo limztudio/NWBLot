@@ -55,7 +55,7 @@ Expected<void, AudioError::Enum> AudioRenderer::render(const Span<f32> interleav
 
     constexpr usize s_BlockSamples = s_AudioBlockFrames * s_AudioChannels;
     for(usize i = 0u; i < interleaved.size(); i += s_BlockSamples)
-        m_mixer.mix(interleaved.subspan(i, Min(s_BlockSamples, interleaved.size() - i)));
+        renderBlock(interleaved.subspan(i, Min(s_BlockSamples, interleaved.size() - i)), false);
     return {};
 }
 

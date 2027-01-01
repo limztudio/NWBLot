@@ -38,6 +38,7 @@ public:
 
 private:
     [[nodiscard]] Expected<void, AudioError::Enum> prepare(const AudioMixerConfig& config, usize required);
+    void renderBlock(const Span<f32> samples, const b8 discard)noexcept NWB_AUDIO_NONBLOCKING{ m_mixer.mix(samples, discard); }
 
 
 private:

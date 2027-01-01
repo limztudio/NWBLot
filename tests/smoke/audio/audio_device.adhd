@@ -11,6 +11,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class OutputHistoryProbe : IAudioEffect{
+    private f32 m_peak = 0.0f;
+
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        this.m_peak = Max(this.m_peak, samples[0u]);
+        samples[0u] = this.m_peak;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 SignalDeviceTest(const StringView step){
     const auto isolated = EnvironmentVariableEquals("NWB_AUDIO_SMOKE_ISOLATED", "1");
     if(!isolated.has_value())
@@ -335,6 +349,39 @@ void VerifyAudioDevice_OutputHotplugFollowsTheDefaultAndRestoresThePreferredEndp
     ASSERT_FALSE(audio.resumeDevice().has_value());
     EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Recovering);
     ASSERT_TRUE(WaitForSilentPlayback(audio));
+
+    const Array<f32, 1u> pulse = Array<f32, 1u>(0.25f);
+    const auto signal = CreateAudioClip(Span<f32>(pulse), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(signal.has_value());
+    const auto dry = mixer.play(signal.value());
+    ASSERT_TRUE(dry.has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    EXPECT_EQ(mixer.snapshot(dry.value()).value().state, AudioVoiceState::Stopped);
+
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].set<OutputHistoryProbe>();
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(mixer.setGraph(graph).has_value());
+    const auto processed = mixer.play(signal.value());
+    ASSERT_TRUE(processed.has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    EXPECT_EQ(mixer.snapshot(processed.value()).value().state, AudioVoiceState::Stopped);
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    const auto held = mixer.diagnostics();
+    ASSERT_TRUE(held.has_value());
+    EXPECT_EQ(held.value().meter(s_AudioMasterBus).value().peakLeft, 0.25f);
+
+    ASSERT_TRUE(mixer.setGraph(AudioDspGraph()).has_value());
+    const auto metered = mixer.play(signal.value(), params);
+    ASSERT_TRUE(metered.has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
+    const auto measured = mixer.diagnostics();
+    ASSERT_TRUE(measured.has_value());
+    EXPECT_EQ(measured.value().meter(s_AudioMasterBus).value().peakRight, 0.25f);
+    ASSERT_TRUE(mixer.stop(metered.value()).has_value());
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
     ASSERT_TRUE(SignalDeviceTest("empty"));
 
     ASSERT_TRUE(WaitForRoute(audio, 0ul));
@@ -406,11 +453,7 @@ void VerifyAudioDevice_PreselectedOutputCanReturnWhileSuspended(){
     ASSERT_TRUE(SignalDeviceTest("using_fallback"));
     ASSERT_TRUE(WaitForDeviceStep("suspend"));
     ASSERT_TRUE(audio.suspendDevice().has_value());
-    const Timer begin = TimerNow();
-    while(audio.outputStats().queuedFrames <= s_AudioBufferFrames - s_AudioBlockFrames){
-        ASSERT_LT(DurationInMS<u64>(TimerNow(), begin), 2000ul);
-        SleepMS(5u);
-    }
+    EXPECT_GT(audio.outputStats().queuedFrames, s_AudioBufferFrames - s_AudioBlockFrames);
     const u64 paused = audio.sampleClock();
     ASSERT_TRUE(SignalDeviceTest("suspended"));
     ASSERT_TRUE(WaitForDeviceStep("resume"));

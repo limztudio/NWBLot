@@ -5,7 +5,6 @@
 #include "stream.h"
 
 #include <global/scope_exit.h>
-#include <global/termination.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -136,7 +135,7 @@ void AudioStream::setMode(const WorkerMode mode)noexcept{
 }
 
 void AudioStream::process()noexcept{
-    refill();
+    refill(false);
     m_written.notify_one();
 
     WorkerMode mode = Playback;
@@ -177,21 +176,20 @@ void AudioStream::process()noexcept{
             m_discarded.store(discarded + Min(due - elapsedFrames, queued), MemoryOrder::release);
             elapsedFrames = due;
         }
-        if(mode != Suspended)
-            refill();
+        refill(mode == Silent);
         if(changed)
             m_applied.release();
     }
 }
 
-void AudioStream::refill()noexcept{
+void AudioStream::refill(const b8 discard)noexcept{
     const u64 queued = m_renderer.sampleClock() - consumedFrames() - m_discarded.load(MemoryOrder::relaxed);
     const u64 blocks = (s_AudioBufferFrames - queued) / s_AudioBlockFrames;
     if(blocks == 0u)
         return;
 
     const Timer begin = TimerNow();
-    renderAhead(blocks);
+    renderAhead(blocks, discard);
     const u64 elapsed = DurationInNS<u64>(TimerNow(), begin);
     const u64 deadline = blocks * s_AudioBlockFrames * 1000000000u / s_AudioSampleRate;
     m_refills.store(m_refills.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
@@ -204,13 +202,12 @@ void AudioStream::refill()noexcept{
     m_written.store(m_renderer.sampleClock(), MemoryOrder::release);
 }
 
-void AudioStream::renderAhead(const u64 blocks)noexcept NWB_AUDIO_NONBLOCKING{
+void AudioStream::renderAhead(const u64 blocks, const b8 discard)noexcept NWB_AUDIO_NONBLOCKING{
     auto& buffer = m_output->samples;
     for(u64 i = 0u; i < blocks; ++i){
         const usize offset = (m_renderer.sampleClock() % s_AudioBufferFrames) * s_AudioChannels;
         const Span<f32> block(buffer.data() + offset, s_AudioBlockFrames * s_AudioChannels);
-        if(!m_renderer.render(block))
-            TerminateInvariant();
+        m_renderer.renderBlock(block, discard);
     }
 }
 

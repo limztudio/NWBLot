@@ -974,9 +974,9 @@ Read `deviceStatus()` for the state, last error, requested and active route IDs,
 
 A device worker owns the live backend. It checks for stopped or stalled playback, reacts to route notifications and scans for endpoint changes every half second during playback. Failed reopen attempts back off from 250 ms to four seconds. `Frame` calls `serviceDevice()` to collect an outage report once per loss. Automatic recovery continues independently of frame updates. Explicit requests such as `selectDevice()` and `reopenDevice()` wait for their result.
 
-While there is no output, the mixing thread wakes at the next block deadline and drains the ring according to elapsed time. Voice cursors, effects, fades and scheduled actions continue. Short sounds can finish while disconnected. Buffered outage audio is cleared before playback resumes. Keep servicing streamed sources and collecting finished voices as usual.
+While there is no output, the mixing thread wakes at the next block deadline and drains the ring according to elapsed time. Voice cursors, effects, fades and scheduled actions continue. When the graph has no inserts and diagnostics are off, the worker skips sample generation for voices without acoustic processing. Short sounds can finish while disconnected. Buffered outage audio is cleared before playback resumes. Keep servicing streamed sources and collecting finished voices as usual.
 
-Use `suspendDevice()` to pause deliberately. It releases the device and retains the mixer, voices, stream lanes and effects. The render clock stops before the call returns. The worker waits without polling until resume or shutdown. A failed resume returns to silent recovery. `resumeDevice()` tries the selected endpoint and then the default. `reopenDevice()` explicitly closes and reopens the current route.
+Use `suspendDevice()` to pause deliberately. It releases the device and retains the mixer, voices, stream lanes and effects. The worker fills any complete blocks freed by the last callback and stops the render clock before the call returns. The worker waits without polling until resume or shutdown. A failed resume returns to silent recovery. `resumeDevice()` tries the selected endpoint and then the default. `reopenDevice()` explicitly closes and reopens the current route.
 
 ## Timing and shutdown
 

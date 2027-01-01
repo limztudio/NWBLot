@@ -69,8 +69,8 @@ private:
     [[nodiscard]] u64 consumedFrames()const noexcept{ return m_read.load(MemoryOrder::acquire); }
     void setMode(WorkerMode mode)noexcept;
     void process()noexcept;
-    void refill()noexcept;
-    void renderAhead(u64 blocks)noexcept NWB_AUDIO_NONBLOCKING;
+    void refill(b8 discard)noexcept;
+    void renderAhead(u64 blocks, b8 discard)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:

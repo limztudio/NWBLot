@@ -148,7 +148,6 @@ VectorSingle IntersectAudioBoxes(const AudioOcclusionBatch batch, const VectorSi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-
 class AudioEnvironment{
     public Vector<AudioOcclusionBox> obstacles;
     public Vector<AudioOcclusionBatch> batches;

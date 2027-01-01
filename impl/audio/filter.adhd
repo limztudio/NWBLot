@@ -39,12 +39,23 @@ class AudioFilterKernel{
         const VectorSingle scale = VectorSingle(this.m_coefficient);
         const VectorSingle wet = VectorSingle(this.m_params.wet);
         const VectorSingle dry = VectorSingle(1.0f) - wet;
+        b8 stabilize = samples.size() <= 16u;
+        const VectorSingle floor = VectorSingle(s_AudioHistoryFloor);
+        const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
         VectorSingle state = VectorSingle(this.m_state);
         for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
             const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
             const VectorSingle delta = (input - state) * scale;
             const VectorSingle low = state + delta;
-            state = StableAudioHistory(low + delta);
+            const VectorSingle next = low + delta;
+            if(!stabilize){
+                const VectorSingle magnitude = Abs(next);
+                const VectorSingle inRange = VectorAndInt(VectorGreater(magnitude, floor), VectorLessOrEqual(magnitude, limit));
+                stabilize = !Vector4EqualInt(VectorAndCInt(next, inRange), VectorSingle(0.0f));
+            }
+            state = next;
+            if(stabilize)
+                state = StableAudioHistory(next);
 
             VectorSingle filtered = low;
             if(highPass)

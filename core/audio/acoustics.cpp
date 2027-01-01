@@ -28,18 +28,20 @@ inline constexpr u32 s_Dry = 0u;
 inline constexpr u32 s_Filtered = 1u;
 inline constexpr u32 s_Room = 2u;
 inline constexpr u32 s_Buffers = 3u;
+inline constexpr f32 s_RampStep = 1.0f / static_cast<f32>(s_AudioSpatialRampFrames);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Levels(const AudioAcousticMix& a, const AudioAcousticMix& b, const u32 first, const u32 second)noexcept{
-    const SIMDVectorSingle start = VectorSet(a.occlusion, a.occlusion, a.reverb, a.reverb);
-    const SIMDVectorSingle end = VectorSet(b.occlusion, b.occlusion, b.reverb, b.reverb);
-    const f32 x = static_cast<f32>(first);
-    const f32 y = static_cast<f32>(second);
-    const SIMDVectorSingle weight = VectorMultiply(VectorSet(x, y, x, y), VectorReplicate(1.0f / static_cast<f32>(s_AudioSpatialRampFrames)));
-    return VectorMultiplyAdd(VectorSubtract(start, end), weight, end);
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Levels(const AudioAcousticMix& mix)noexcept{
+    return VectorSet(mix.occlusion, mix.occlusion, mix.reverb, mix.reverb);
+}
+
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle Blend(const AudioAcousticMix& start, const AudioAcousticMix& target, const u32 remaining)noexcept{
+    const SIMDVectorSingle end = Levels(target);
+    const SIMDVectorSingle weight = VectorReplicate(static_cast<f32>(remaining) * s_RampStep);
+    return VectorMultiplyAdd(VectorSubtract(Levels(start), end), weight, end);
 }
 
 template<usize Samples>
@@ -49,15 +51,15 @@ FOUNDATION_INLINE void Accumulate(const Span<f32> output, const SIMDVectorSingle
 }
 
 template<usize Samples>
-FOUNDATION_INLINE void Route(const Span<const f32> dry, const Span<const f32> filtered, const Span<f32> output, const Span<f32> room, const SIMDVectorSingle levels)noexcept{
-    SIMDVectorSingle voice = LoadAudioSamples<Samples>(dry);
+FOUNDATION_INLINE void Route(const Span<const f32> dry, const Span<const f32> filtered, const Span<f32> output, const Span<f32> room, const usize offset, const SIMDVectorSingle levels)noexcept{
+    SIMDVectorSingle voice = LoadAudioSamples<Samples>(dry.subspan(offset));
     if(!filtered.empty()){
-        const SIMDVectorSingle difference = VectorSubtract(LoadAudioSamples<Samples>(filtered), voice);
+        const SIMDVectorSingle difference = VectorSubtract(LoadAudioSamples<Samples>(filtered.subspan(offset)), voice);
         voice = VectorMultiplyAdd(difference, VectorSwizzle<0, 0, 1, 1>(levels), voice);
     }
-    Accumulate<Samples>(output, voice);
+    Accumulate<Samples>(output.subspan(offset), voice);
     if(!room.empty())
-        Accumulate<Samples>(room, VectorMultiply(voice, VectorSwizzle<2, 2, 3, 3>(levels)));
+        Accumulate<Samples>(room.subspan(offset), VectorMultiply(voice, VectorSwizzle<2, 2, 3, 3>(levels)));
 }
 
 
@@ -78,7 +80,7 @@ void AudioMixer::AcousticVoice::set(const AudioAcousticMix& mix, const b8 immedi
     }
     else{
         if(remaining){
-            const SIMDVectorSingle levels = __hidden_audio_acoustics::Levels(current, target, remaining, remaining);
+            const SIMDVectorSingle levels = __hidden_audio_acoustics::Blend(current, target, remaining);
             current = { VectorGetX(levels), VectorGetZ(levels) };
         }
         remaining = s_AudioSpatialRampFrames;
@@ -125,7 +127,13 @@ void AudioMixer::Acoustics::route(const u32 index, const Span<f32> output)noexce
     Span<f32> room;
     if(lane.current.occlusion != 0.0f || lane.target.occlusion != 0.0f){
         filtered = { buffers[__hidden_audio_acoustics::s_Filtered].samples.data(), output.size() };
-        FOUNDATION_MEMCPY(filtered.data(), filtered.size_bytes(), dry.data(), dry.size_bytes());
+        usize offset = dry.size() / 16u * 16u;
+        if(offset)
+            FOUNDATION_MEMCPY(filtered.data(), filtered.size_bytes(), dry.data(), offset * sizeof(f32));
+        for(; offset + 4u <= dry.size(); offset += 4u)
+            StoreAudioSamples<4u>(filtered.subspan(offset), LoadAudioSamples<4u>(dry.subspan(offset)));
+        if(offset < dry.size())
+            StoreAudioSamples<2u>(filtered.subspan(offset), LoadAudioSamples<2u>(dry.subspan(offset)));
         if(!lane.filtering)
             plan.effects[index].processor->reset();
         plan.process(index, 1u, filtered, { history.get(), samples });
@@ -136,25 +144,34 @@ void AudioMixer::Acoustics::route(const u32 index, const Span<f32> output)noexce
         tail = true;
     }
 
-    const SIMDVectorSingle target = VectorSet(lane.target.occlusion, lane.target.occlusion, lane.target.reverb, lane.target.reverb);
+    const SIMDVectorSingle target = __hidden_audio_acoustics::Levels(lane.target);
     usize i = 0u;
-    for(; i + 4u <= output.size(); i += 4u){
-        SIMDVectorSingle levels = target;
-        if(lane.remaining){
-            const u32 first = lane.remaining - 1u;
-            lane.remaining -= Min(lane.remaining, 2u);
-            levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, first, lane.remaining);
+    u32 remaining = lane.remaining;
+    if(remaining && output.size() >= 4u){
+        const SIMDVectorSingle start = __hidden_audio_acoustics::Levels(lane.current);
+        const SIMDVectorSingle change = VectorSubtract(start, target);
+        const SIMDVectorSingle inverse = VectorReplicate(__hidden_audio_acoustics::s_RampStep);
+        SIMDVectorSingle weight = VectorSubtract(VectorReplicate(static_cast<f32>(remaining)), VectorSet(1.0f, 2.0f, 1.0f, 2.0f));
+        const usize end = 4u * Min<usize>(output.size() / 4u, (remaining + 1u) / 2u);
+        for(; i < end; i += 4u){
+            const SIMDVectorSingle mix = VectorMultiply(VectorMax(weight, VectorZero()), inverse);
+            const SIMDVectorSingle levels = VectorMultiplyAdd(change, mix, target);
+            __hidden_audio_acoustics::Route<4u>(dry, filtered, output, room, i, levels);
+            weight = VectorSubtract(weight, VectorReplicate(2.0f));
         }
-        __hidden_audio_acoustics::Route<4u>(dry.subspan(i, 4u), filtered.empty() ? filtered : filtered.subspan(i, 4u), output.subspan(i, 4u), room.empty() ? room : room.subspan(i, 4u), levels);
+        remaining -= Min(remaining, static_cast<u32>(end / s_AudioChannels));
     }
+    for(; i + 4u <= output.size(); i += 4u)
+        __hidden_audio_acoustics::Route<4u>(dry, filtered, output, room, i, target);
     if(i < output.size()){
         SIMDVectorSingle levels = target;
-        if(lane.remaining){
-            --lane.remaining;
-            levels = __hidden_audio_acoustics::Levels(lane.current, lane.target, lane.remaining, lane.remaining);
+        if(remaining){
+            --remaining;
+            levels = __hidden_audio_acoustics::Blend(lane.current, lane.target, remaining);
         }
-        __hidden_audio_acoustics::Route<2u>(dry.subspan(i, 2u), filtered.empty() ? filtered : filtered.subspan(i, 2u), output.subspan(i, 2u), room.empty() ? room : room.subspan(i, 2u), levels);
+        __hidden_audio_acoustics::Route<2u>(dry, filtered, output, room, i, levels);
     }
+    lane.remaining = remaining;
     if(!lane.remaining){
         lane.current = lane.target;
         if(lane.current.occlusion == 0.0f)

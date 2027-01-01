@@ -62,24 +62,26 @@ class KeepEveryThird : IParticleResponse<f32, NoParticleEvent>{
 
 void VerifyUpdateGroupsFollowContiguousRanges(){
     ParticleBatchPlan plan;
-    for(u32 i = 0u; i < 12u; ++i){
-        NwbParticleGroup group;
-        group.first = i;
-        if(i < 10u)
-            group.source = i;
-        if(i >= 7u && i < 10u)
-            group.source = i + 3u;
-        group.destination = i;
+    for(u32 i = 0u; i < 10u; ++i){
+        const u32 source = Select(i < 7u, i, i + 3u);
+        u32 destination = i;
         if(i == 3u || i == 4u)
-            group.destination = u32.max;
+            destination = u32.max;
         if(i >= 5u)
-            group.destination = i - 2u;
-        if(i >= 8u)
-            group.lifetime = 2.0f;
+            destination = i - 2u;
         if(i >= 9u)
-            group.destination = i - 1u;
-        plan.appendGroup(group);
+            destination = i - 1u;
+        plan.appendUpdate(source, destination, Select(i < 8u, 1.0f, 2.0f), 1u);
     }
+    EXPECT_EQ(plan.work, 10u);
+    NwbParticleGroup birth;
+    birth.first = plan.work;
+    birth.destination = plan.work - 1u;
+    birth.lifetime = 2.0f;
+    plan.groups.push_back(birth);
+    ++plan.work;
+    plan.appendUpdate(0u, 10u, 2.0f, 3u);
+    EXPECT_EQ(plan.work, 14u);
     const Array<u32, 8u> expected(0u, 3u, 5u, 7u, 8u, 9u, 10u, 11u);
     ASSERT_EQ(plan.groups.size(), expected.size());
     for(usize i = 0u; i < expected.size(); ++i)
@@ -89,6 +91,7 @@ void VerifyUpdateGroupsFollowContiguousRanges(){
     EXPECT_EQ(plan.groups[3u].source, 10u);
     EXPECT_EQ(plan.groups[4u].lifetime, 2.0f);
     EXPECT_EQ(plan.groups[6u].source, u32.max);
+    EXPECT_EQ(plan.groups[7u].source, 0u);
 }
 
 void VerifyRetirementAcrossMergedEmitters(){
@@ -498,6 +501,41 @@ void VerifyBlendSelectionIsLocalToTheProgram(){
     EXPECT_EQ(streams[0u].host[0u].step, 1u);
 }
 
+void VerifyDisabledEmitterDiscardsBurstsAndKeepsItsStartState(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerMotion<f32, Drift>(s_Drift));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> found = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(found.has_value());
+    mut ParticleEmitterComponent config = found.value();
+    config.program = s_Drift;
+    config.lifetime = 0.5f;
+    config.burstCount = 2u;
+    config.burstOnStart = true;
+    ASSERT_TRUE(system.burst(emitter, 3u, Shake()));
+    config.enabled = false;
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(config.liveCount(), 0u);
+    EXPECT_EQ(system.statistics().births, 0u);
+    EXPECT_EQ(system.statistics().burstMessages, 0u);
+    config.enabled = true;
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(config.liveCount(), 2u);
+    EXPECT_EQ(system.statistics().births, 2u);
+    config.enabled = false;
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(config.liveCount(), 2u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(config.liveCount(), 0u);
+    config.enabled = true;
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(system.statistics().births, 0u);
+}
+
 void VerifyQueuedOriginsAndReset(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -875,6 +913,7 @@ NWB_ADHD_GTEST(Particles, TrailHistoryTracksStepsWithoutDraws, VerifyTrailHistor
 NWB_ADHD_GTEST(Particles, MeshRegistrationValidatesBeforeReplacing, VerifyMeshRegistrationValidatesBeforeReplacing)
 NWB_ADHD_GTEST(Particles, SmokeCanChangeAppearanceWithoutReset, VerifySmokeCanChangeAppearanceWithoutReset)
 NWB_ADHD_GTEST(Particles, BlendSelectionIsLocalToTheProgram, VerifyBlendSelectionIsLocalToTheProgram)
+NWB_ADHD_GTEST(Particles, DisabledEmitterDiscardsBurstsAndKeepsItsStartState, VerifyDisabledEmitterDiscardsBurstsAndKeepsItsStartState)
 NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, ReclaimedWorkPreservesNeighborUpdates, VerifyReclaimedWorkPreservesNeighborUpdates)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)

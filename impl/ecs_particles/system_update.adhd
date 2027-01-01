@@ -287,6 +287,13 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         emitter.m_started = false;
         emitter.m_reportedInvalid = false;
     }
+    if(!emitter.enabled && emitter.m_live == 0u){
+        if(emitter.m_reportedInvalid)
+            emitter.m_reportedInvalid = false;
+        if(!emitter.m_bursts.empty())
+            emitter.m_bursts.clear();
+        return;
+    }
     if(emitter.m_batch == usize.max){
         const auto found = this.m_indices.find(emitter.program);
         if(found == this.m_indices.end()){
@@ -301,7 +308,8 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     mut ParticleBinding binding = this.m_bindings[emitter.m_batch];
     mut ParticleBatchPlan plan = binding.plan;
     const u32 liveBeforeStep = emitter.m_live;
-    this.advanceCohorts(dt, emitter, plan);
+    if(liveBeforeStep != 0u)
+        this.advanceCohorts(dt, emitter, plan);
     if(!emitter.enabled || !ValidParticleEmitter(emitter)){
         if(emitter.enabled && !emitter.m_reportedInvalid)
             [essential] warning("Particle emitter on entity {} has invalid emission parameters", entity.id);
@@ -309,10 +317,8 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
         emitter.m_bursts.clear();
         return;
     }
-    emitter.m_reportedInvalid = false;
-    u32 available = 0u;
-    if(emitter.capacity > liveBeforeStep)
-        available = emitter.capacity - liveBeforeStep;
+    if(emitter.m_reportedInvalid)
+        emitter.m_reportedInvalid = false;
     u64 automatic = 0u;
     if(!emitter.m_started){
         emitter.m_started = true;
@@ -328,6 +334,9 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     if(automatic == 0u && emitter.m_bursts.empty())
         return;
 
+    u32 available = 0u;
+    if(emitter.capacity > liveBeforeStep)
+        available = emitter.capacity - liveBeforeStep;
     if(available > plan.remainingBirths && !plan.budgetConfirmed)
         this.confirmBirthBudget(emitter, automatic, plan);
     available = Min(available, plan.remainingBirths);
@@ -452,26 +461,21 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
     usize write = 0u;
     for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
         ParticleCohort cohort = emitter.m_cohorts[i];
-        NwbParticleGroup group;
-        group.first = plan.work;
-        group.source = cohort.source;
-        group.lifetime = cohort.lifetime;
+        const u32 source = cohort.source;
+        u32 destination = u32.max;
         cohort.remaining -= cast<f64>(dt);
-        if(cohort.remaining <= 0.0){
-            group.destination = u32.max;
+        if(cohort.remaining <= 0.0)
             emitter.m_live -= cohort.count;
-        }
         else{
-            group.destination = plan.survivors;
-            cohort.source = group.destination;
+            destination = plan.survivors;
+            cohort.source = destination;
             cohort.trailSteps = Min(cohort.trailSteps + 1u, s_ParticleMaxTrailSegments);
             plan.trailStepLimit = Max(plan.trailStepLimit, cohort.trailSteps);
             plan.survivors += cohort.count;
             emitter.m_cohorts[write] = cohort;
             ++write;
         }
-        plan.work += cohort.count;
-        plan.appendGroup(group);
+        plan.appendUpdate(source, destination, cohort.lifetime, cohort.count);
     }
     emitter.m_cohorts.resize(write);
 }

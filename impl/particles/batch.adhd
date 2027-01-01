@@ -50,17 +50,24 @@ class ParticleBatchPlan{
         this.survivors = 0u;
     }
 
-    public void appendGroup(const NwbParticleGroup group){
-        if(group.source != u32.max && !this.groups.empty()){
+    public void appendUpdate(const u32 source, const u32 destination, const f32 lifetime, const u32 count){
+        const u32 first = this.work;
+        this.work += count;
+        if(!this.groups.empty()){
             const borrow NwbParticleGroup previous = this.groups.back();
-            const u32 offset = group.first - previous.first;
-            if(previous.source != u32.max && previous.lifetime == group.lifetime && previous.source + offset == group.source){
-                if(previous.destination == u32.max && group.destination == u32.max)
+            const u32 offset = first - previous.first;
+            if(previous.source != u32.max && previous.lifetime == lifetime && previous.source + offset == source){
+                if(previous.destination == u32.max && destination == u32.max)
                     return;
-                if(previous.destination != u32.max && previous.destination + offset == group.destination)
+                if(previous.destination != u32.max && previous.destination + offset == destination)
                     return;
             }
         }
+        NwbParticleGroup group;
+        group.first = first;
+        group.source = source;
+        group.destination = destination;
+        group.lifetime = lifetime;
         this.groups.push_back(group);
     }
 

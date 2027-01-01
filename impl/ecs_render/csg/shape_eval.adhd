@@ -42,7 +42,7 @@ u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle r
     if(Any(parallelTest.xyz > he3.xyz))
         return s_CsgIntervalResultOk;
 
-    const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
+    const VectorSingle divisor = VectorSingle(Select(direction == zero, VectorSingle(1.0f), direction).xyz, 1.0f);
     const VectorSingle invDir = VectorSingle(1.0f) / divisor;
     const VectorSingle first = (-he3 - origin) * invDir;
     const VectorSingle second = (he3 - origin) * invDir;
@@ -139,7 +139,7 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClippedImpl<const b8 allowBox>(const VectorS
     if(Any(parallelTest.xyz > slabHe.xyz))
         return s_CsgIntervalResultOk;
 
-    const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
+    const VectorSingle divisor = VectorSingle(Select(direction == zero, VectorSingle(1.0f), direction).xyz, 1.0f);
     const VectorSingle invDir = VectorSingle(1.0f) / divisor;
     const VectorSingle first = (-slabHe - origin) * invDir;
     const VectorSingle second = (slabHe - origin) * invDir;

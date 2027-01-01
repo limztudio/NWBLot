@@ -130,7 +130,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
                     if(gpu.target().trailSegments != 0u)
                         upload += gpu.current().trail.pendingUploadBytes();
-                    GpuGraphComputeBatch batch(gpu.scope.prepareBatch());
+                    GpuGraphComputeBatch batch(gpu.scope().prepareBatch());
                     if(this.m_driver.runAuto(plan, dt, batch, gpu, this.m_cpu)){
                         if(!gpu.submit(batch, compute.value().profiling))
                             return false;
@@ -138,6 +138,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                         this.m_cpu.states.clear();
                         this.m_cpu.clearTrail();
                         if(gpu.onGpu){
+                            plan.scheduled = true;
                             stats.gpuParticles += plan.work;
                             stats.uploadBytes += upload;
                             stats.readbackBytes += cast<u64>(eventSlots) * (size_of<E>() + size_of<u32>());
@@ -171,7 +172,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             if(!completed.has_value())
                 return false;
             stats.waitNs += DurationInNS<u64>(TimerNow(), start);
-            mut Device device = gpu.scope.graphics().getDevice();
+            mut Device device = gpu.scope().graphics().getDevice();
             const Optional<u64> elapsed = gpu.timer.resolve(device);
             if(elapsed.has_value()){
                 stats.gpuNs += elapsed.value();

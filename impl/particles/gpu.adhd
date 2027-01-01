@@ -18,7 +18,7 @@ const Name s_ParticleTrailBuffer = "particles/trail";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class ParticleCompute{
+class ParticleCompute : NoCopy{
     public ParticleCompute(mut GlobalAllocator storage, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
         this.storage = storage;
         this.graphics = graphics;
@@ -27,11 +27,57 @@ class ParticleCompute{
     }
 
 
+    public b8 beginStep(const b8 batchPrograms){
+        if(!this.wait())
+            return false;
+        if(batchPrograms && !this.m_shared.valid())
+            this.m_shared = MakeUnique<GpuGraphComputeScope>(this.storage, this.graphics, this.cache, StringView("particles.shared"));
+        this.grouped = batchPrograms && this.m_shared.valid();
+        return true;
+    }
+
+    public mut GpuGraphComputeScope shared(){
+        return this.m_shared.deref();
+    }
+
+    public b8 submit(){
+        if(!this.grouped || !this.shared().hasUnsubmittedTasks())
+            return true;
+        if(!this.shared().flushAsync()){
+            this.m_shared.reset();
+            this.grouped = false;
+            return false;
+        }
+        this.m_pending = true;
+        return true;
+    }
+
+    public b8 wait(){
+        if(!this.m_pending)
+            return true;
+        if(!this.shared().waitIdle())
+            return false;
+        this.m_pending = false;
+        return true;
+    }
+
+    public b8 finishReadbacks(){
+        if(!this.grouped || this.m_pending)
+            return true;
+        return this.shared().applyPendingWriteBacks(true);
+    }
+
+
     public mut GlobalAllocator storage;
     public mut GraphicsRuntime graphics;
     public mut GpuKernelPipelineCache cache;
     public u16 generation;
     public b8 profiling = false;
+    public b8 grouped = false;
+
+
+    private UniquePtr<GpuGraphComputeScope> m_shared;
+    private b8 m_pending = false;
 }
 
 class ParticleGpuTimer : NoCopy{
@@ -243,9 +289,15 @@ class ParticleEventReadback{
 
 class ParticleGpuBuffers<S> : NoCopy{
     public ParticleGpuBuffers(mut ParticleCompute compute){
-        this.scope = GpuGraphComputeScope(compute.graphics, compute.cache, "particles.batch");
+        this.m_compute = compute;
     }
 
+
+    public mut GpuGraphComputeScope scope(){
+        if(this.m_grouped)
+            return this.m_compute.shared();
+        return this.m_own.deref();
+    }
 
     public mut ParticleGpuFrame<S> current(){
         if(this.m_second)
@@ -260,7 +312,14 @@ class ParticleGpuBuffers<S> : NoCopy{
     }
 
     public b8 begin(const u32 count, const Span<Particle> particles, const Span<S> states){
-        mut Device device = this.scope.graphics().getDevice();
+        this.m_inFlight = false;
+        this.m_grouped = this.m_compute.grouped;
+        if(!this.m_grouped && !this.m_own.valid()){
+            this.m_own = MakeUnique<GpuGraphComputeScope>(this.m_compute.storage, this.m_compute.graphics, this.m_compute.cache, StringView("particles.batch"));
+            if(!this.m_own.valid())
+                return false;
+        }
+        mut Device device = this.m_compute.graphics.getDevice();
         mut ParticleGpuFrame<S> input = this.current();
         if(!input.particles.valid()){
             if(!input.prepare(device, cast<u32>(particles.size())))
@@ -273,7 +332,7 @@ class ParticleGpuBuffers<S> : NoCopy{
     }
 
     public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, const Span<f32x3u> previous){
-        mut Device device = this.scope.graphics().getDevice();
+        mut Device device = this.m_compute.graphics.getDevice();
         mut ParticleGpuFrame<S> output = this.target();
         output.trailSegments = 0u;
         output.trailStride = 1u;
@@ -302,10 +361,10 @@ class ParticleGpuBuffers<S> : NoCopy{
         this.onGpu = batch.lastOutcome() == GpuDispatchOutcome::GpuScheduled;
         if(this.onGpu){
             mut ParticleGpuFrame<S> output = this.target();
-            this.scope.addAcceptedHook(lambda[mut output](const QueueSubmissionToken token) -> void{ output.ready = token; });
+            this.scope().addAcceptedHook(lambda[mut output](const QueueSubmissionToken token) -> void{ output.ready = token; });
             if(profiling)
-                this.timer.prepare(this.scope);
-            if(!this.scope.finishBatch(batch).has_value() || !this.scope.flushAsync())
+                this.timer.prepare(this.scope());
+            if(!this.scope().finishBatch(batch).has_value() || (!this.m_grouped && !this.scope().flushAsync()))
                 return false;
             this.m_inFlight = true;
         }
@@ -316,6 +375,8 @@ class ParticleGpuBuffers<S> : NoCopy{
     }
 
     public b8 finish(){
+        if(this.m_grouped)
+            return this.m_compute.wait();
         return !this.m_inFlight || this.finishEvents<u32>(Span<u32>(), Span<u32>()).has_value();
     }
 
@@ -323,22 +384,28 @@ class ParticleGpuBuffers<S> : NoCopy{
         ParticleEventReadback result;
         if(!this.m_inFlight)
             return Expected<ParticleEventReadback>(result);
-        if(!this.scope.waitIdle())
+        if(this.m_grouped){
+            if(!this.m_compute.wait())
+                return MakeUnexpected(Failure());
+        }
+        else if(!this.scope().waitIdle())
             return MakeUnexpected(Failure());
         this.m_inFlight = false;
         if(!counts.empty()){
-            const GpuGraphWriteBackBatch batch = this.scope.writeBackBatch();
+            const GpuGraphWriteBackBatch batch = this.scope().writeBackBatch();
             result.counts = batch.claimCompletedSpan<u32>(counts);
             result.payloads = batch.claimCompletedSpan<E>(payloads);
             if(!result.counts.valid() || !result.payloads.valid())
                 return MakeUnexpected(Failure());
         }
-        if(!this.scope.applyPendingWriteBacks(true))
+        if(!this.m_grouped && !this.scope().applyPendingWriteBacks(true))
             return MakeUnexpected(Failure());
         return Expected<ParticleEventReadback>(result);
     }
 
 
+    private mut ParticleCompute m_compute;
+    private b8 m_grouped = false;
     private ParticleGpuFrame<S> m_a;
     private ParticleGpuFrame<S> m_b;
     private b8 m_second = false;
@@ -347,7 +414,9 @@ class ParticleGpuBuffers<S> : NoCopy{
 
     public b8 onGpu = false;
     public ParticleGpuTimer timer;
-    public GpuGraphComputeScope scope;
+
+
+    private UniquePtr<GpuGraphComputeScope> m_own;
 }
 
 

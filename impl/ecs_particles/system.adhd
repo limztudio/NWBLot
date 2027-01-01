@@ -243,6 +243,7 @@ class ParticleSystem{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
 
 
+    private b8 groupDevicePrograms(const b8 drawRequested)const;
     private void compactCohorts(const usize batch, const Span<ParticleRetirementBlock> retired);
     private void invalidate(mut ParticleBinding binding);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);

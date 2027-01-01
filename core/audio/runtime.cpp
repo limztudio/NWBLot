@@ -23,7 +23,6 @@ NWB_CORE_BEGIN
 
 namespace __hidden_audio_device{
     inline constexpr Name s_DeviceArena("core/audio/device");
-    // An output must read at least once per ring duration to avoid underruns.
     inline constexpr u32 s_CheckMS = (s_AudioBufferFrames * s_MillisecondsInSecond + s_AudioSampleRate - 1u) / s_AudioSampleRate;
     inline constexpr u32 s_ScanMS = 500u;
     inline constexpr u32 s_StallMS = 500u;
@@ -181,8 +180,6 @@ struct AudioRuntime::Device{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-// The output thread owns every live backend handle. Explicit controls wait for
-// their result, while polling, recovery and teardown run outside the frame loop.
 struct AudioRuntime::Output final : NoCopy{
     using Operation = __hidden_audio_device::Operation::Enum;
 
@@ -242,7 +239,6 @@ struct AudioRuntime::Output final : NoCopy{
     }
 
     void publish(const b8 reportFailure)noexcept{
-        // The lock only protects this snapshot. No backend call or wait holds it.
         NothrowScopedLock guard(lock);
         published = runtime.m_status;
         if(published.state != AudioDeviceState::Recovering)
@@ -280,7 +276,7 @@ struct AudioRuntime::Output final : NoCopy{
         }
         case Operation::Suspend:
             runtime.closeDevice();
-            runtime.m_stream.setSilent(false);
+            runtime.m_stream.setMode(AudioStream::Suspended);
             status.state = AudioDeviceState::Suspended;
             return {};
         case Operation::Resume:
@@ -510,8 +506,6 @@ Expected<void, AudioError::Enum> AudioRuntime::openDevice(const Endpoint* const 
     config.sampleRate = s_AudioSampleRate;
     config.playback.format = ma_format_f32;
     config.playback.channels = s_AudioChannels;
-    // Bind the actual primary when known. A backend can announce a reroute
-    // without moving the stream, so follow changes by comparing endpoint IDs.
     if(endpoint)
         config.playback.pDeviceID = &endpoint->native;
     else if(candidate->routes.hasPrimary)
@@ -531,9 +525,9 @@ Expected<void, AudioError::Enum> AudioRuntime::openDevice(const Endpoint* const 
         return MakeUnexpected(AudioError::DeviceStartFailed);
 
     closeDevice();
-    m_stream.setSilent(false);
+    m_stream.setMode(AudioStream::Playback);
     m_device = Move(candidate);
-    m_consumed = m_stream.outputStats().consumedFrames;
+    m_consumed = m_stream.consumedFrames();
     m_progress = TimerNow();
     m_retryAt = m_progress;
     m_lastScan = m_progress;
@@ -573,7 +567,7 @@ Expected<void, AudioError::Enum> AudioRuntime::updateDevice(){
         return {};
     }
 
-    const u64 consumed = m_stream.outputStats().consumedFrames;
+    const u64 consumed = m_stream.consumedFrames();
     const b8 advanced = m_status.state == AudioDeviceState::Interrupted || consumed != m_consumed;
     if(advanced){
         m_progress = now;
@@ -585,8 +579,6 @@ Expected<void, AudioError::Enum> AudioRuntime::updateDevice(){
     if(stopped || stalled)
         return replaceLostDevice();
 
-    // Some backends stop consuming without announcing an unplug. Check once
-    // on the first missed interval, then keep the normal scan cadence.
     const b8 firstMiss = !advanced && m_lastScan <= m_progress;
     if(!reroutes && !firstMiss && DurationInMS<u64>(now, m_lastScan) < __hidden_audio_device::s_ScanMS)
         return {};
@@ -626,7 +618,7 @@ Expected<void, AudioError::Enum> AudioRuntime::updateDevice(){
 
 Expected<void, AudioError::Enum> AudioRuntime::replaceLostDevice(){
     closeDevice();
-    m_stream.setSilent(true);
+    m_stream.setMode(AudioStream::Silent);
     return recoverDevice();
 }
 
@@ -636,7 +628,7 @@ void AudioRuntime::closeDevice()noexcept{
 }
 
 void AudioRuntime::scheduleRetry(const AudioError::Enum reason)noexcept{
-    m_stream.setSilent(true);
+    m_stream.setMode(AudioStream::Silent);
     m_status.state = AudioDeviceState::Recovering;
     m_status.lastError = reason;
     ++m_status.failures;

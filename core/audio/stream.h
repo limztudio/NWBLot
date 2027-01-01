@@ -27,6 +27,13 @@ class AudioStream final : NoCopy{
 
 
 private:
+    enum WorkerMode : u8{
+        Playback,
+        Silent,
+        Suspended,
+        Stopped,
+    };
+
     struct alignas(64) OutputBuffer{
         Array<f32, s_AudioBufferFrames * s_AudioChannels> samples;
     };
@@ -59,7 +66,8 @@ public:
 
 
 private:
-    void setSilent(b8 enabled)noexcept;
+    [[nodiscard]] u64 consumedFrames()const noexcept{ return m_read.load(MemoryOrder::acquire); }
+    void setMode(WorkerMode mode)noexcept;
     void process()noexcept;
     void refill()noexcept;
     void renderAhead(u64 blocks)noexcept NWB_AUDIO_NONBLOCKING;
@@ -69,10 +77,10 @@ private:
     AudioRenderer m_renderer;
     PersistentUniquePtr<OutputBuffer> m_output;
     Thread m_worker;
-    Semaphore<1> m_stop{ 0 };
+    Semaphore<1> m_wake{ 0 };
+    Semaphore<1> m_applied{ 0 };
+    WorkerMode m_request = Stopped;
     Atomic<u32> m_readState{ 0u };
-    Atomic<b8> m_silentRequested{ false };
-    Atomic<b8> m_silent{ false };
     alignas(64) Atomic<u64> m_written{ 0u };
     Atomic<u64> m_discarded{ 0u };
     Atomic<u64> m_refills{ 0u };

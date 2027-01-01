@@ -325,6 +325,16 @@ void VerifyAudioDevice_OutputHotplugFollowsTheDefaultAndRestoresThePreferredEndp
     ASSERT_TRUE(voice.has_value());
     ASSERT_TRUE(mixer.stopAt(voice.value(), u64.max).has_value());
     ASSERT_TRUE(WaitForSilentPlayback(audio));
+    ASSERT_TRUE(audio.suspendDevice().has_value());
+    ASSERT_TRUE(audio.suspendDevice().has_value());
+    const AudioOutputStats paused = audio.outputStats();
+    SleepMS(40u);
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Suspended);
+    EXPECT_EQ(audio.sampleClock(), paused.writtenFrames);
+    EXPECT_EQ(audio.outputStats().discardedFrames, paused.discardedFrames);
+    ASSERT_FALSE(audio.resumeDevice().has_value());
+    EXPECT_EQ(audio.deviceStatus().state, AudioDeviceState::Recovering);
+    ASSERT_TRUE(WaitForSilentPlayback(audio));
     ASSERT_TRUE(SignalDeviceTest("empty"));
 
     ASSERT_TRUE(WaitForRoute(audio, 0ul));
@@ -412,7 +422,9 @@ void VerifyAudioDevice_PreselectedOutputCanReturnWhileSuspended(){
     EXPECT_EQ(audio.deviceStatus().requestedDevice, preferred);
     ASSERT_TRUE(SignalDeviceTest("resumed"));
     ASSERT_TRUE(WaitForDeviceStep("shutdown"));
+    ASSERT_TRUE(audio.suspendDevice().has_value());
     audio.stop();
+    EXPECT_FALSE(audio.active());
 }
 
 

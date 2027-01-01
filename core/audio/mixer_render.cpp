@@ -313,6 +313,7 @@ void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
 void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept NWB_AUDIO_NONBLOCKING{
     if(m_dsp.m_snapshotCancelled.load(MemoryOrder::acquire))
         m_dsp.restoreLevels();
+    AudioResampleCache cache;
     if(m_selection)
         selectVoices();
     for(auto voices = m_live.cursor(); voices.advance();){
@@ -338,7 +339,7 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
             if(!m_selection)
                 voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
             const AudioGainRamp envelope = bypass ? AudioGainRamp{ .target = 0.0f } : gainRamp(index, frame);
-            state = voice.mix(lane, samples, envelope, m_diagnostics.m_active);
+            state = voice.mix(lane, samples, envelope, cache, m_diagnostics.m_active);
             if(m_diagnostics.m_active && state == AudioVoiceState::Stopped && lane.m_error.load(MemoryOrder::acquire) != AudioError::None)
                 ++m_diagnostics.m_active->streamErrors;
         }
@@ -346,7 +347,7 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
             if(bypass)
                 voice.skip(static_cast<u32>(samples.size() / s_AudioChannels));
             else
-                voice.mix(samples, gainRamp(index, frame));
+                voice.mix(samples, gainRamp(index, frame), cache);
             state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
         }
         if(process)

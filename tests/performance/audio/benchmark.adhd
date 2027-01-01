@@ -357,7 +357,7 @@ i32 RunConsole(const ConsoleArguments args){
     Scenario streamLong("streamLong", Workload::Stream, 8u, 2u, s_AudioSampleRate);
     streamLong.ringFrames = 2048u;
 
-    const Array<Scenario, 38u> cases = Array<Scenario, 38u>(
+    const Array<Scenario, 39u> cases = Array<Scenario, 39u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -368,6 +368,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("downsample", Workload::Resident, 64u, 2u, 96000u),
         Scenario("muted", Workload::Muted, 64u, 2u, 44100u),
         Scenario("ramp", Workload::Ramp, 64u, 2u, s_AudioSampleRate),
+        Scenario("ramp441", Workload::Ramp, 64u, 2u, 44100u),
         Scenario("envelope", Workload::Envelope, 64u, 2u, s_AudioSampleRate),
         Scenario("stream", Workload::Stream, 8u, 2u, s_AudioSampleRate),
         Scenario("stream441", Workload::Stream, 8u, 2u, 44100u),

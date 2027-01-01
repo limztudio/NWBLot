@@ -151,13 +151,15 @@ void VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabl
         Array<f32, 2u> reference;
         mut Span<f32> samples(output.data(), output.size());
         mut Span<f32> frame(reference.data(), reference.size());
-        for(u32 pass = 0u; pass < 2u; ++pass){
-            if(pass == 1u){
+        const Array<usize, 4u> sizes = Array<usize, 4u>(4u, 14u, 510u, 510u);
+        for(usize pass = 0u; pass < sizes.size(); ++pass){
+            if(pass + 1u == sizes.size()){
                 ASSERT_TRUE(whole.mixer().setLooping(a.value(), false).has_value());
                 ASSERT_TRUE(split.mixer().setLooping(b.value(), false).has_value());
             }
-            ASSERT_TRUE(whole.render(samples).has_value());
-            for(usize i = 0u; i < output.size(); i += 2u){
+            mut Span<f32> range = samples.subspan(0u, sizes[pass]);
+            ASSERT_TRUE(whole.render(range).has_value());
+            for(usize i = 0u; i < range.size(); i += 2u){
                 ASSERT_TRUE(split.render(frame).has_value());
                 ASSERT_EQ(output[i], reference[0u]);
                 ASSERT_EQ(output[i + 1u], reference[1u]);
@@ -166,6 +168,54 @@ void VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabl
         }
         EXPECT_EQ(whole.mixer().snapshot(a.value()).value().state, AudioVoiceState::Stopped);
     }
+}
+
+void VerifyAudioResampling_SharedPhasesRespectIndependentClipsOffsetsAndGainTails(){
+    Array<f32, 514u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = (cast<f32>((i * 37u) % 251u) - 125.0f) / 128.0f;
+    const auto stereo = CreateAudioClip(Span<f32>(pcm), 44100u, 2u);
+    const auto mono = CreateAudioClip(Span<f32>(pcm), 44100u, 1u);
+    ASSERT_TRUE(stereo.has_value() && mono.has_value());
+    AudioRenderer whole;
+    AudioRenderer split;
+    ASSERT_TRUE(whole.start().has_value());
+    ASSERT_TRUE(split.start().has_value());
+    const Array<u32, 6u> starts = Array<u32, 6u>(228u, 201u, 3u, 0u, 250u, 104u);
+    for(usize i = 0u; i < starts.size(); ++i){
+        AudioVoiceParams params;
+        params.looping = true;
+        params.startFrame = starts[i];
+        params.volume = 0.125f;
+        params.spatial.enabled = i == 3u;
+        if(i == 4u)
+            params.pitch = 1.3f;
+        AudioClip clip = stereo.value();
+        if(i == 2u || i == 5u)
+            clip = mono.value();
+        const auto a = whole.mixer().play(clip, params);
+        const auto b = split.mixer().play(clip, params);
+        ASSERT_TRUE(a.has_value() && b.has_value());
+        if(i >= 3u){
+            AudioVoiceMix mix;
+            mix.volume = 0.0625f;
+            mix.pan = -0.625f;
+            mix.pitch = params.pitch;
+            ASSERT_TRUE(whole.mixer().setMix(a.value(), mix, 61u).has_value());
+            ASSERT_TRUE(split.mixer().setMix(b.value(), mix, 61u).has_value());
+        }
+    }
+    Array<f32, 2054u> output;
+    Array<f32, 2054u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    ASSERT_TRUE(whole.render(samples).has_value());
+    for(usize i = 0u; i < expected.size(); i += 14u){
+        mut Span<f32> part = comparison.subspan(i, Min<usize>(14u, expected.size() - i));
+        ASSERT_TRUE(split.render(part).has_value());
+    }
+    for(usize i = 0u; i < output.size(); ++i)
+        ASSERT_EQ(output[i], expected[i]);
 }
 
 
@@ -177,6 +227,7 @@ NWB_ADHD_GTEST(AudioResampling, StereoInterpolationCrossesTheLoopSeamAndCanBeDis
 NWB_ADHD_GTEST(AudioResampling, PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor, VerifyAudioResampling_PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor)
 NWB_ADHD_GTEST(AudioResampling, FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices, VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices)
 NWB_ADHD_GTEST(AudioResampling, RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled, VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled)
+NWB_ADHD_GTEST(AudioResampling, SharedPhasesRespectIndependentClipsOffsetsAndGainTails, VerifyAudioResampling_SharedPhasesRespectIndependentClipsOffsetsAndGainTails)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

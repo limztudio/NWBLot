@@ -39,6 +39,23 @@ struct AudioGainRamp{
     }
 };
 
+struct AudioResampleCache{
+    struct Pair{
+        u32 first;
+        u32 second;
+    };
+
+
+    Array<Pair, s_AudioBlockFrames / 2u> pairs;
+    Array<SIMDVectorSingle, s_AudioBlockFrames / 2u> weights;
+    u64 step = 0u;
+    u64 phase = 0u;
+    u32 count = 0u;
+
+
+    [[nodiscard]] b8 match(u64 increment, u64 start, u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
+};
+
 struct AudioVoice{
     static constexpr u64 s_FrameUnits = static_cast<u64>(s_AudioSampleRate) << 16u;
 
@@ -75,18 +92,18 @@ struct AudioVoice{
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     void setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
     void skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
-    void mix(Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING;
-    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;
+    void mix(Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:
     [[nodiscard]] f32 currentPitch()const noexcept;
     [[nodiscard]] u64 nextStep()noexcept;
     void advance(u64 increment)noexcept;
-    void mixLoop(Span<f32> output, AudioGainRamp envelope, b8 direct)noexcept NWB_AUDIO_NONBLOCKING;
+    void mixLoop(Span<f32> output, AudioGainRamp envelope, b8 direct, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
 
     template<b8 Streaming>
-    [[nodiscard]] Conditional_T<Streaming, u32, void> resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] Conditional_T<Streaming, u32, void> resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
 };
 
 

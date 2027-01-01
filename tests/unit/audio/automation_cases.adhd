@@ -449,6 +449,53 @@ void VerifyAudioAutomation_MasterFadeMatchesMeteredPlaybackAcrossOddTailsAndClip
     EXPECT_EQ(report.value().meter(0u).value().peakLeft, 2.25f);
 }
 
+void VerifyAudioAutomation_DirectRampsMatchSingleFrameRenderingAcrossPrecisionAndLoopBoundaries(){
+    const Array<f32, 10u> pcm = Array<f32, 10u>(-0.75f, 0.25f, -0.5f, 1.0f, 0.5f, 0.25f, 0.125f, -0.625f, 0.75f, -0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    const Array<u32, 5u> durations = Array<u32, 5u>(4u, 67u, 256u, 16777216u, 16777219u);
+    for(usize i = 0u; i < durations.size(); ++i){
+        for(u32 mode = 0u; mode < 3u; ++mode){
+            AudioRenderer whole;
+            AudioRenderer split;
+            ASSERT_TRUE(whole.start().has_value());
+            ASSERT_TRUE(split.start().has_value());
+            AudioVoiceParams params;
+            params.looping = true;
+            params.pan = 0.25f;
+            const auto a = whole.mixer().play(clip.value(), params);
+            const auto b = split.mixer().play(clip.value(), params);
+            ASSERT_TRUE(a.has_value() && b.has_value());
+            if(mode != 1u){
+                AudioVoiceMix mix;
+                mix.volume = 0.375f;
+                mix.pan = -0.625f;
+                ASSERT_TRUE(whole.mixer().setMix(a.value(), mix, durations[i]).has_value());
+                ASSERT_TRUE(split.mixer().setMix(b.value(), mix, durations[i]).has_value());
+            }
+            if(mode != 0u){
+                Array<AudioGainChange, 1u> changes;
+                changes[0u].voice = a.value();
+                changes[0u].gain = 0.125f;
+                changes[0u].frames = durations[i];
+                ASSERT_TRUE(whole.mixer().scheduleGains(Span<AudioGainChange>(changes)).has_value());
+                changes[0u].voice = b.value();
+                ASSERT_TRUE(split.mixer().scheduleGains(Span<AudioGainChange>(changes)).has_value());
+            }
+            Array<f32, 534u> output;
+            mut Span<f32> samples(output.data(), output.size());
+            ASSERT_TRUE(whole.render(samples).has_value());
+            for(usize j = 0u; j < output.size(); j += s_AudioChannels){
+                Array<f32, s_AudioChannels> frame;
+                mut Span<f32> pair(frame.data(), frame.size());
+                ASSERT_TRUE(split.render(pair).has_value());
+                ASSERT_EQ(output[j], frame[0u]);
+                ASSERT_EQ(output[j + 1u], frame[1u]);
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -463,6 +510,7 @@ NWB_ADHD_GTEST(AudioAutomation, EventBindingsRejectAmbiguityAndFailedUpdatesCann
 NWB_ADHD_GTEST(AudioAutomation, PostFaderHistoryAndSendsSurviveAFadeToZero, VerifyAudioAutomation_PostFaderHistoryAndSendsSurviveAFadeToZero)
 NWB_ADHD_GTEST(AudioAutomation, ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor, VerifyAudioAutomation_ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor)
 NWB_ADHD_GTEST(AudioAutomation, MasterFadeMatchesMeteredPlaybackAcrossOddTailsAndClipping, VerifyAudioAutomation_MasterFadeMatchesMeteredPlaybackAcrossOddTailsAndClipping)
+NWB_ADHD_GTEST(AudioAutomation, DirectRampsMatchSingleFrameRenderingAcrossPrecisionAndLoopBoundaries, VerifyAudioAutomation_DirectRampsMatchSingleFrameRenderingAcrossPrecisionAndLoopBoundaries)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

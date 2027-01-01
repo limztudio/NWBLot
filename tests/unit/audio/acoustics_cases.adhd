@@ -3,6 +3,7 @@
 
 
 #include "stream_support.adhd"
+#include <tests/common/audio_stream.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 #include <impl/audio/acoustics.adhd>
@@ -252,6 +253,66 @@ void VerifyAudioAcoustics_RetargetedFilterAndRoomSendsMatchSingleFramesAtOddBoun
     }
 }
 
+void VerifyAudioAcoustics_OcclusionStopsAtTheLastActiveFrameOfClipsAndStreams(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 7u> pcm = Array<f32, 7u>(0.25f, 0.5f, 0.875f, 0.125f, 0.625f, 0.375f, 0.5f);
+    for(u32 mode = 0u; mode < 4u; ++mode){
+        u32 rate = s_AudioSampleRate;
+        if(mode >= 2u)
+            rate = 24000u;
+        const auto clip = CreateAudioClip(Span<f32>(pcm), rate, 1u);
+        ASSERT_TRUE(clip.has_value());
+        StreamingFixture source(clip.value());
+        AudioRenderer whole;
+        AudioRenderer split;
+        ASSERT_TRUE(whole.start().has_value());
+        ASSERT_TRUE(split.start().has_value());
+        ASSERT_TRUE(PrepareAudioAcoustics(whole.mixer()).has_value());
+        ASSERT_TRUE(PrepareAudioAcoustics(split.mixer()).has_value());
+        AudioVoiceParams params;
+        params.acoustics.occlusion = 1.0f;
+        AudioVoiceHandle a;
+        AudioVoiceHandle b;
+        if(mode % 2u == 0u){
+            const auto first = whole.mixer().play(clip.value(), params);
+            const auto second = split.mixer().play(clip.value(), params);
+            ASSERT_TRUE(first.has_value() && second.has_value());
+            a = first.value();
+            b = second.value();
+        }
+        else{
+            const Name path = Name("project/audio/stream");
+            const auto first = whole.mixer().playStream(source, path, params);
+            const auto second = split.mixer().playStream(source, path, params);
+            ASSERT_TRUE(first.has_value() && second.has_value());
+            a = first.value();
+            b = second.value();
+            ASSERT_EQ(whole.mixer().serviceStreams(tasks).value(), 1u);
+            ASSERT_EQ(split.mixer().serviceStreams(tasks).value(), 1u);
+        }
+        if(mode >= 2u){
+            AudioVoiceMix mix;
+            mix.pitch = 1.5f;
+            ASSERT_TRUE(whole.mixer().setMix(a, mix, 9u).has_value());
+            ASSERT_TRUE(split.mixer().setMix(b, mix, 9u).has_value());
+        }
+        Array<f32, 64u> output;
+        Array<f32, 2u> pair;
+        mut Span<f32> samples(output.data(), output.size());
+        mut Span<f32> frame(pair.data(), pair.size());
+        ASSERT_TRUE(whole.render(samples).has_value());
+        EXPECT_GT(output[0u], 0.0f);
+        for(usize i = 0u; i < output.size(); i += s_AudioChannels){
+            ASSERT_TRUE(split.render(frame).has_value());
+            ASSERT_EQ(output[i], pair[0u]);
+            ASSERT_EQ(output[i + 1u], pair[1u]);
+        }
+        EXPECT_EQ(output[62u], 0.0f);
+        EXPECT_EQ(whole.mixer().snapshot(a).value().state, AudioVoiceState::Stopped);
+        EXPECT_EQ(split.mixer().snapshot(b).value().state, AudioVoiceState::Stopped);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -263,6 +324,7 @@ NWB_ADHD_GTEST(AudioAcoustics, ZoneFalloffAndOverlappingRotatedWallsUseWorldSpac
 NWB_ADHD_GTEST(AudioAcoustics, DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop, VerifyAudioAcoustics_DedicatedWorkerAdoptsPreparedEffectsAndReleasesTheirArenaOnStop)
 NWB_ADHD_GTEST(AudioAcoustics, PackedAndIndividualWallsAgreeOnContactsRotationsAndMaterialOrder, VerifyAudioAcoustics_PackedAndIndividualWallsAgreeOnContactsRotationsAndMaterialOrder)
 NWB_ADHD_GTEST(AudioAcoustics, RetargetedFilterAndRoomSendsMatchSingleFramesAtOddBoundaries, VerifyAudioAcoustics_RetargetedFilterAndRoomSendsMatchSingleFramesAtOddBoundaries)
+NWB_ADHD_GTEST(AudioAcoustics, OcclusionStopsAtTheLastActiveFrameOfClipsAndStreams, VerifyAudioAcoustics_OcclusionStopsAtTheLastActiveFrameOfClipsAndStreams)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

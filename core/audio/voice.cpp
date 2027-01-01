@@ -84,7 +84,7 @@ FOUNDATION_INLINE void Accumulate(AudioVoice& voice, const Span<f32> output, SIM
 }
 
 FOUNDATION_INLINE b8 Silent(const AudioVoice& voice, const AudioGainRamp& envelope)noexcept{
-    return voice.virtualized || (!voice.rampRemaining && voice.left == 0.0f && voice.right == 0.0f) || (!envelope.remaining && envelope.target == 0.0f);
+    return voice.virtualized || voice.muted() || (!envelope.remaining && envelope.target == 0.0f);
 }
 
 template<usize Channels>
@@ -466,11 +466,7 @@ void AudioVoice::skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING{
     }
 }
 
-void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING{
-    if(__hidden_audio_voice::Silent(*this, envelope)){
-        skip(static_cast<u32>(output.size() / s_AudioChannels));
-        return;
-    }
+u32 AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING{
     const usize frames = output.size() / s_AudioChannels;
     const u32 capacity = static_cast<u32>(length / s_FrameUnits);
     const b8 direct = !pitchRemaining && step == s_FrameUnits && position % s_FrameUnits == 0u;
@@ -492,18 +488,18 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope, AudioResamp
             u64 read = 0u;
             resample<false>(tail, envelope, samples, capacity, read, cache);
         }
-        return;
+        return static_cast<u32>(frames);
     }
     const usize loopLimit = direct ? frames / 16u : frames / 4u;
     if(looping && frames <= s_AudioBlockFrames && capacity <= loopLimit){
         mixLoop(output, envelope, direct, cache);
-        return;
+        return static_cast<u32>(frames);
     }
     if(direct){
         const usize count = looping ? frames : Min<usize>(frames, capacity - sourceFrame());
         __hidden_audio_voice::MixDirect(*this, samples, capacity, sourceFrame(), output.first(count * s_AudioChannels), envelope);
         advance(count * s_FrameUnits);
-        return;
+        return static_cast<u32>(count);
     }
 
     if(
@@ -520,17 +516,17 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope, AudioResamp
         else
             __hidden_audio_voice::MixStrided<2u>(input, output, stride, scale, spatial);
         advance(frames * step);
-        return;
+        return static_cast<u32>(frames);
     }
     u64 read = 0u;
-    resample<false>(output, envelope, samples, capacity, read, cache);
+    return resample<false>(output, envelope, samples, capacity, read, cache);
 }
 
-AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
+AudioVoice::StreamResult AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
     if(streamFrames == AudioStreamLane::s_PendingBuffer)
-        return AudioVoiceState::Pending;
+        return { AudioVoiceState::Pending, 0u };
     if(stream.m_error.load(MemoryOrder::acquire) != AudioError::None)
-        return AudioVoiceState::Stopped;
+        return { AudioVoiceState::Stopped, 0u };
 
     if(length == 0u){
         sampleRate = stream.m_info.sampleRate;
@@ -541,11 +537,11 @@ AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> o
         step = PlaybackStep(sampleRate, pitch);
         if(step == 0u || (pitchRemaining && PlaybackStep(sampleRate, startPitch) == 0u)){
             stream.m_error.store(AudioError::InvalidVoiceParameters, MemoryOrder::release);
-            return AudioVoiceState::Stopped;
+            return { AudioVoiceState::Stopped, 0u };
         }
     }
     if(paused)
-        return AudioVoiceState::Paused;
+        return { AudioVoiceState::Paused, 0u };
 
     u64 read = stream.m_consumed.load(MemoryOrder::relaxed);
     const u32 requested = static_cast<u32>(output.size() / s_AudioChannels);
@@ -569,7 +565,7 @@ AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> o
             report->starvedFrames += requested - frames;
     }
     stream.m_consumed.store(read, MemoryOrder::release);
-    return position == length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
+    return { position == length ? AudioVoiceState::Stopped : AudioVoiceState::Playing, frames };
 }
 
 f32 AudioVoice::currentPitch()const noexcept{
@@ -628,11 +624,11 @@ FOUNDATION_NOINLINE void AudioVoice::mixLoop(const Span<f32> output, AudioGainRa
 }
 
 template<b8 Streaming>
-Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<const f32> source, const u32 capacity, u64& read, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING{
+u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<const f32> source, const u32 capacity, u64& read, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING{
     const u64 end = read + streamFrames;
     const b8 silent = Streaming && __hidden_audio_voice::Silent(*this, envelope);
     const SIMDVectorSingle gains = VectorSet(left, right, left, right);
-    u32 rendered = 0u;
+    const usize total = output.size();
     const u64 rampLimit = pitchRemaining ? __hidden_audio_voice::MaximumStep(*this) : step;
     while(!output.empty() && position < length){
         const u64 fraction = position % s_FrameUnits;
@@ -708,13 +704,11 @@ Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, Audio
                 read += (remaining + fraction) / s_FrameUnits;
             else
                 read += increment / s_FrameUnits + (fraction + increment % s_FrameUnits) / s_FrameUnits;
-            rendered += count;
         }
         advance(increment);
         output = output.subspan(count * s_AudioChannels);
     }
-    if constexpr(Streaming)
-        return rendered;
+    return static_cast<u32>((total - output.size()) / s_AudioChannels);
 }
 
 

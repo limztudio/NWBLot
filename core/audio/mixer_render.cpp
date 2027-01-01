@@ -364,28 +364,34 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame, const b8
         AudioVoiceState::Enum state = AudioVoiceState::Paused;
         const u32 stream = m_slots[index].stream;
         const b8 acoustic = m_acousticsActive && m_acoustics.voices[index].enabled();
-        const b8 bypass = voice.virtualized || voice.paused || (!acoustic && (skipDry || m_dsp.silentInput(voice.bus)));
+        const b8 bypass = voice.virtualized || voice.paused || (!acoustic && (skipDry || voice.muted() || m_dsp.silentInput(voice.bus)));
         const Span<f32> output = bypass ? interleaved : m_dsp.input(voice.bus, interleaved);
         const b8 process = acoustic && !bypass;
         const Span<f32> samples = process ? m_acoustics.scratch(output.size()) : output;
+        u32 rendered = 0u;
         if(stream != s_NoStream){
             AudioStreamLane& lane = m_streams.m_lanes[stream];
             if(!m_selection)
                 voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
             const AudioGainRamp envelope = bypass ? AudioGainRamp{ .target = 0.0f } : gainRamp(index, frame);
-            state = voice.mix(lane, samples, envelope, cache, m_diagnostics.m_active);
+            const auto mixed = voice.mix(lane, samples, envelope, cache, m_diagnostics.m_active);
+            state = mixed.state;
+            rendered = mixed.frames;
             if(m_diagnostics.m_active && state == AudioVoiceState::Stopped && lane.m_error.load(MemoryOrder::acquire) != AudioError::None)
                 ++m_diagnostics.m_active->streamErrors;
         }
         else if(!voice.paused){
-            if(bypass)
+            if(bypass || (!process && voice.gain == 0.0f && m_slots[index].gainAction == s_NoAction))
                 voice.skip(static_cast<u32>(samples.size() / s_AudioChannels));
             else
-                voice.mix(samples, gainRamp(index, frame), cache);
+                rendered = voice.mix(samples, gainRamp(index, frame), cache);
             state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
         }
-        if(process)
-            m_acoustics.route(index, output);
+        if(process){
+            const usize count = state == AudioVoiceState::Stopped ? rendered * s_AudioChannels : output.size();
+            if(count)
+                m_acoustics.route(index, output.first(count));
+        }
         else if(acoustic && voice.virtualized){
             AcousticVoice& lane = m_acoustics.voices[index];
             lane.set(lane.target, true);

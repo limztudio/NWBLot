@@ -57,6 +57,12 @@ struct AudioResampleCache{
 };
 
 struct AudioVoice{
+    struct StreamResult{
+        AudioVoiceState::Enum state;
+        u32 frames;
+    };
+
+
     static constexpr u64 s_FrameUnits = static_cast<u64>(s_AudioSampleRate) << 16u;
 
 
@@ -108,9 +114,10 @@ struct AudioVoice{
 
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
     [[nodiscard]] b8 setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] b8 muted()const noexcept{ return !rampRemaining && left == 0.0f && right == 0.0f; }
     void skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
-    void mix(Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
-    [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] u32 mix(Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] StreamResult mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;
 
 
 private:
@@ -120,7 +127,7 @@ private:
     void mixLoop(Span<f32> output, AudioGainRamp envelope, b8 direct, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
 
     template<b8 Streaming>
-    [[nodiscard]] Conditional_T<Streaming, u32, void> resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
+    u32 resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
 };
 
 

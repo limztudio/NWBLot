@@ -41,6 +41,8 @@ class NwbParticleGroup{
 static_assert(size_of<NwbParticleGroup>() == 64u, "Particle birth and compaction records must occupy four SIMD lanes");
 
 VectorSingle NwbParticleBirthDirection(const u32 seed, const u32 id, const f32 coneCos, const VectorSingle orientation){
+    if(coneCos == 1.0f)
+        return NwbRotateVectorByQuaternion(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), orientation);
     const f32 azimuth = NwbParticleRandom(seed, id, 0u, 0u) * s_ShaderTwoPi;
     const f32 y = 1.0f - NwbParticleRandom(seed, id, 0u, 1u) * (1.0f - coneCos);
     const f32 radius = Sqrt(Max(0.0f, 1.0f - y * y));

@@ -30,6 +30,29 @@ class ParticleBatchPlan{
         this.survivors = 0u;
     }
 
+    public void combineUpdates(){
+        if(this.groups.size() < 2u)
+            return;
+        usize write = 1u;
+        for(usize i = 1u; i < this.groups.size(); ++i){
+            const borrow NwbParticleGroup previous = this.groups[write - 1u];
+            const borrow NwbParticleGroup next = this.groups[i];
+            if(previous.source != u32.max && next.source != u32.max && previous.lifetime == next.lifetime){
+                const u32 offset = next.first - previous.first;
+                if(previous.source + offset == next.source){
+                    if(previous.destination == u32.max && next.destination == u32.max)
+                        continue;
+                    if(previous.destination != u32.max && previous.destination + offset == next.destination)
+                        continue;
+                }
+            }
+            if(write != i)
+                this.groups[write] = next;
+            ++write;
+        }
+        this.groups.resize(write);
+    }
+
 
     public Vector<NwbParticleGroup> groups;
     public Vector<u32> retiredBeforeGroup;

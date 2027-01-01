@@ -244,6 +244,62 @@ void VerifyTrailStartsAtAuthoredSpawn(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
+void VerifyContiguousUpdatesRetainBirthAgesAndFinalEvents(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerProgram<ImpactState, Shake, Impact>(s_GpuImpact));
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuImpact, 1.0f);
+        const Optional<mut ParticleEmitterComponent> settings = test.world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+        ASSERT_TRUE(settings.has_value());
+        settings.value().coneAngle = 0.0f;
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(system.burstAt(emitter, 2u, VectorSingle(1.0f)));
+        ASSERT_TRUE(system.burstAt(emitter, 3u, VectorSingle(10.0f)));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(system.burstAt(emitter, s_WaveTail, VectorSingle(20.0f)));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().gpuParticles, s_WaveTail + 5u);
+        EXPECT_EQ(system.statistics().uploadBytes, size_of<NwbParticleGroup>());
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        EXPECT_EQ(system.statistics().alive, s_WaveTail);
+        EXPECT_EQ(system.statistics().uploadBytes, 2u * size_of<NwbParticleGroup>());
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_EQ(test.world.messageCount<Shake>(), 5u);
+        u32 id = 0u;
+        test.world.consumeMessages<Shake>(lambda[mut id](const Shake hit) -> void{
+            EXPECT_EQ(hit.id, id);
+            EXPECT_EQ(hit.strength, Select(id < 2u, 5.0f, 14.0f));
+            ++id;
+        });
+        EXPECT_EQ(system.statistics().alive, 0u);
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.0f).has_value());
+        ASSERT_EQ(test.world.messageCount<Shake>(), s_WaveTail);
+        test.world.consumeMessages<Shake>(lambda[mut id](const Shake hit) -> void{
+            EXPECT_EQ(hit.id, id);
+            EXPECT_EQ(hit.strength, 24.0f);
+            ++id;
+        });
+        EXPECT_EQ(id, s_WaveTail + 5u);
+        ASSERT_TRUE(system.detachGraphics());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyPositionedGpuBurstsRetainCommittedEvents(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -652,6 +708,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 NWB_ADHD_GTEST(Particles, RejectedQueryDiscardsUncommittedMessages, VerifyRejectedQueryDiscardsUncommittedMessages)
 NWB_ADHD_GTEST(ParticleDispatch, TrailHistorySurvivesDeviceChangesAndRetirement, VerifyTrailHistorySurvivesDeviceChangesAndRetirement)
 NWB_ADHD_GTEST(ParticleDispatch, TrailStartsAtAuthoredSpawn, VerifyTrailStartsAtAuthoredSpawn)
+NWB_ADHD_GTEST(ParticleDispatch, ContiguousUpdatesRetainBirthAgesAndFinalEvents, VerifyContiguousUpdatesRetainBirthAgesAndFinalEvents)
 NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, VerifyPositionedGpuBurstsRetainCommittedEvents)
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
 NWB_ADHD_GTEST(ParticleDispatch, SparseReadbackSurvivesResizeAndExplicitSnapshot, VerifySparseReadbackSurvivesResizeAndExplicitSnapshot)

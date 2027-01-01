@@ -10,6 +10,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyStraightBirthUsesRotatedEmitterAxis(){
+    const VectorSingle rotation(0.0f, 0.0f, 0.70710678f, 0.70710678f);
+    for(u32 id = 0u; id < 32u; ++id){
+        const VectorSingle direction = NwbParticleBirthDirection(17u, id, 1.0f, rotation);
+        EXPECT_NEAR(direction.x, -1.0f, 0.000001f);
+        EXPECT_NEAR(direction.y, 0.0f, 0.000001f);
+        EXPECT_EQ(direction.z, 0.0f);
+        EXPECT_EQ(direction.w, 0.0f);
+    }
+}
+
 void VerifyRetiringLanePreservesEventBeforeCompaction(){
     Array<NwbParticleGroup, 2u> groups;
     groups[0u].lifetime = 0.25f;
@@ -68,6 +79,7 @@ void VerifySecondEmissionCannotOverwriteFirst(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(Particles, StraightBirthUsesRotatedEmitterAxis, VerifyStraightBirthUsesRotatedEmitterAxis)
 NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
 NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)
 NWB_ADHD_GTEST(Particles, SecondEmissionCannotOverwriteFirst, VerifySecondEmissionCannotOverwriteFirst)

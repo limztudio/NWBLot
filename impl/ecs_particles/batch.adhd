@@ -113,6 +113,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             this.clear();
             return true;
         }
+        plan.combineUpdates();
         u32 eventSlots = 0u;
         if(this.m_driver.writesEvents())
             eventSlots = plan.work;

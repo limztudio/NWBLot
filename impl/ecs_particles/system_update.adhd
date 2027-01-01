@@ -369,6 +369,13 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
     usize write = 0u;
     for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
         ParticleCohort cohort = emitter.m_cohorts[i];
+        while(i + 1u < emitter.m_cohorts.size()){
+            const borrow ParticleCohort next = emitter.m_cohorts[i + 1u];
+            if(next.source != cohort.source + cohort.count || next.lifetime != cohort.lifetime || next.remaining != cohort.remaining)
+                break;
+            cohort.count += next.count;
+            ++i;
+        }
         NwbParticleGroup group;
         group.first = plan.work;
         group.source = cohort.source;

@@ -52,6 +52,38 @@ class KeepEveryThird : IParticleResponse<f32, NoParticleEvent>{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyUpdateGroupsFollowContiguousRanges(){
+    ParticleBatchPlan plan;
+    for(u32 i = 0u; i < 12u; ++i){
+        NwbParticleGroup group;
+        group.first = i;
+        if(i < 10u)
+            group.source = i;
+        if(i >= 7u && i < 10u)
+            group.source = i + 3u;
+        group.destination = i;
+        if(i == 3u || i == 4u)
+            group.destination = u32.max;
+        if(i >= 5u)
+            group.destination = i - 2u;
+        if(i >= 8u)
+            group.lifetime = 2.0f;
+        if(i >= 9u)
+            group.destination = i - 1u;
+        plan.groups.push_back(group);
+    }
+    plan.combineUpdates();
+    const Array<u32, 8u> expected(0u, 3u, 5u, 7u, 8u, 9u, 10u, 11u);
+    ASSERT_EQ(plan.groups.size(), expected.size());
+    for(usize i = 0u; i < expected.size(); ++i)
+        EXPECT_EQ(plan.groups[i].first, expected[i]);
+    EXPECT_EQ(plan.groups[1u].destination, u32.max);
+    EXPECT_EQ(plan.groups[2u].destination, 3u);
+    EXPECT_EQ(plan.groups[3u].source, 10u);
+    EXPECT_EQ(plan.groups[4u].lifetime, 2.0f);
+    EXPECT_EQ(plan.groups[6u].source, u32.max);
+}
+
 void VerifyInteractiveRetirementPreservesEventsAndNeighborState(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
@@ -139,9 +171,9 @@ void VerifyInteractiveParallelMotionCompactsStableIds(){
     found.value().speed = 3.0f;
     ASSERT_TRUE(system.burst(handle, 1u));
     for(u32 i = 0u; i < 96u; ++i){
-        ASSERT_TRUE(system.burst(handle, 127u));
+        ASSERT_TRUE(system.burstAt(handle, 127u, VectorSingle(cast<f32>(i + 1u), 0.0f, 0.0f, 1.0f)));
     }
-    ASSERT_TRUE(system.burst(handle, 96u));
+    ASSERT_TRUE(system.burstAt(handle, 96u, VectorSingle(97.0f, 0.0f, 0.0f, 1.0f)));
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
     EXPECT_EQ(found.value().liveCount(), 4096u);
     ASSERT_TRUE(test.world.tick(0.25f).has_value());
@@ -156,7 +188,8 @@ void VerifyInteractiveParallelMotionCompactsStableIds(){
         EXPECT_EQ(snapshot[i].id, i * 3u + 1u);
         EXPECT_EQ(streams[0u].hostTrail[i * 2u].y, 1.75f);
         EXPECT_EQ(streams[0u].hostTrail[i * 2u + 1u].y, 1.0f);
-        EXPECT_EQ(streams[0u].hostTrail[i * 2u + 1u].x, cast<f32>(snapshot[i].id + 2u));
+        const u32 origin = 1u + (snapshot[i].id - 1u) / 127u;
+        EXPECT_EQ(streams[0u].hostTrail[i * 2u + 1u].x, cast<f32>(origin + snapshot[i].id + 2u));
         EXPECT_EQ(snapshot[i].size, 2.0f);
         EXPECT_EQ(snapshot[i].step, 2u);
     }
@@ -690,6 +723,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(Particles, UpdateGroupsFollowContiguousRanges, VerifyUpdateGroupsFollowContiguousRanges)
 NWB_ADHD_GTEST(Particles, InteractiveRetirementPreservesEventsAndNeighborState, VerifyInteractiveRetirementPreservesEventsAndNeighborState)
 NWB_ADHD_GTEST(Particles, InteractiveParallelMotionCompactsStableIds, VerifyInteractiveParallelMotionCompactsStableIds)
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)

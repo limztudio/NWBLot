@@ -243,6 +243,40 @@ void VerifySmokeCameraBoundsCoverProjectedGrid(){
     EXPECT_EQ(crossing.w, 800u);
 }
 
+void VerifySmokeDispatchTracksCoverageAndShadows(){
+    NwbSmokeDomain volume;
+    volume.centerScale.w = 1.0f;
+    volume.sunlight = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+    volume.pixelBounds = u32x4u(17u, 9u, 28u, 22u);
+    NwbSmokeSetScreenWork(100u, 80u, volume);
+    EXPECT_EQ(volume.compositeGroups.x, 4u);
+    EXPECT_EQ(volume.compositeGroups.y, 3u);
+    EXPECT_EQ(volume.compositeGroups.z, 1u);
+    EXPECT_EQ(volume.shadowGroups.x, 13u);
+    EXPECT_EQ(volume.shadowGroups.y, 10u);
+    EXPECT_EQ(volume.blockerGroups.x, 13u);
+    EXPECT_EQ(volume.blockerGroups.y, 10u);
+
+    volume.sunlight.w = -1.0f;
+    NwbSmokeSetScreenWork(100u, 80u, volume);
+    EXPECT_EQ(volume.compositeGroups.x, 4u);
+    EXPECT_EQ(volume.shadowGroups.x, 0u);
+    EXPECT_EQ(volume.blockerGroups.x, 13u);
+    volume.pixelBounds = u32x4u(0u, 0u, 0u, 0u);
+    volume.additional.y = 2u;
+    NwbSmokeSetScreenWork(100u, 80u, volume);
+    EXPECT_EQ(volume.compositeGroups.x, 0u);
+    EXPECT_EQ(volume.shadowGroups.x, 13u);
+    EXPECT_EQ(volume.blockerGroups.x, 0u);
+    EXPECT_GT(volume.centerScale.w, 0.0f);
+
+    volume.additional.y = 0u;
+    NwbSmokeSetScreenWork(100u, 80u, volume);
+    EXPECT_EQ(volume.shadowGroups.x, 0u);
+    EXPECT_EQ(volume.blockerGroups.x, 0u);
+    EXPECT_EQ(volume.centerScale.w, 0.0f);
+}
+
 void VerifySmokeNoiseUsesWorldSpaceAndPreservesColor(){
     NwbSmokeBounds limits;
     limits.low = f32x4(-11.5f);
@@ -566,6 +600,7 @@ void VerifySmokeTransmitsLightAndStopsAtOpaqueDepth(){
 
 
 NWB_ADHD_GTEST(ParticleDraw, SmokeCameraBoundsCoverProjectedGrid, VerifySmokeCameraBoundsCoverProjectedGrid)
+NWB_ADHD_GTEST(ParticleDraw, SmokeDispatchTracksCoverageAndShadows, VerifySmokeDispatchTracksCoverageAndShadows)
 NWB_ADHD_GTEST(ParticleDraw, SmokeNoiseUsesWorldSpaceAndPreservesColor, VerifySmokeNoiseUsesWorldSpaceAndPreservesColor)
 NWB_ADHD_GTEST(ParticleDraw, SmokeBinsRetainPartialMasks, VerifySmokeBinsRetainPartialMasks)
 NWB_ADHD_GTEST(ParticleDraw, SmokeTilesMatchDirectDensityAcrossBatches, VerifySmokeTilesMatchDirectDensityAcrossBatches)

@@ -45,6 +45,7 @@ class ParticleRenderBuffer<T> : NoCopy{
         return graph.importBuffer(this.m_lease.resource.buffer, resource).has_value();
     }
 
+    public BufferHandle buffer()const{ return this.m_lease.resource.buffer; }
     public GpuSpan<T> span()const{ return this.m_lease.resource.handle(); }
 
 

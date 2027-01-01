@@ -11,6 +11,7 @@
 
 static_assert(s_ShaderMaxSceneLights <= 64u, "Smoke shadow selection uses a 64-light mask");
 
+const u32 s_SmokePixelGroupSize = 8u;
 const u32 s_SmokeWidth = 48u;
 const u32 s_SmokeColumns = s_SmokeWidth * s_SmokeWidth;
 const u32 s_SmokeCells = s_SmokeColumns * s_SmokeWidth;
@@ -53,6 +54,9 @@ class NwbSmokeBounds{
 }
 
 class NwbSmokeDomain{
+    public u32x4u compositeGroups = u32x4u(0u, 0u, 1u, 0u);
+    public u32x4u shadowGroups = u32x4u(0u, 0u, 1u, 0u);
+    public u32x4u blockerGroups = u32x4u(0u, 0u, 1u, 0u);
     public f32x4 centerScale = f32x4(0.0f);
     public f32x4 right = f32x4(0.0f);
     public f32x4 up = f32x4(0.0f);
@@ -107,6 +111,30 @@ NwbSmokeDomain NwbSmokeGrid(const NwbSmokeBounds limits, const VectorSingle toLi
 
 b8 NwbSmokeHasPixels(const NwbSmokeDomain volume){
     return volume.pixelBounds.z != 0u && volume.pixelBounds.w != 0u;
+}
+
+u32x4u NwbSmokeScreenGroups(const u32 width, const u32 height){
+    const u32 x = width / s_SmokePixelGroupSize + cast<u32>(width % s_SmokePixelGroupSize != 0u);
+    const u32 y = height / s_SmokePixelGroupSize + cast<u32>(height % s_SmokePixelGroupSize != 0u);
+    return u32x4u(x, y, 1u, 0u);
+}
+
+void NwbSmokeSetScreenWork(const u32 width, const u32 height, mut NwbSmokeDomain volume){
+    const b8 visible = NwbSmokeHasPixels(volume);
+    const b8 casts = volume.sunlight.w >= 0.0f || (volume.additional.x | volume.additional.y) != 0u;
+    if(!visible && !casts){
+        volume = NwbSmokeDomain();
+        return;
+    }
+    const u32x4u screen = NwbSmokeScreenGroups(width, height);
+    const u32x4u empty(0u, 0u, 1u, 0u);
+    volume.compositeGroups = NwbSmokeScreenGroups(volume.pixelBounds.z, volume.pixelBounds.w);
+    volume.shadowGroups = empty;
+    volume.blockerGroups = empty;
+    if(volume.centerScale.w > 0.0f && casts)
+        volume.shadowGroups = screen;
+    if(visible && LengthSq(VectorSingle(volume.sunlight).xyz) > 0.0f)
+        volume.blockerGroups = screen;
 }
 
 u32x4u NwbSmokePixelBounds(const NwbSmokeDomain volume, const MatrixSingle worldToClip, const u32 width, const u32 height){
@@ -227,8 +255,7 @@ void NwbSmokeSetup(const MatrixSingle worldToClip, const u32 width, const u32 he
         }
     }
     volume.pixelBounds = NwbSmokePixelBounds(volume, worldToClip, width, height);
-    if(!NwbSmokeHasPixels(volume) && volume.sunlight.w < 0.0f && (volume.additional.x | volume.additional.y) == 0u)
-        volume = NwbSmokeDomain();
+    NwbSmokeSetScreenWork(width, height, volume);
     domains[0u] = volume;
 }
 
@@ -431,14 +458,16 @@ void NwbSmokeAccumulate(const u32 firstPuff, const u32 blocks, const VectorSingl
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel]
-void NwbSmokeBlockers(const u32 first, const GpuSpan<NwbSmokeDomain> domains, const GpuTexture2D<f32x4> depth, const GpuTexture2D<f32x4> positions, mut GpuSpan<u32> blockers){
+[gpu_kernel(s_SmokePixelGroupSize, s_SmokePixelGroupSize)]
+void NwbSmokeBlockers(const GpuSpan<NwbSmokeDomain> domains, const GpuTexture2D<f32x4> depth, const GpuTexture2D<f32x4> positions, mut GpuSpan<u32> blockers){
     const NwbSmokeDomain volume = domains[0u];
     if(!NwbSmokeHasPixels(volume) || LengthSq(VectorSingle(volume.sunlight).xyz) <= 0.0f)
         return;
-    const u32 i = first + GpuIndex();
+    const u32x2u lane = GpuIndex2();
     const u32x2u dims = depth.getDimensions();
-    const i32x3u pixel(cast<i32>(i % dims.x), cast<i32>(i / dims.x), 0);
+    if(lane.x >= dims.x || lane.y >= dims.y)
+        return;
+    const i32x3u pixel(cast<i32>(lane.x), cast<i32>(lane.y), 0);
     if(depth.load(pixel).x >= s_SceneBackgroundDepth)
         return;
     const VectorSingle local = NwbSmokeProject(volume, VectorSingle(positions.load(pixel)));
@@ -616,9 +645,8 @@ void NwbSmokeIlluminate(const GpuSpan<NwbSmokeDomain> domains, const GpuBuffer<N
     }
 }
 
-[gpu_kernel]
+[gpu_kernel(s_SmokePixelGroupSize, s_SmokePixelGroupSize)]
 void NwbSmokeCast(
-    const u32 first,
     const GpuSpan<NwbSmokeDomain> domains,
     const GpuTexture2D<f32x4> depth,
     const GpuTexture2D<f32x4> positions,
@@ -634,10 +662,12 @@ void NwbSmokeCast(
     const b8 hasKey = slot >= 0.0f && slot < layers;
     if(volume.centerScale.w <= 0.0f || (!hasKey && (volume.additional.x | volume.additional.y) == 0u))
         return;
-    const u32 index = first + GpuIndex();
+    const u32x2u lane = GpuIndex2();
     const u32x2u dims = depth.getDimensions();
-    const u32 x = index % dims.x;
-    const u32 y = index / dims.x;
+    const u32 x = lane.x;
+    const u32 y = lane.y;
+    if(x >= dims.x || y >= dims.y)
+        return;
     const i32x3u pixel(cast<i32>(x), cast<i32>(y), 0);
     if(depth.load(pixel).x >= s_SceneBackgroundDepth)
         return;
@@ -697,9 +727,8 @@ void NwbSmokeCast(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel]
+[gpu_kernel(s_SmokePixelGroupSize, s_SmokePixelGroupSize)]
 void NwbSmokeComposite(
-    const u32 first,
     const MatrixSingle clipToWorld,
     const GpuSpan<NwbSmokeDomain> domains,
     const GpuTexture2D<f32x4> depth,
@@ -709,12 +738,12 @@ void NwbSmokeComposite(
     mut GpuRWTexture2D<f32x4> composite
 ){
     const NwbSmokeDomain volume = domains[0u];
-    const u32 i = first + GpuIndex();
+    const u32x2u lane = GpuIndex2();
     const u32x4u bounds = volume.pixelBounds;
-    if(i >= bounds.z * bounds.w)
+    if(lane.x >= bounds.z || lane.y >= bounds.w)
         return;
     const u32x2u dims = depth.getDimensions();
-    const u32x2u pixel(bounds.x + i % bounds.z, bounds.y + i / bounds.z);
+    const u32x2u pixel(bounds.x + lane.x, bounds.y + lane.y);
     const i32x3u texel(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle uv = VectorSingle((cast<f32>(pixel.x) + 0.5f) / cast<f32>(dims.x), (cast<f32>(pixel.y) + 0.5f) / cast<f32>(dims.y), 0.0f, 0.0f);
     const VectorSingle ndc = NwbUvToNdc(uv);

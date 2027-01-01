@@ -10,6 +10,7 @@
 
 
 const u32 s_SmokePuffsPerBatch = 65536u;
+const u32 s_SmokeMaxScreenExtent = 65535u * s_SmokePixelGroupSize;
 static_assert(s_SmokePuffsPerBatch % s_SmokeMaskWidth == 0u && (s_SmokePuffsPerBatch / s_SmokeMaskWidth) * s_SmokeTiles < s_ParticleMaxBatchWork, "Smoke masks must fit in a single clear dispatch");
 static_assert(s_ParticleMaxBatchWork <= s_SmokeColumns * s_SmokeColumns, "The smoke preparation dispatch must cover all bounds");
 
@@ -114,7 +115,7 @@ Expected<GpuTaskId> BuildParticleSmoke(
             return MakeUnexpected(Failure());
         count += stream.count;
     }
-    if(count == 0u || resources.width == 0u || resources.height == 0u || resources.width > u32.max / resources.height)
+    if(count == 0u || resources.width == 0u || resources.height == 0u || resources.width > s_SmokeMaxScreenExtent || resources.height > s_SmokeMaxScreenExtent)
         return MakeUnexpected(Failure());
     if(!resources.sceneShadingConstant.valid() || !resources.lightList.valid() || !resources.depthTexture.valid() || !resources.worldPositionTexture.valid() || !resources.shadowVisibilityStorage.valid() || !resources.linearSampler.valid())
         return MakeUnexpected(Failure());
@@ -171,14 +172,8 @@ Expected<GpuTaskId> BuildParticleSmoke(
         else if(!GpuGraphDispatch(batch, NwbSmokeAccumulate, s_SmokeCells, first, blocks, VectorSingle(frame.phaseFrequency), strength, frame.volume.span(), frame.puffs.span(), frame.masks.span(), frame.density.span()))
             return MakeUnexpected(Failure());
     }
-    const u32 pixels = resources.width * resources.height;
-    u32 firstPixel = 0u;
-    while(firstPixel < pixels){
-        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
-        if(!GpuGraphDispatch(batch, NwbSmokeBlockers, work, firstPixel, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.blockers.span()))
-            return MakeUnexpected(Failure());
-        firstPixel += work;
-    }
+    if(!GpuGraphDispatchIndirect(batch, NwbSmokeBlockers, frame.volume.buffer(), offset_of<NwbSmokeDomain>(blockerGroups), frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.blockers.span()))
+        return MakeUnexpected(Failure());
     if(!GpuGraphDispatch(batch, NwbSmokeIlluminate, s_SmokeSliceJobs, frame.volume.span(), resources.lightList, frame.blockers.span(), frame.density.span(), frame.medium.writable(), frame.sunlight.writable()))
         return MakeUnexpected(Failure());
     return batch.finish();
@@ -190,19 +185,11 @@ Expected<GpuTaskId> CastParticleSmoke(const GpuTaskId dependency, const Renderer
     desc.setIdentity(s_SmokeCastTask).setMarkerLabel("Cast smoke shadows").setDependencies(dependencies);
     GpuGraphComputePass pass(desc, graph, graphics, kernels);
     TrackParticlePass(pass, frame.readers, graphics.getDevice());
-    GpuGraphComputeBatch batch(pass);
-    const u32 pixels = resources.width * resources.height;
-    u32 firstPixel = 0u;
-    while(firstPixel < pixels){
-        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
-        if(!GpuGraphDispatch(batch, NwbSmokeCast, work, firstPixel,
-            frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.sunlight.sampled(), frame.medium.sampled(),
-            resources.lightList, resources.linearSampler, resources.shadowVisibilityStorage
-        ))
-            return MakeUnexpected(Failure());
-        firstPixel += work;
-    }
-    const auto castTask = batch.finish();
+    const auto castTask = GpuGraphDispatchIndirect(
+        pass, NwbSmokeCast, frame.volume.buffer(), offset_of<NwbSmokeDomain>(shadowGroups),
+        frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.sunlight.sampled(), frame.medium.sampled(),
+        resources.lightList, resources.linearSampler, resources.shadowVisibilityStorage
+    );
     if(!castTask.has_value())
         return MakeUnexpected(Failure());
     frame.prepared = true;
@@ -218,17 +205,11 @@ Expected<GpuTaskId> CompositeParticleSmoke(const GpuTaskId dependency, const Ren
     desc.setIdentity(s_SmokeCompositeTask).setMarkerLabel("Integrate smoke").setDependencies(dependencies);
     GpuGraphComputePass pass(desc, graph, graphics, kernels);
     TrackParticlePass(pass, frame.readers, graphics.getDevice());
-    GpuGraphComputeBatch batch(pass);
-    const u32 pixels = resources.width * resources.height;
     const MatrixSingle inverse(resources.viewState.clipToWorld);
-    u32 firstPixel = 0u;
-    while(firstPixel < pixels){
-        const u32 work = Min(pixels - firstPixel, s_ParticleMaxBatchWork);
-        if(!GpuGraphDispatch(batch, NwbSmokeComposite, work, firstPixel, inverse, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.medium.sampled(), resources.linearSampler, resources.compositeColorStorage))
-            return MakeUnexpected(Failure());
-        firstPixel += work;
-    }
-    return batch.finish();
+    return GpuGraphDispatchIndirect(
+        pass, NwbSmokeComposite, frame.volume.buffer(), offset_of<NwbSmokeDomain>(compositeGroups),
+        inverse, frame.volume.span(), resources.depthTexture, resources.worldPositionTexture, frame.medium.sampled(), resources.linearSampler, resources.compositeColorStorage
+    );
 }
 
 

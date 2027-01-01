@@ -176,8 +176,8 @@ void VerifyDirectReadbackThresholdForCameraShake(){
     EXPECT_FALSE(sparks.wantsDevice(plan, false));
     ++plan.work;
     EXPECT_TRUE(sparks.wantsDevice(plan, false));
-    plan.trailSegments = 16u;
-    plan.survivors = s_ParticleDirectEventDispatchWork / 6u;
+    plan.trailSegments = 15u;
+    plan.survivors = s_ParticleDirectEventDispatchWork / 4u - 1u;
     plan.work = plan.survivors;
     EXPECT_FALSE(sparks.wantsDevice(plan, false));
     ++plan.survivors;

@@ -88,6 +88,7 @@ void VerifyCpuTrailWorkUsesSurvivingHistory(){
     EXPECT_FALSE(UseParticleWorkers(plan, false));
     EXPECT_TRUE(UseParticleWorkers(plan, true));
     plan.trailSegments = s_ParticleMaxTrailSegments;
+    plan.survivors = DivideUp(s_ParticleParallelTrailPoints, s_ParticleMaxTrailSegments);
     EXPECT_TRUE(UseParticleWorkers(plan, false));
     --plan.survivors;
     EXPECT_FALSE(UseParticleWorkers(plan, false));

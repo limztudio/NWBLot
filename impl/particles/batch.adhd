@@ -13,15 +13,14 @@ const u32 s_ParticleCpuChunk = 128u;
 const u32 s_ParticleParallelWork = 2048u;
 const u32 s_ParticleParallelSpawnWork = 4096u;
 const u32 s_ParticleParallelUpdateWork = 10240u;
-const u32 s_ParticleParallelTrailPointsPerUpdate = 8u;
+const u32 s_ParticleParallelTrailPoints = 40960u;
 const u32 s_ParticleDrawDispatchWork = 6144u;
 const u32 s_ParticleEventDrawDispatchWork = 8192u;
 const u32 s_ParticleDispatchWork = 48000u;
 const u32 s_ParticleEventDispatchWork = 64000u;
 const u32 s_ParticleDirectEventDispatchWork = 56000u;
 const usize s_ParticleDirectEventBytes = 8u;
-const u32 s_ParticleTrailPointsPerUpdate = 4u;
-const u32 s_ParticleTrailReadLimit = 4u;
+const u32 s_ParticleTrailPointsPerUpdate = 5u;
 const u32 s_ParticleTrailPointsPerSprite = 4u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
 const u32 s_ParticleMaxTrailSegments = 32u;
@@ -295,7 +294,7 @@ b8 UseParticleWorkers(const ParticleBatchPlan plan, const b8 interactive){
     if(group.source == u32.max && (group.coneCos != 1.0f || plan.work >= s_ParticleParallelSpawnWork))
         return true;
     const u32 history = plan.survivors * plan.trailSegments;
-    return plan.work + history / s_ParticleParallelTrailPointsPerUpdate >= s_ParticleParallelUpdateWork;
+    return plan.work >= s_ParticleParallelUpdateWork || history >= s_ParticleParallelTrailPoints;
 }
 
 void RunParticleCpu<S, E, Program : IParticleProgram<S, E>>(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers){

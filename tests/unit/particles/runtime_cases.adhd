@@ -562,13 +562,13 @@ void VerifyDrawDemandChangesDispatchEligibility(){
     EXPECT_FALSE(impacts.wantsDevice(plan, false));
 
     plan.trailSegments = 1u;
-    plan.work = s_ParticleDispatchWork * 4u / 5u;
+    plan.work = s_ParticleDispatchWork * 5u / 6u;
     plan.survivors = plan.work - 1u;
     EXPECT_FALSE(batch.wantsDevice(plan, false));
     plan.survivors = plan.work;
     EXPECT_TRUE(batch.wantsDevice(plan, false));
 
-    plan.trailSegments = 8u;
+    plan.trailSegments = 15u;
     plan.work = s_ParticleDispatchWork / 4u;
     plan.survivors = plan.work - 1u;
     EXPECT_FALSE(batch.wantsDevice(plan, false));

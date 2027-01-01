@@ -179,7 +179,7 @@ The [component codec](../impl/assets_particles/runtime.adhd) stores only these s
 
 The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and update functions on both processors. On the CPU, each worker locates its first group once and walks the following groups in order. A single contiguous group can update particles and state in place when all slots survive unchanged. Each worker also shifts trail points in place if they are packed by particle and the trail length stays the same. Births, compaction and interactive responses use separate output buffers. Trail length and layout changes use a separate history buffer.
 
-The CPU keeps fewer than 2,048 particles on one thread. Above that minimum, ordinary updates can use workers at 10,240 units of work, counting each particle and one additional unit for every eight trail points. Straight births can also use workers at 4,096 particles. Cone births, interactive programs and batches containing several groups qualify at 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.
+The CPU keeps fewer than 2,048 particles on one thread. Above that minimum, ordinary updates can use workers at 10,240 particles or 40,960 surviving trail points. Straight births can also use workers at 4,096 particles. Cone births, interactive programs and batches containing several groups qualify at 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.
 
 | Work in one program | Updates | Surviving sprites with a draw consumer |
 | --- | ---: | ---: |
@@ -187,7 +187,7 @@ The CPU keeps fewer than 2,048 particles on one thread. Above that minimum, ordi
 | Direct readback with events up to 8 bytes and no live CPU particles | 56,000 | 8,192 |
 | Other event programs | 64,000 | 8,192 |
 
-Reaching either threshold makes a fresh batch eligible for automatic dispatch. Batches with live CPU particles use the higher event threshold to account for uploading their state and trails. Trail history adds work on both paths. For each surviving trail the simulation estimate counts the points written and up to four retained points read. Every four of these point operations add one update. For drawing, every four points written add one sprite. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
+Reaching either threshold makes a fresh batch eligible for automatic dispatch. Batches with live CPU particles use the higher event threshold to account for uploading their state and trails. The scheduler counts one extra update per five trail points and one extra sprite per four trail points. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
 
 The subsystem detects the renderer. In a manually managed world, collecting draw streams signals demand for the next positive step. A custom renderer can call `expectDraw()` before a tick to include the first frame. These signals let the system account for the cost of uploading CPU sprites. A burst attachment alone adds no readback cost.
 

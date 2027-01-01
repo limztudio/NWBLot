@@ -24,7 +24,6 @@ enum<u8> Workload{
     Spatial,
     Silent,
     Ramp,
-    Pitch,
     Fragmented,
     Envelope,
     Stream,
@@ -49,6 +48,7 @@ class Scenario{
     public u32 capacity = 64u;
     public u32 limit = 0u;
     public u32 clipFrames = s_SourceFrames;
+    public u32 pitchFrames = 0u;
 
 
     public Scenario(const StringView label, const Workload mode, const u32 voices, const u32 channels, const u32 rate){
@@ -78,6 +78,8 @@ class AudioWorkload{
         config.maxVoices = spec.capacity;
         config.maxRenderedVoices = spec.limit;
         config.commandCapacity = Max(config.commandCapacity, spec.capacity);
+        if(spec.pitchFrames != 0u || spec.mode == Workload::Ramp || spec.mode == Workload::Envelope)
+            config.commandCapacity = Max(config.commandCapacity, 2u * spec.voices);
         config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
         if(!this.renderer.start(config).has_value())
             return false;
@@ -178,21 +180,21 @@ class AudioWorkload{
             if(!mixer.serviceStreams(this.tasks).has_value())
                 return false;
         }
-        else if(spec.mode == Workload::Timeline){
+        if(spec.mode == Workload::Timeline){
             const u64 now = mixer.sampleClock();
             for(u32 i = 1u; i < 64u; ++i){
                 if(!mixer.setBusGainAt(0u, 0.5f + cast<f32>(i % 2u) * 0.5f, now + i * 4u).has_value())
                     return false;
             }
         }
-        else if(spec.mode == Workload::Ramp || spec.mode == Workload::Pitch){
+        else if(spec.mode == Workload::Ramp || spec.pitchFrames != 0u){
             AudioVoiceMix mix;
             mix.volume = 0.0625f;
             mix.pan = cast<f32>(this.block % 2u) - 0.5f;
             u32 frames = 64u;
-            if(spec.mode == Workload::Pitch){
+            if(spec.pitchFrames != 0u){
                 mix.pitch = 0.75f + cast<f32>(this.block % 2u) * 0.5f;
-                frames = s_AudioBlockFrames;
+                frames = spec.pitchFrames;
             }
             for(u32 i = 0u; i < spec.voices; ++i){
                 if(!mixer.setMix(this.voices[i], mix, frames).has_value())
@@ -318,7 +320,19 @@ i32 RunConsole(const ConsoleArguments args){
     Scenario dense("dense", Workload::Resident, 512u, 2u, s_AudioSampleRate);
     dense.capacity = dense.voices;
 
-    const Array<Scenario, 31u> cases = Array<Scenario, 31u>(
+    Scenario pitch("pitch", Workload::Resident, 64u, 2u, s_AudioSampleRate);
+    pitch.pitchFrames = s_AudioBlockFrames;
+    Scenario shortPitch("shortPitch", Workload::Resident, 64u, 2u, s_AudioSampleRate);
+    shortPitch.pitchFrames = 17u;
+    Scenario limitedPitch("limitedPitch", Workload::Resident, 512u, 2u, s_AudioSampleRate);
+    limitedPitch.capacity = limitedPitch.voices;
+    limitedPitch.limit = 32u;
+    limitedPitch.pitchFrames = s_AudioBlockFrames;
+    Scenario streamPitch("streamPitch", Workload::Stream, 8u, 2u, 44100u);
+    streamPitch.limit = 1u;
+    streamPitch.pitchFrames = s_AudioBlockFrames;
+
+    const Array<Scenario, 34u> cases = Array<Scenario, 34u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -339,7 +353,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("filter", Workload::Filter, 1u, 2u, s_AudioSampleRate),
         Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
         Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
-        Scenario("pitch", Workload::Pitch, 64u, 2u, s_AudioSampleRate),
+        pitch, shortPitch, limitedPitch, streamPitch,
         Scenario("streamMono", Workload::Stream, 8u, 1u, s_AudioSampleRate),
         sparse, limited, churn, burst, collect, fragmented, tiny, shortLoop, dense
     );

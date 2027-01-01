@@ -857,6 +857,7 @@ Compare builds on the same machine with the same configuration. Alternate the ex
 * `mono`, `stereo`, `spatial`, `silent`, `upsample` and `downsample` mix 64 looping voices. `tiny` and `shortLoop` exercise frequent wraps. `idle`, `single` and `dense` use zero, one and 512 voices respectively. `ramp`, `envelope` and `pitch` include submitting controls for all 64 voices each block.
 * `stream`, `streamMono` and `stream441` include synchronous refills of eight in-memory decoder rings. These cases measure mixing and refill CPU time without disk access or a device.
 * `sparse` keeps four voices in a 4,096-voice mixer. `collect` adds collection each block. `fragmented` keeps the last four slots occupied after the other voices finish. `churn` starts and collects 32 short sounds per block. `burst` fills the mixer with 4,096 one-frame sounds per block. `limited` selects 32 of 512 voices.
+* `shortPitch` retargets all 64 voices over 17 frames. `limitedPitch` changes the pitch of 512 voices with 32 render slots. `streamPitch` changes eight 44.1 kHz streams with one render slot. These exercise pitch automation before and after a ramp ends, including virtual voices.
 * `timeline` splits each block at 63 bus automation points. `buses`, `meters`, `acoustic` and the individual effects exercise routing, diagnostics and processing.
 
 Use live output statistics to check device underruns, scheduling and refill deadlines.

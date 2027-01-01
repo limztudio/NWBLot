@@ -23,6 +23,7 @@ namespace __hidden_audio_voice{
 
 
 inline constexpr f32 s_InverseFrameUnits = 1.0f / static_cast<f32>(AudioVoice::s_FrameUnits);
+inline constexpr u64 s_MaxBatchStep = Limit<u64>::s_Max / (s_AudioBlockFrames + 1u);
 
 
 struct GainPairs{
@@ -161,27 +162,50 @@ FOUNDATION_INLINE void MixDirect(AudioVoice& voice, const Span<const f32> sample
         MixDirect<2u, false>(voice, samples, frames, cursor, output, envelope);
 }
 
-void PitchSteps(AudioVoice& voice, const Span<u64> steps)noexcept{
+FOUNDATION_INLINE u64 MaximumStep(const AudioVoice& voice)noexcept{
+    return Max(voice.step, AudioVoice::PlaybackStep(voice.sampleRate, voice.startPitch));
+}
+
+template<b8 Skip>
+Conditional_T<Skip, u64, void> PitchSteps(AudioVoice& voice, const u32 count, const Span<u64> steps = {})noexcept{
     const SIMDVectorDouble start = VectorDoubleReplicate(voice.startPitch);
     const SIMDVectorDouble target = VectorDoubleReplicate(voice.pitch);
+    const b8 binaryDuration = (voice.pitchFrames & (voice.pitchFrames - 1u)) == 0u;
     const SIMDVectorDouble duration = VectorDoubleReplicate(voice.pitchFrames);
+    const SIMDVectorDouble scale = binaryDuration ? VectorDoubleDivide(VectorDoubleReplicate(1.0), duration) : duration;
     const SIMDVectorDouble rate = VectorDoubleReplicate(static_cast<f64>(voice.sampleRate) * 0x1p16);
     const f64 first = static_cast<f64>(voice.pitchRemaining) - 1.0;
     SIMDVectorDouble remaining = VectorDoubleSet(first, first - 1.0, first - 2.0, first - 3.0);
-    for(usize i = 0u; i < steps.size(); i += 4u){
-        const SIMDVectorDouble weight = VectorDoubleDivide(VectorDoubleMax(remaining, VectorDoubleZero()), duration);
+    u64 distance = 0u;
+    for(u32 i = 0u; i < count; i += 4u){
+        const SIMDVectorDouble time = VectorDoubleMax(remaining, VectorDoubleZero());
+        const SIMDVectorDouble weight = binaryDuration ? VectorDoubleMultiply(time, scale) : VectorDoubleDivide(time, scale);
         const SIMDVectorDouble ramp = VectorDoubleMultiplyAdd(start, weight, VectorDoubleMultiply(target, VectorDoubleSubtract(VectorDoubleReplicate(1.0), weight)));
         const SIMDVectorDouble pitches = ConvertVectorSingleToDouble(ConvertVectorDoubleToSingle(ramp));
         const SIMDVectorDouble units = VectorDoubleAdd(VectorDoubleMultiply(rate, pitches), VectorDoubleReplicate(0.5));
-        steps[i] = static_cast<i64>(VectorDoubleGetX(units));
-        steps[i + 1u] = static_cast<i64>(VectorDoubleGetY(units));
-        if(i + 2u < steps.size()){
-            steps[i + 2u] = static_cast<i64>(VectorDoubleGetZ(units));
-            steps[i + 3u] = static_cast<i64>(VectorDoubleGetW(units));
+        const i64 a = static_cast<i64>(VectorDoubleGetX(units));
+        const i64 b = static_cast<i64>(VectorDoubleGetY(units));
+        if constexpr(Skip)
+            distance += static_cast<u64>(a + b);
+        else{
+            steps[i] = a;
+            steps[i + 1u] = b;
+        }
+        if(i + 2u < count){
+            const i64 c = static_cast<i64>(VectorDoubleGetZ(units));
+            const i64 d = static_cast<i64>(VectorDoubleGetW(units));
+            if constexpr(Skip)
+                distance += static_cast<u64>(c + d);
+            else{
+                steps[i + 2u] = c;
+                steps[i + 3u] = d;
+            }
         }
         remaining = VectorDoubleSubtract(remaining, VectorDoubleReplicate(4.0));
     }
-    voice.pitchRemaining -= Min(voice.pitchRemaining, static_cast<u32>(steps.size()));
+    voice.pitchRemaining -= count;
+    if constexpr(Skip)
+        return distance;
 }
 
 template<usize Channels>
@@ -256,7 +280,7 @@ u64 ResampleSpan(AudioVoice& voice, const Span<const f32> source, const Span<f32
     Span<u64> steps;
     if constexpr(Varying){
         steps = { storage.data(), output.size() / s_AudioChannels };
-        PitchSteps(voice, steps);
+        PitchSteps<false>(voice, static_cast<u32>(steps.size()), steps);
     }
     if(voice.channels == 1u)
         return ResamplePairs<1u, Varying>(voice, source, output, phase, envelope, steps);
@@ -334,12 +358,22 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB
     if(__hidden_audio_voice::Silent(*this, envelope)){
         u32 frames = static_cast<u32>(output.size() / s_AudioChannels);
         rampRemaining -= Min(rampRemaining, frames);
+        while(pitchRemaining && frames && position < length){
+            if(pitchRemaining > 1u && frames > 1u && __hidden_audio_voice::MaximumStep(*this) <= __hidden_audio_voice::s_MaxBatchStep){
+                const u32 count = Min(Min(frames, pitchRemaining), s_AudioBlockFrames) & ~1u;
+                advance(__hidden_audio_voice::PitchSteps<true>(*this, count));
+                frames -= count;
+                continue;
+            }
+            advance(nextStep());
+            --frames;
+        }
         while(frames && position < length){
-            if(!pitchRemaining && step <= Limit<u64>::s_Max / frames){
+            if(step <= Limit<u64>::s_Max / frames){
                 advance(step * frames);
                 break;
             }
-            advance(nextStep());
+            advance(step);
             --frames;
         }
         return;
@@ -465,7 +499,7 @@ Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, Audio
     const b8 silent = Streaming && __hidden_audio_voice::Silent(*this, envelope);
     const SIMDVectorSingle gains = VectorSet(left, right, left, right);
     u32 rendered = 0u;
-    const u64 largestStep = pitchRemaining ? Max(step, PlaybackStep(sampleRate, startPitch)) : step;
+    const u64 rampLimit = pitchRemaining ? __hidden_audio_voice::MaximumStep(*this) : step;
     while(!output.empty() && position < length){
         const u64 fraction = position % s_FrameUnits;
         const u64 remaining = length - position;
@@ -482,9 +516,11 @@ Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, Audio
         }
 
         u32 count = 0u;
-        if((!silent || !pitchRemaining) && contiguous > 1u && output.size() >= 4u && largestStep <= Limit<u64>::s_Max / (s_AudioBlockFrames + 1u)){
+        const u64 largestStep = pitchRemaining ? rampLimit : step;
+        if(contiguous > 1u && output.size() >= 4u && largestStep <= __hidden_audio_voice::s_MaxBatchStep){
             const u64 available = (contiguous - 1u) * s_FrameUnits - fraction;
-            const u64 limit = Min<usize>(output.size() / s_AudioChannels, s_AudioBlockFrames);
+            const u32 span = pitchRemaining ? Min(pitchRemaining, s_AudioBlockFrames) : s_AudioBlockFrames;
+            const u64 limit = Min<usize>(output.size() / s_AudioChannels, span);
             const u64 frames = Min<u64>(limit, 1u + (available - 1u) / largestStep);
             count = static_cast<u32>(frames) & ~1u;
         }
@@ -492,7 +528,10 @@ Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, Audio
         u64 increment;
         if(silent){
             count = Max(count, 1u);
-            increment = count > 1u ? count * step : nextStep();
+            if(count == 1u)
+                increment = nextStep();
+            else
+                increment = pitchRemaining ? __hidden_audio_voice::PitchSteps<true>(*this, count) : count * step;
             rampRemaining -= Min(rampRemaining, count);
         }
         else if(count){

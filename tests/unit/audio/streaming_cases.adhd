@@ -1309,6 +1309,62 @@ void VerifyAudioStreaming_RecyclingAHighStreamSlotAsResidentNeverRefillsItsForme
     EXPECT_EQ(mixer.serviceStreams(tasks).value(), 0u);
 }
 
+void VerifyAudioStreaming_MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining(){
+    Array<f32, 61u> samples;
+    for(usize i = 0u; i < samples.size(); ++i)
+        samples[i] = cast<f32>(i) / 64.0f - 0.5f;
+    const auto clip = CreateAudioClip(Span<f32>(samples), 44100u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    CpuTaskScheduler tasks(0u);
+    AudioRenderer stream;
+    AudioRenderer reference;
+    ASSERT_TRUE(stream.start().has_value() && reference.start().has_value());
+    mut AudioMixer mixer = stream.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    config.bufferFrames = 47u;
+    config.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(config);
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.startFrame = 41u;
+    params.looping = true;
+    const auto resident = reference.mixer().play(clip.value(), params);
+    params.volume = 0.0f;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value() && resident.has_value());
+
+    AudioVoiceMix mix;
+    mix.pitch = 1.375f;
+    ASSERT_TRUE(reference.mixer().setMix(resident.value(), mix, 17u).has_value());
+    mix.volume = 0.0f;
+    ASSERT_TRUE(mixer.setMix(voice.value(), mix, 17u).has_value());
+
+    Array<f32, 26u> actual;
+    Array<f32, 2u> expected;
+    mut Span<f32> output(actual.data(), actual.size());
+    mut Span<f32> frame(expected.data(), expected.size());
+    for(u32 block = 0u; block < 5u; ++block){
+        if(block == 2u)
+            ASSERT_TRUE(mixer.setVolume(voice.value(), 1.0f).has_value());
+        ASSERT_TRUE(mixer.serviceStreams(tasks).has_value());
+        ASSERT_TRUE(stream.render(output).has_value());
+        for(usize i = 0u; i < actual.size(); i += 2u){
+            ASSERT_TRUE(reference.render(frame).has_value());
+            if(block < 2u){
+                ASSERT_EQ(actual[i], 0.0f);
+                ASSERT_EQ(actual[i + 1u], 0.0f);
+            }
+            else{
+                ASSERT_EQ(actual[i], expected[0u]);
+                ASSERT_EQ(actual[i + 1u], expected[1u]);
+            }
+        }
+        EXPECT_EQ(mixer.snapshot(voice.value()).value().sourceFrame, reference.mixer().snapshot(resident.value()).value().sourceFrame);
+    }
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 0ul);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1338,6 +1394,7 @@ NWB_ADHD_GTEST(AudioStreaming, ScheduledStreamsPrebufferWithoutAdvancingAndSeekI
 NWB_ADHD_GTEST(AudioStreaming, ScheduledStopExpiresEvenWhenTheStreamNeverBecomesReady, VerifyAudioStreaming_ScheduledStopExpiresEvenWhenTheStreamNeverBecomesReady)
 NWB_ADHD_GTEST(AudioStreaming, OddRingWrapSplitsOverlappingFadesAndLoopExitStopsBeforePrefetchedAudio, VerifyAudioStreaming_OddRingWrapSplitsOverlappingFadesAndLoopExitStopsBeforePrefetchedAudio)
 NWB_ADHD_GTEST(AudioStreaming, RecyclingAHighStreamSlotAsResidentNeverRefillsItsFormerLane, VerifyAudioStreaming_RecyclingAHighStreamSlotAsResidentNeverRefillsItsFormerLane)
+NWB_ADHD_GTEST(AudioStreaming, MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining, VerifyAudioStreaming_MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

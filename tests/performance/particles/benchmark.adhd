@@ -173,7 +173,7 @@ void MeasureParticleDispatch(){
         CompiledTestShaderLibrary shaders("benchmark");
         GpuKernelPipelineCache cache(fixture.graphics());
         ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
-        const Array<u32, 15u> sizes(8u, 256u, 1024u, 2047u, 2048u, 3072u, 4096u, 8191u, 8192u, 10240u, 12287u, 12288u, 16384u, 65536u, 262144u);
+        const Array<u32, 22u> sizes(8u, 256u, 1024u, 2047u, 2048u, 3072u, 4095u, 4096u, 6144u, 8191u, 8192u, 10240u, 12287u, 12288u, 16384u, 24576u, 32768u, 49151u, 49152u, 65535u, 65536u, 262144u);
         const Array<u32, 3u> intervals(0u, 64u, 1u);
         for(const u32 interval : intervals){
             for(const u32 count : sizes){
@@ -181,7 +181,7 @@ void MeasureParticleDispatch(){
                 MeasureParticleBatch(count, interval, 0u, true, fixture.graphics(), cache);
             }
         }
-        const Array<u32, 4u> trailSizes(2048u, 8192u, 16384u, 65536u);
+        const Array<u32, 7u> trailSizes(2048u, 4096u, 8192u, 12288u, 16384u, 24576u, 65536u);
         const Array<u32, 2u> lengths(4u, 16u);
         for(const u32 segments : lengths){
             for(const u32 interval : intervals){

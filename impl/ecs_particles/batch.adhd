@@ -99,11 +99,12 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             return false;
         if(this.m_gpu.valid() && this.m_gpu.deref().current().count > 0u)
             return true;
-        if(drawRequested && plan.survivors >= s_ParticleDrawDispatchWork)
-            return true;
+        const u32 trailPoints = plan.survivors * plan.trailSegments;
+        const u32 updates = plan.work + trailPoints / s_ParticleTrailPointsPerUpdate;
+        const u32 sprites = plan.survivors + trailPoints / s_ParticleTrailPointsPerSprite;
         if(this.m_driver.writesEvents())
-            return plan.work >= s_ParticleEventDispatchWork;
-        return plan.work >= s_ParticleDispatchWork;
+            return updates >= s_ParticleEventDispatchWork || (drawRequested && sprites >= s_ParticleEventDrawDispatchWork);
+        return updates >= s_ParticleDispatchWork || (drawRequested && sprites >= s_ParticleDrawDispatchWork);
     }
 
     public b8 advance(mut World world, mut ParticleBatchPlan plan, const f32 dt, const Optional<mut ParticleCompute> compute, mut ParticleStatistics stats)override{

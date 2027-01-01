@@ -181,11 +181,12 @@ The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and up
 
 The CPU splits ordinary updates across workers from 8,192 particles. Straight births and trails can split from 4,096. Cone births, interactive programs and batches containing several groups can split from 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.
 
-| Work in one program | Automatic dispatch starts at |
-| --- | --- |
-| Motion only | 8,192 updates |
-| Simulation with event readback | 12,288 updates |
-| Either program with a draw consumer | The earlier of its update limit or 3,072 surviving sprites |
+| Work in one program | Updates | Surviving sprites with a draw consumer |
+| --- | ---: | ---: |
+| Motion only | 49,152 | 6,144 |
+| Simulation with event readback | 65,536 | 8,192 |
+
+Reaching either threshold makes a fresh batch eligible for automatic dispatch. Trail history adds work on both paths. The selector counts one extra update for every three trail points and one extra sprite for every four points. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
 
 The subsystem detects the renderer. In a manually managed world, collecting draw streams signals demand for the next positive step. A custom renderer can call `expectDraw()` before a tick to include the first frame. These signals let the system account for the cost of uploading CPU sprites. A burst attachment alone adds no readback cost.
 

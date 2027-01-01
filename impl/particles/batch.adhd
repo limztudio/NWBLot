@@ -13,9 +13,12 @@ const u32 s_ParticleCpuChunk = 128u;
 const u32 s_ParticleParallelWork = 2048u;
 const u32 s_ParticleParallelSpawnOrTrailWork = 4096u;
 const u32 s_ParticleParallelUpdateWork = 8192u;
-const u32 s_ParticleDrawDispatchWork = 3072u;
-const u32 s_ParticleDispatchWork = 8192u;
-const u32 s_ParticleEventDispatchWork = 12288u;
+const u32 s_ParticleDrawDispatchWork = 6144u;
+const u32 s_ParticleEventDrawDispatchWork = 8192u;
+const u32 s_ParticleDispatchWork = 49152u;
+const u32 s_ParticleEventDispatchWork = 65536u;
+const u32 s_ParticleTrailPointsPerUpdate = 3u;
+const u32 s_ParticleTrailPointsPerSprite = 4u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
 const u32 s_ParticleMaxTrailSegments = 32u;
 

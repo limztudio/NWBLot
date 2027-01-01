@@ -493,6 +493,11 @@ void VerifyDrawDemandChangesDispatchEligibility(){
     EXPECT_FALSE(batch.wantsDevice(plan, true));
     plan.survivors = plan.work;
     EXPECT_TRUE(batch.wantsDevice(plan, true));
+    EXPECT_FALSE(impacts.wantsDevice(plan, true));
+    plan.work = s_ParticleEventDrawDispatchWork;
+    plan.survivors = plan.work - 1u;
+    EXPECT_FALSE(impacts.wantsDevice(plan, true));
+    plan.survivors = plan.work;
     EXPECT_TRUE(impacts.wantsDevice(plan, true));
     EXPECT_FALSE(batch.wantsDevice(plan, false));
     EXPECT_FALSE(impacts.wantsDevice(plan, false));
@@ -505,6 +510,32 @@ void VerifyDrawDemandChangesDispatchEligibility(){
     plan.work = s_ParticleEventDispatchWork - 1u;
     EXPECT_FALSE(impacts.wantsDevice(plan, false));
     plan.work = s_ParticleEventDispatchWork;
+    EXPECT_TRUE(impacts.wantsDevice(plan, false));
+
+    plan.trailSegments = s_ParticleTrailPointsPerSprite;
+    plan.work = s_ParticleDrawDispatchWork / 2u;
+    plan.survivors = plan.work - 1u;
+    EXPECT_FALSE(batch.wantsDevice(plan, true));
+    plan.survivors = plan.work;
+    EXPECT_TRUE(batch.wantsDevice(plan, true));
+    EXPECT_FALSE(batch.wantsDevice(plan, false));
+    EXPECT_FALSE(impacts.wantsDevice(plan, true));
+    plan.work = s_ParticleEventDrawDispatchWork / 2u;
+    plan.survivors = plan.work;
+    EXPECT_TRUE(impacts.wantsDevice(plan, true));
+    EXPECT_FALSE(impacts.wantsDevice(plan, false));
+
+    plan.trailSegments = s_ParticleTrailPointsPerUpdate;
+    plan.work = s_ParticleDispatchWork / 2u;
+    plan.survivors = plan.work - 1u;
+    EXPECT_FALSE(batch.wantsDevice(plan, false));
+    plan.survivors = plan.work;
+    EXPECT_TRUE(batch.wantsDevice(plan, false));
+    EXPECT_FALSE(impacts.wantsDevice(plan, false));
+    plan.work = s_ParticleEventDispatchWork / 2u;
+    plan.survivors = plan.work - 1u;
+    EXPECT_FALSE(impacts.wantsDevice(plan, false));
+    plan.survivors = plan.work;
     EXPECT_TRUE(impacts.wantsDevice(plan, false));
 }
 

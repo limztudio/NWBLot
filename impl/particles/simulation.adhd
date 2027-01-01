@@ -11,6 +11,8 @@
 const u32 s_ParticleUnconditionalEventBytes = 16u;
 const u32 s_ParticleTrailReadBySegment = 1u;
 const u32 s_ParticleTrailWriteBySegment = 2u;
+const u32 s_ParticleTrailReplaceRows = 4u;
+const u32 s_ParticleTrailRowShift = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -123,6 +125,14 @@ f32x3u NwbAdvanceParticle<S, E, Program : IParticleProgram<S, E>>(
 void NwbRecordParticleTrail(const NwbParticleGroup group, const u32 offset, const f32x3u start, const NwbParticleTrailLayout layout, const u32 count, const u32 previousCount, const GpuSpan<f32x3u> previousTrail, mut GpuSpan<f32x3u> trail){
     if(group.destination == u32.max)
         return;
+    if((layout.flags & s_ParticleTrailReplaceRows) != 0u){
+        const u32 index = group.destination + offset;
+        const u32 row = layout.flags >> s_ParticleTrailRowShift;
+        const u32 second = ParticleTrailRow(row, 1u, layout.segments);
+        trail[row * count + index] = start;
+        trail[second * count + index] = previousTrail[layout.previousFirst * count + index];
+        return;
+    }
     u32 stride = 1u;
     if((layout.flags & s_ParticleTrailWriteBySegment) != 0u)
         stride = count;
@@ -194,7 +204,7 @@ void NwbParticleTrailStep<S, E, Program : IParticleProgram<S, E>>(
     out GpuSpan<u32> counts,
     const NwbParticleTrailLayout layout,
     const GpuSpan<f32x3u> previousTrail,
-    out GpuSpan<f32x3u> trail
+    mut GpuSpan<f32x3u> trail
 ){
     const u32 index = GpuIndex();
     const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];
@@ -214,7 +224,7 @@ void NwbParticleTrailMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(
     out GpuSpan<S> states,
     const NwbParticleTrailLayout layout,
     const GpuSpan<f32x3u> previousTrail,
-    out GpuSpan<f32x3u> trail
+    mut GpuSpan<f32x3u> trail
 ){
     const u32 index = GpuIndex();
     const NwbParticleGroup group = groups[NwbParticleGroupAt(index, groups)];

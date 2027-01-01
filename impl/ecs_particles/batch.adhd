@@ -182,7 +182,8 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     return false;
                 this.m_cpu.payloads.resize(eventSlots);
                 this.m_cpu.counts.resize(eventSlots);
-                if(gpu.begin(plan.survivors, this.m_cpu.current, this.m_cpu.states) && gpu.prepareTrail(plan.trailSegments, this.m_cpu.trailSegments, this.m_cpu.trailStride, this.m_cpu.trail)){
+                const b8 stable = plan.trailSegments >= s_ParticleTrailRowSegments && plan.keepsSlots();
+                if(gpu.begin(plan.survivors, this.m_cpu.current, this.m_cpu.states) && gpu.prepareTrail(plan.trailSegments, stable, this.m_cpu.trailSegments, this.m_cpu.trailStride, this.m_cpu.trailFirst, this.m_cpu.trail)){
                     u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
                     if(gpu.target().trailSegments != 0u)
                         upload += gpu.current().trail.pendingUploadBytes();
@@ -253,7 +254,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
     public ParticleDrawStream drawStream()override{
         ParticleDrawStream stream;
         if(!this.m_gpu.valid()){
-            stream.hostTrailFirst = this.m_cpu.trailFirst;
+            stream.trailFirst = this.m_cpu.trailFirst;
             stream.host = Span<Particle>(this.m_cpu.current);
             stream.count = cast<u32>(stream.host.size());
             stream.trailSegments = this.m_cpu.trailSegments;
@@ -266,6 +267,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         stream.count = frame.count;
         stream.trailSegments = frame.trailSegments;
         stream.trailStride = frame.trailStride;
+        stream.trailFirst = frame.trailFirst;
         if(gpu.onGpu){
             stream.buffer = frame.particles.gpuBuffer();
             stream.instances = frame.particles.gpuSpan();
@@ -319,6 +321,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                 TransferVector<f32x3u>(this.m_cpu.trail, trail.value());
                 this.m_cpu.trailSegments = input.trailSegments;
                 this.m_cpu.trailStride = input.trailStride;
+                this.m_cpu.trailFirst = input.trailFirst;
             }
             TransferVector<Particle>(this.m_cpu.current, particles.value());
             TransferVector<S>(this.m_cpu.states, states.value());

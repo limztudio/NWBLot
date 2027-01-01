@@ -361,6 +361,18 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         return this.resizeStorage(device, newCount, debugName, true);
     }
 
+    public b8 discardContents(){
+        if(!this.valid() || !this.m_syncState.valid())
+            return false;
+        mut GpuDualBufferSyncState<T> sync = this.m_syncState.deref();
+        const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.graphAccess.pending())
+            return false;
+        sync.bumpCpuRevisionLocked();
+        sync.state.markSynced();
+        return true;
+    }
+
     public b8 resizeForOverwrite(mut Device device, const usize newCount, const Name debugName){
         return this.resizeStorage(device, newCount, debugName, false);
     }

@@ -129,11 +129,9 @@ Expected<GpuTaskId> DeclareParticleDraw(
     const FramebufferHandle framebuffer = resources.compositeDepthFramebuffer;
     if(stream.count == 0u || !framebuffer.valid() || stream.trailSegments > s_ParticleMaxTrailSegments)
         return MakeUnexpected(Failure());
-    if(stream.trailSegments != 0u && stream.trailStride != 1u && stream.trailStride != stream.count)
+    if(stream.trailSegments != 0u && (stream.trailFirst >= stream.trailSegments || (stream.trailStride != 1u && stream.trailStride != stream.count)))
         return MakeUnexpected(Failure());
     const b8 resident = stream.buffer.valid();
-    if(stream.trailSegments != 0u && stream.hostTrailFirst != 0u && (resident || stream.trailStride != stream.count || stream.hostTrailFirst >= stream.trailSegments))
-        return MakeUnexpected(Failure());
     if(resident && !ImportParticleInstances(stream, graph))
         return MakeUnexpected(Failure());
     if(!resident && stream.host.size() != stream.count)
@@ -167,18 +165,10 @@ Expected<GpuTaskId> DeclareParticleDraw(
     if(stream.trailSegments != 0u){
         const u32 vertices = 2u * (stream.drawTrailSegments() + 1u);
         if(resident)
-            return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.instances, stream.trail);
+            return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.trailFirst, stream.instances, stream.trail);
         if(stream.hostTrail.size() != cast<usize>(stream.count) * stream.trailSegments)
             return MakeUnexpected(Failure());
-        if(stream.hostTrailFirst != 0u){
-            const usize split = cast<usize>(stream.hostTrailFirst) * stream.count;
-            const Array<Span<f32x3u>, 2u> rows(stream.hostTrail.subspan(split, stream.hostTrail.size() - split), stream.hostTrail.subspan(0u, split));
-            const GpuSpan<f32x3u> ordered = pass.uploadReadOnlySpans<f32x3u>(Span<Span<f32x3u>>(rows));
-            if(!ordered.valid())
-                return MakeUnexpected(Failure());
-            return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.host, ordered);
-        }
-        return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.host, stream.hostTrail);
+        return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.trailFirst, stream.host, stream.hostTrail);
     }
     if(resident)
         return GpuGraphDraw(pass, NwbParticleBillboardPipeline, s_ParticleBillboardVertices, stream.count, 0u, 0u, worldToClip, scale, stream.instances);

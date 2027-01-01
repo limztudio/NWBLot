@@ -226,12 +226,6 @@ class NwbParticleMeshPipeline{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbParticleTrailPoint(const Particle p, const u32 base, const u32 stride, const u32 point, const MatrixSingle worldToClip, const GpuSpan<f32x3u> history){
-    if(point == 0u)
-        return Mul(worldToClip, VectorSingle(p.position, 1.0f));
-    return Mul(worldToClip, VectorSingle(history[base + (point - 1u) * stride], 1.0f));
-}
-
 [
     topology("TriangleStrip"),
     raster(cull = "None", depth_clip = true),
@@ -246,6 +240,7 @@ class NwbParticleTrailPipeline{
         const VectorSingle scale,
         const u32 segments,
         const u32 stride,
+        const u32 first,
         const GpuSpan<Particle> particles,
         const GpuSpan<f32x3u> history
     ){
@@ -253,11 +248,22 @@ class NwbParticleTrailPipeline{
         const u32 base = ParticleTrailBase(instanceId, segments, stride);
         const u32 last = Min(segments, Max(p.step, 1u));
         const u32 point = Min(vertexId / 2u, last);
-        const u32 previous = Max(point, 1u) - 1u;
-        const u32 next = Min(point + 1u, last);
-        const VectorSingle position = NwbParticleTrailPoint(p, base, stride, point, worldToClip, history);
-        const VectorSingle a = NwbParticleTrailPoint(p, base, stride, previous, worldToClip, history);
-        const VectorSingle b = NwbParticleTrailPoint(p, base, stride, next, worldToClip, history);
+        const u32 length = segments * stride;
+        const u32 next = ParticleTrailRow(first, point, segments) * stride;
+        const u32 current = Select(next == 0u, length, next) - stride;
+        const u32 previous = Select(current == 0u, length, current) - stride;
+        VectorSingle center(p.position, 1.0f);
+        VectorSingle before = center;
+        if(point != 0u)
+            center = VectorSingle(history[base + current], 1.0f);
+        if(point > 1u)
+            before = VectorSingle(history[base + previous], 1.0f);
+        VectorSingle after = center;
+        if(point != last)
+            after = VectorSingle(history[base + next], 1.0f);
+        const VectorSingle position = Mul(worldToClip, center);
+        const VectorSingle a = Mul(worldToClip, before);
+        const VectorSingle b = Mul(worldToClip, after);
         const VectorSingle tangent = (a * b.w - b * a.w) * VectorSingle(scale.y, scale.x, 0.0f, 0.0f);
         const VectorSingle normal = VectorSingle(-tangent.y, tangent.x, 0.0f, 0.0f) * Rsqrt(Max(LengthSq(tangent), 1.0e-20f));
         const f32 side = cast<f32>(vertexId & 1u) * 2.0f - 1.0f;

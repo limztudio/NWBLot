@@ -194,7 +194,7 @@ void CheckParticleRibbon(const b8 resident, const b8 bySegment, const u32 first,
     ASSERT_TRUE(prepared.has_value());
     ParticleDrawStream stream = prepared.value();
     stream.trailSegments = 3u;
-    stream.hostTrailFirst = first;
+    stream.trailFirst = first;
     if(bySegment)
         stream.trailStride = stream.count;
     if(resident){
@@ -251,9 +251,10 @@ void VerifyTrailsTaperAndRespectDepth(){
             return shaders.createShader(device, shader, stage);
         });
         CheckParticleRibbon(false, false, 0u, fixture.graphics(), cache);
-        for(u32 first = 0u; first < 3u; ++first)
+        for(u32 first = 0u; first < 3u; ++first){
             CheckParticleRibbon(false, true, first, fixture.graphics(), cache);
-        CheckParticleRibbon(true, true, 0u, fixture.graphics(), cache);
+            CheckParticleRibbon(true, true, first, fixture.graphics(), cache);
+        }
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }

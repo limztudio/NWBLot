@@ -210,7 +210,7 @@ void VerifyWrappedTrailsKeepTheirStepOrder(){
             system.collectDrawStreams(streams);
             ASSERT_EQ(streams.size(), 1u);
             ASSERT_EQ(streams[0u].trailStride, s_WaveTail);
-            EXPECT_EQ(streams[0u].hostTrailFirst, (7u - (step - 1u) % 7u) % 7u);
+            EXPECT_EQ(streams[0u].trailFirst, (7u - (step - 1u) % 7u) % 7u);
             ASSERT_EQ(streams[0u].hostTrail.size(), 7u * s_WaveTail);
             for(u32 i = 0u; i < 7u; ++i){
                 const f32 y = cast<f32>(Max(step, i + 1u) - i);
@@ -221,27 +221,42 @@ void VerifyWrappedTrailsKeepTheirStepOrder(){
             streams.clear();
         }
         ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
-        ASSERT_TRUE(system.prepareTick());
-        ASSERT_TRUE(test.world.tick(0.25f).has_value());
-        ASSERT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        for(u32 step = 12u; step <= 21u; ++step){
+            if(step == 17u)
+                ASSERT_TRUE(system.setTrail(s_GpuDrift, 9u));
+            ASSERT_TRUE(system.prepareTick());
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            ASSERT_EQ(system.statistics().gpuParticles, s_WaveTail);
+            EXPECT_EQ(system.statistics().failedBatches, 0u);
+            if(step > 12u)
+                EXPECT_EQ(system.statistics().uploadBytes, size_of<NwbParticleGroup>());
+            system.collectDrawStreams(streams);
+            ASSERT_EQ(streams.size(), 1u);
+            EXPECT_TRUE(streams[0u].trail.valid());
+            if(step == 14u || step == 15u)
+                EXPECT_EQ(streams[0u].trailFirst, 5u);
+            if(step == 17u || step == 18u)
+                EXPECT_EQ(streams[0u].trailFirst, 0u);
+            streams.clear();
+        }
         ASSERT_TRUE(system.detachGraphics());
         system.collectDrawStreams(streams);
         ASSERT_EQ(streams.size(), 1u);
-        EXPECT_EQ(streams[0u].hostTrailFirst, 0u);
-        for(u32 i = 0u; i < 7u; ++i)
-            EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, i).y, cast<f32>(12u - i));
+        EXPECT_EQ(streams[0u].trailFirst, 5u);
+        for(u32 i = 0u; i < 9u; ++i)
+            EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, i).y, cast<f32>(21u - i));
         streams.clear();
         ASSERT_TRUE(test.world.tick(0.25f).has_value());
-        ASSERT_TRUE(system.setTrail(s_GpuDrift, 9u));
+        ASSERT_TRUE(system.setTrail(s_GpuDrift, 11u));
         ASSERT_TRUE(system.burstAt(emitter, 1u, VectorSingle(43.0f)));
         ASSERT_TRUE(test.world.tick(0.25f).has_value());
         system.collectDrawStreams(streams);
         ASSERT_EQ(streams.size(), 1u);
         ASSERT_EQ(streams[0u].count, s_WaveTail + 1u);
-        ASSERT_EQ(streams[0u].trailSegments, 9u);
-        EXPECT_EQ(streams[0u].hostTrailFirst, 0u);
-        for(u32 i = 0u; i < 9u; ++i){
-            EXPECT_EQ(streams[0u].hostTrailPoint(0u, i).y, cast<f32>(14u - Min(i, 7u)));
+        ASSERT_EQ(streams[0u].trailSegments, 11u);
+        EXPECT_EQ(streams[0u].trailFirst, 0u);
+        for(u32 i = 0u; i < 11u; ++i){
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, i).y, cast<f32>(23u - Min(i, 9u)));
             EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail, i).y, 44.0f);
         }
     }

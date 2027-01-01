@@ -523,11 +523,14 @@ void VerifyOwnedOutputDefersCpuStorage(){
         GpuGraphComputeScope scope(graphics, cache, "unit.batch.deferred");
         GpuOwnedDualBuffer<u32> output;
         const Name label = "unit.deferred.output";
+        EXPECT_FALSE(output.discardContents());
         ASSERT_TRUE(output.resizeForOverwrite(device, 65u, label));
         ASSERT_TRUE(output.valid());
         EXPECT_FALSE(output.empty());
         EXPECT_EQ(output.size(), 65u);
         EXPECT_EQ(output.pendingUploadBytes(), 65u * size_of<u32>());
+        ASSERT_TRUE(output.discardContents());
+        EXPECT_EQ(output.pendingUploadBytes(), 0ull);
         EXPECT_TRUE(output.allocatedCpuStorage().empty());
         const GpuSpan<u32> alias = output.gpuSpan();
         EXPECT_FALSE(GpuGraphDispatch(scope, CopyDualValues, 65u, alias, output).has_value());
@@ -539,6 +542,7 @@ void VerifyOwnedOutputDefersCpuStorage(){
             GpuGraphComputeBatch abandoned(scope.prepareBatch());
             ASSERT_TRUE(GpuGraphDispatch(abandoned, CopyDualValues, 65u, input, output));
             EXPECT_TRUE(output.isGraphPending());
+            EXPECT_FALSE(output.discardContents());
             EXPECT_FALSE(output.resizeForOverwrite(device, 67u, label));
             EXPECT_FALSE(output.adoptCpuData(input));
             ASSERT_EQ(input.size(), 65u);

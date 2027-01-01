@@ -13,6 +13,7 @@
 const Name s_ParticleBuffer = "particles/instances";
 const Name s_ParticleStateBuffer = "particles/state";
 const Name s_ParticleTrailBuffer = "particles/trail";
+const u32 s_ParticleTrailRowSegments = 4u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -259,7 +260,7 @@ class ParticleDrawStream{
 
     public f32x3u hostTrailPoint(const u32 particle, const u32 segment)const{
         assert(particle < this.count && segment < this.trailSegments && !this.hostTrail.empty());
-        const u32 row = ParticleTrailRow(this.hostTrailFirst, segment, this.trailSegments);
+        const u32 row = ParticleTrailRow(this.trailFirst, segment, this.trailSegments);
         return this.hostTrail[ParticleTrailBase(particle, this.trailSegments, this.trailStride) + row * this.trailStride];
     }
 
@@ -270,7 +271,7 @@ class ParticleDrawStream{
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
     public u32 trailStepLimit = u32.max;
-    public u32 hostTrailFirst = 0u;
+    public u32 trailFirst = 0u;
     public Span<f32x3u> hostTrail;
     public BufferHandle trailBuffer;
     public GpuSpan<f32x3u> trail;
@@ -300,9 +301,12 @@ class ParticleGpuFrame<S> : NoCopy{
     public GpuOwnedDualBuffer<f32x3u> trail;
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
+    public u32 trailFirst = 0u;
     public u32 count = 0u;
     public QueueSubmissionToken ready;
     public ParticleDrawReaders readers;
+    public b8 stableTrail = false;
+    public b8 rollingTrail = false;
 }
 
 class ParticleEventReadback{
@@ -354,12 +358,15 @@ class ParticleGpuBuffers<S> : NoCopy{
         return output.prepare(device, count);
     }
 
-    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, mut Vector<f32x3u> previous){
+    public b8 prepareTrail(const u32 segments, const b8 stable, const u32 previousSegments, const u32 previousStride, const u32 previousFirst, mut Vector<f32x3u> previous){
         mut Device device = this.m_compute.graphics().getDevice();
         mut ParticleGpuFrame<S> output = this.target();
-        output.trailSegments = 0u;
-        output.trailStride = 1u;
+        output.stableTrail = false;
+        output.rollingTrail = false;
         if(segments == 0u || output.count == 0u){
+            output.trailSegments = 0u;
+            output.trailFirst = 0u;
+            output.trailStride = 1u;
             if(output.trail.valid())
                 output.trail.release(device.getDescriptorHeap());
             return true;
@@ -372,8 +379,18 @@ class ParticleGpuBuffers<S> : NoCopy{
                 return false;
             input.trailSegments = previousSegments;
             input.trailStride = previousStride;
+            input.trailFirst = previousFirst;
         }
+        output.stableTrail = stable && this.onGpu && input.count == output.count && segments == input.trailSegments && input.trailStride == output.count;
+        output.rollingTrail = output.stableTrail && input.stableTrail && output.trailSegments == segments && output.trailStride == output.count && output.trail.valid();
+        if(output.rollingTrail){
+            output.trailFirst = (output.trailFirst + segments - 2u) % segments;
+            return true;
+        }
+        output.trailFirst = 0u;
         if(!output.trail.resizeForOverwrite(device, cast<usize>(segments) * output.count, s_ParticleTrailBuffer))
+            return false;
+        if(!output.trail.discardContents())
             return false;
         output.trailSegments = segments;
         output.trailStride = output.count;

@@ -48,11 +48,15 @@ void VerifyRetiringLanePreservesEventBeforeCompaction(){
     Array<Particle, 1u> after;
     Array<ImpactState, 1u> nextStates;
     Array<Shake, 2u> hits;
+    hits[1u].id = u32.max;
     Array<u32, 2u> counts;
     GpuRunCpu(NwbParticleStep<ImpactState, Shake, Impact>, 2u, 0.5f, groups, before, priorStates, after, nextStates, hits, counts);
     EXPECT_EQ(counts[0u], 1u);
     EXPECT_EQ(counts[1u], 0u);
     EXPECT_EQ(hits[0u].strength, 1.0f);
+    EXPECT_EQ(hits[0u].origin.y, 1.0f);
+    EXPECT_EQ(hits[0u].velocity.y, 4.0f);
+    EXPECT_EQ(hits[1u].id, u32.max);
     EXPECT_EQ(after[0u].id, 1u);
     EXPECT_EQ(after[0u].position.y, 3.0f);
     EXPECT_EQ(after[0u].step, 1u);

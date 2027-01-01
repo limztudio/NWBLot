@@ -420,6 +420,8 @@ void VerifyWaveTailEventsMatchHostAfterLateReadback(){
             test.world.consumeMessages<Shake>(lambda[mut index, const expected](const Shake hit) -> void{
                 EXPECT_EQ(hit.id, expected[index].id);
                 EXPECT_NEAR(hit.strength, expected[index].strength, 0.00001f);
+                EXPECT_NEAR(hit.origin.y, expected[index].origin.y, 0.00001f);
+                EXPECT_NEAR(hit.velocity.y, expected[index].velocity.y, 0.00001f);
                 ++index;
             });
         }

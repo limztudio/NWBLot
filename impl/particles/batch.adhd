@@ -18,6 +18,8 @@ const u32 s_ParticleDrawDispatchWork = 6144u;
 const u32 s_ParticleEventDrawDispatchWork = 8192u;
 const u32 s_ParticleDispatchWork = 48000u;
 const u32 s_ParticleEventDispatchWork = 64000u;
+const u32 s_ParticleDirectEventDispatchWork = 56000u;
+const usize s_ParticleDirectEventBytes = 8u;
 const u32 s_ParticleTrailPointsPerUpdate = 4u;
 const u32 s_ParticleTrailReadLimit = 4u;
 const u32 s_ParticleTrailPointsPerSprite = 4u;
@@ -95,6 +97,7 @@ class ParticleBatchPlan{
     public u32 survivors = 0u;
     public b8 budgetConfirmed = false;
     public b8 scheduled = false;
+    public b8 directReadback = false;
 }
 
 class ParticleTravel{

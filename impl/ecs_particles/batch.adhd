@@ -145,8 +145,11 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             updates += (written + retained) / s_ParticleTrailPointsPerUpdate;
             sprites += written / s_ParticleTrailPointsPerSprite;
         }
-        if(this.m_driver.writesEvents())
-            return updates >= s_ParticleEventDispatchWork || (drawRequested && sprites >= s_ParticleEventDrawDispatchWork);
+        if(this.m_driver.writesEvents()){
+            const b8 directStart = plan.directReadback && size_of<E>() <= s_ParticleDirectEventBytes && this.m_cpu.current.empty();
+            const u32 threshold = Select(directStart, s_ParticleDirectEventDispatchWork, s_ParticleEventDispatchWork);
+            return updates >= threshold || (drawRequested && sprites >= s_ParticleEventDrawDispatchWork);
+        }
         return updates >= s_ParticleDispatchWork || (drawRequested && sprites >= s_ParticleDrawDispatchWork);
     }
 

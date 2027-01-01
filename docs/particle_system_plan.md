@@ -184,9 +184,10 @@ The CPU keeps fewer than 2,048 particles on one thread. Above that minimum, ordi
 | Work in one program | Updates | Surviving sprites with a draw consumer |
 | --- | ---: | ---: |
 | Motion only | 48,000 | 6,144 |
-| Simulation with event readback | 64,000 | 8,192 |
+| Direct readback with events up to 8 bytes and no live CPU particles | 56,000 | 8,192 |
+| Other event programs | 64,000 | 8,192 |
 
-Reaching either threshold makes a fresh batch eligible for automatic dispatch. Trail history adds work on both paths. For each surviving trail the simulation estimate counts the points written and up to four retained points read. Every four of these point operations add one update. For drawing, every four points written add one sprite. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
+Reaching either threshold makes a fresh batch eligible for automatic dispatch. Batches with live CPU particles use the higher event threshold to account for uploading their state and trails. Trail history adds work on both paths. For each surviving trail the simulation estimate counts the points written and up to four retained points read. Every four of these point operations add one update. For drawing, every four points written add one sprite. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
 
 The subsystem detects the renderer. In a manually managed world, collecting draw streams signals demand for the next positive step. A custom renderer can call `expectDraw()` before a tick to include the first frame. These signals let the system account for the cost of uploading CPU sprites. A burst attachment alone adds no readback cost.
 

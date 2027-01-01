@@ -120,8 +120,11 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     const b8 drawRequested = this.m_drawRequested;
     this.m_drawRequested = false;
     this.m_statistics = ParticleStatistics();
-    for(mut ParticleBinding binding : this.m_bindings)
+    const b8 directReadback = prepared && this.m_compute.deref().graphics().getDevice().prefersDirectBufferReadback();
+    for(mut ParticleBinding binding : this.m_bindings){
         binding.plan.beginStep();
+        binding.plan.directReadback = directReadback;
+    }
     mut ParticleSystem system = this;
     world.view<ParticleEmitterComponent>().each(lambda[mut system, const delta](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
         system.collect(entity, delta, emitter);

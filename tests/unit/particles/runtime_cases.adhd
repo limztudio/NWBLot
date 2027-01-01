@@ -515,6 +515,7 @@ void VerifySparseReadbackSurvivesResizeAndExplicitSnapshot(){
 void VerifyDrawDemandChangesDispatchEligibility(){
     ParticleBatch<f32, NoParticleEvent, ParticleMotionDriver<f32, Drift>> batch;
     ParticleBatch<ImpactState, Shake, ParticleEventDriver<ImpactState, Shake, Impact>> impacts;
+    ParticleBatch<u32, Pulse, ParticleEventDriver<u32, Pulse, Flash>> flashes;
     ParticleBatchPlan plan;
     EXPECT_FALSE(batch.wantsDevice(plan, true));
     plan.work = s_ParticleDrawDispatchWork;
@@ -537,6 +538,11 @@ void VerifyDrawDemandChangesDispatchEligibility(){
     plan.survivors = 0u;
     EXPECT_TRUE(batch.wantsDevice(plan, false));
     EXPECT_FALSE(impacts.wantsDevice(plan, true));
+    plan.work = s_ParticleDirectEventDispatchWork;
+    plan.directReadback = true;
+    EXPECT_FALSE(flashes.wantsDevice(plan, false));
+    EXPECT_FALSE(impacts.wantsDevice(plan, false));
+    plan.directReadback = false;
     plan.work = s_ParticleEventDispatchWork - 1u;
     EXPECT_FALSE(impacts.wantsDevice(plan, false));
     plan.work = s_ParticleEventDispatchWork;

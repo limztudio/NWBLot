@@ -165,6 +165,40 @@ void VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs(){
     EXPECT_FALSE(system.hasActiveSmoke());
 }
 
+void VerifyDirectReadbackThresholdForCameraShake(){
+    EcsTestWorld test;
+    ParticleBatch<ExplosionSparkState, CameraShake, ParticleEventDriver<ExplosionSparkState, CameraShake, ExplosionSpark>> sparks;
+    ParticleBatchPlan plan;
+    plan.work = s_ParticleDirectEventDispatchWork;
+    EXPECT_FALSE(sparks.wantsDevice(plan, false));
+    plan.directReadback = true;
+    --plan.work;
+    EXPECT_FALSE(sparks.wantsDevice(plan, false));
+    ++plan.work;
+    EXPECT_TRUE(sparks.wantsDevice(plan, false));
+    plan.trailSegments = 16u;
+    plan.survivors = s_ParticleDirectEventDispatchWork / 6u;
+    plan.work = plan.survivors;
+    EXPECT_FALSE(sparks.wantsDevice(plan, false));
+    ++plan.survivors;
+    ++plan.work;
+    EXPECT_TRUE(sparks.wantsDevice(plan, false));
+
+    ParticleBatchPlan start;
+    start.groups.push_back(NwbParticleGroup());
+    start.work = 1u;
+    start.survivors = 1u;
+    Optional<mut ParticleCompute> host;
+    ParticleStatistics stats;
+    ASSERT_TRUE(sparks.advance(test.world, start, 0.125f, host, stats));
+    ASSERT_TRUE(sparks.publishPending(test.world, stats));
+    EXPECT_FALSE(sparks.wantsDevice(plan, false));
+    plan.trailSegments = 0u;
+    plan.work = s_ParticleEventDispatchWork;
+    plan.survivors = plan.work;
+    EXPECT_TRUE(sparks.wantsDevice(plan, false));
+}
+
 void VerifyDebrisBounceDrivesProjectCamera(){
     ParticleTravel path;
     path.start = f32x3u(0.0f, 2.0f, 0.0f);
@@ -291,6 +325,7 @@ void VerifyCameraReplacementCannotInheritPreviousOffset(){
 NWB_ADHD_GTEST(ParticleSmoke, SlidesUnderAnOverhang, VerifySmokeSlidesUnderAnOverhang)
 NWB_ADHD_GTEST(ParticleSmoke, PlumeTracksSmokeOnlyMovingCollider, VerifyPlumeTracksSmokeOnlyMovingCollider)
 NWB_ADHD_GTEST(ParticleSmoke, ContinuousSmokeRestartsWithoutMovingEarlierPuffs, VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs)
+NWB_ADHD_GTEST(ParticleCamera, DirectReadbackThresholdForCameraShake, VerifyDirectReadbackThresholdForCameraShake)
 NWB_ADHD_GTEST(ParticleCamera, DebrisBounceDrivesProjectCamera, VerifyDebrisBounceDrivesProjectCamera)
 NWB_ADHD_GTEST(ParticleCamera, ExplosionBindingsUseProgramNames, VerifyExplosionBindingsUseProgramNames)
 NWB_ADHD_GTEST(ParticleCamera, OverlappingShakesDoNotAccumulateCameraDrift, VerifyOverlappingShakesDoNotAccumulateCameraDrift)

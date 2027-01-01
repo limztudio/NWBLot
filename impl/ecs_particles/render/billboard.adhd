@@ -8,6 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ParticleSortThreads = 128u;
+const u32 s_ParticleSortTile = s_ParticleSortThreads * 2u;
+
 class NwbParticleVertex{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
     [semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
@@ -32,17 +35,51 @@ NwbParticleDepth NwbParticleDepthKey(const VectorSingle position, const MatrixSi
     return key;
 }
 
+u32 NwbParticleDepthBits(const NwbParticleDepth key){
+    return bit_cast<u32>(key.depth) & 0x7fffffffu;
+}
+
 b8 NwbParticleBefore(const NwbParticleDepth left, const NwbParticleDepth right){
     return left.depth > right.depth || (left.depth == right.depth && left.index < right.index);
 }
 
 [gpu_kernel]
-void NwbParticleGather(const MatrixSingle worldToClip, const u32 offset, const GpuSpan<Particle> source, mut GpuSpan<Particle> particles, mut GpuSpan<NwbParticleDepth> keys){
-    const u32 lane = GpuIndex();
-    const u32 index = lane + offset;
-    const Particle p = source[lane];
-    particles[index] = p;
-    keys[index] = NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, index);
+void NwbParticleGather(const u32 offset, const GpuSpan<Particle> source, mut GpuSpan<Particle> particles){
+    const u32 index = GpuIndex();
+    particles[index + offset] = source[index];
+}
+
+[gpu_kernel(s_ParticleSortThreads)]
+void NwbParticleSortTile(const MatrixSingle worldToClip, const u32 first, const u32 count, const GpuSpan<Particle> particles, mut GpuSpan<NwbParticleDepth> keys){
+    [groupshared] Array<NwbParticleDepth, s_ParticleSortTile> s_Keys;
+    const u32 lane = GpuGroupIndex();
+    const u32 base = first + (GpuIndex() - lane) * 2u;
+    for(u32 i = lane; i < s_ParticleSortTile; i += s_ParticleSortThreads){
+        const u32 index = base + i;
+        NwbParticleDepth key;
+        key.depth = -1.0f;
+        if(index < count)
+            key = NwbParticleDepthKey(VectorSingle(particles[index].position, 1.0f), worldToClip, index);
+        s_Keys[i] = key;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    for(u32 width = 2u; width <= s_ParticleSortTile; width *= 2u){
+        for(u32 step = width / 2u; step != 0u; step /= 2u){
+            const u32 low = lane * 2u - (lane & (step - 1u));
+            const u32 high = low + step;
+            const NwbParticleDepth a = s_Keys[low];
+            const NwbParticleDepth b = s_Keys[high];
+            if(NwbParticleBefore(b, a) == ((low & width) == 0u)){
+                s_Keys[low] = b;
+                s_Keys[high] = a;
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+    }
+    for(u32 i = lane; i < s_ParticleSortTile; i += s_ParticleSortThreads){
+        if(base + i < count)
+            keys[base + i] = s_Keys[i];
+    }
 }
 
 [gpu_kernel]
@@ -60,10 +97,11 @@ void NwbParticleMerge(const u32 first, const u32 count, const u32 width, const G
         high = middle;
     }
     const NwbParticleDepth key = source[index];
+    const u32 required = NwbParticleDepthBits(key) + cast<u32>(index < middle);
     u32 low = other;
     while(low < high){
         const u32 mid = low + (high - low) / 2u;
-        if(NwbParticleBefore(source[mid], key))
+        if(NwbParticleDepthBits(source[mid]) >= required)
             low = mid + 1u;
         else
             high = mid;

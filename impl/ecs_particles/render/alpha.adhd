@@ -9,9 +9,12 @@
 
 
 const usize s_ParticleRadixThreshold = 128u;
+const u32 s_ParticleAlphaDeviceThreshold = 16384u;
+const u32 s_ParticleSortBatch = 65535u * s_ParticleSortTile;
 const Name s_ParticleAlphaInstances = "particles.alpha.instances";
 const Name s_ParticleAlphaOrderA = "particles.alpha.order_a";
 const Name s_ParticleAlphaOrderB = "particles.alpha.order_b";
+const Name s_ParticleAlphaSort = "particles.alpha.sort";
 const Name s_ParticleAlphaDraw = "particles.alpha.draw";
 
 
@@ -47,11 +50,11 @@ class ParticleRenderBuffer<T> : NoCopy{
 }
 
 class ParticleAlphaFrame : NoCopy{
-    public b8 prepare(const u32 count, mut Device device, mut GpuTaskGraph graph){
+    public b8 prepare(const u32 count, const b8 gather, mut Device device, mut GpuTaskGraph graph){
         return this.readers.retire()
-            && this.instances.prepare(count, s_ParticleAlphaInstances, device, graph)
+            && (!gather || this.instances.prepare(count, s_ParticleAlphaInstances, device, graph))
             && this.first.prepare(count, s_ParticleAlphaOrderA, device, graph)
-            && this.second.prepare(count, s_ParticleAlphaOrderB, device, graph);
+            && (count <= s_ParticleSortTile || this.second.prepare(count, s_ParticleAlphaOrderB, device, graph));
     }
 
 
@@ -68,10 +71,6 @@ class ParticleAlphaFrame : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ParticleDepthBits(const NwbParticleDepth key){
-    return bit_cast<u32>(key.depth) & 0x7fffffffu;
-}
-
 void SortParticleDepths(const u32 differences, mut Vector<NwbParticleDepth> order, mut Vector<NwbParticleDepth> scratch){
     if(order.size() < s_ParticleRadixThreshold){
         SortSequence<NwbParticleDepth>(order, NwbParticleBefore);
@@ -85,7 +84,7 @@ void SortParticleDepths(const u32 differences, mut Vector<NwbParticleDepth> orde
         for(usize i = 0u; i < offsets.size(); ++i)
             offsets[i] = 0u;
         for(const NwbParticleDepth key : order)
-            ++offsets[(ParticleDepthBits(key) >> shift) & 255u];
+            ++offsets[(NwbParticleDepthBits(key) >> shift) & 255u];
         u32 offset = 0u;
         for(u32 i = 256u; i > 0u; --i){
             const u32 count = offsets[i - 1u];
@@ -93,7 +92,7 @@ void SortParticleDepths(const u32 differences, mut Vector<NwbParticleDepth> orde
             offset += count;
         }
         for(const NwbParticleDepth key : order){
-            const u32 bucket = (ParticleDepthBits(key) >> shift) & 255u;
+            const u32 bucket = (NwbParticleDepthBits(key) >> shift) & 255u;
             scratch[offsets[bucket]] = key;
             ++offsets[bucket];
         }
@@ -124,7 +123,7 @@ Span<Particle> SortParticleBillboards(const Span<ParticleDrawStream> streams, co
     b8 sorted = true;
     for(const Particle p : instances){
         const NwbParticleDepth key = NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, cast<u32>(frame.order.size()));
-        const u32 bits = ParticleDepthBits(key);
+        const u32 bits = NwbParticleDepthBits(key);
         if(!frame.order.empty()){
             differences |= bits ^ previous;
             if(bits > previous)
@@ -142,9 +141,16 @@ void TrackParticlePass(mut GpuGraphComputePass pass, mut ParticleDrawReaders rea
     pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
 }
 
-Expected<GpuTaskId> GatherParticleStream(
-    const ParticleDrawStream stream,
-    const u32 offset,
+class ParticleDepthOrder{
+    public GpuTaskId task;
+    public GpuSpan<Particle> instances;
+    public GpuSpan<NwbParticleDepth> keys;
+    public Optional<mut ParticleDrawReaders> owner;
+}
+
+Expected<ParticleDepthOrder> OrderParticleBillboards(
+    const Span<ParticleDrawStream> streams,
+    const u32 count,
     const MatrixSingle worldToClip,
     const GpuTaskId dependency,
     mut ParticleAlphaFrame frame,
@@ -152,53 +158,67 @@ Expected<GpuTaskId> GatherParticleStream(
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernels
 ){
+    mut Device device = graphics.getDevice();
     const Array<GpuTaskId, 1u> dependencies(dependency);
     GpuTaskDesc desc;
-    desc.setIdentity(FormatIndexedIdentityName("particles.gather", offset)).setMarkerLabel("Gather alpha particles").setDependencies(dependencies);
+    desc.setIdentity(s_ParticleAlphaSort).setMarkerLabel("Sort alpha particles").setDependencies(dependencies);
     GpuGraphComputePass pass(desc, graph, graphics, kernels);
-    TrackParticlePass(pass, frame.readers, graphics.getDevice());
-    if(stream.buffer.valid()){
+    TrackParticlePass(pass, frame.readers, device);
+    ParticleDepthOrder order;
+    for(const ParticleDrawStream stream : streams){
+        if(stream.blend != ParticleBlend::Alpha || !stream.buffer.valid())
+            continue;
         if(!ImportParticleInstances(stream, graph))
             return MakeUnexpected(Failure());
-        TrackParticlePass(pass, stream.readers.value(), graphics.getDevice());
-        return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.instances, frame.instances.span(), frame.first.span());
-    }
-    return GpuGraphDispatch(pass, NwbParticleGather, stream.count, worldToClip, offset, stream.host, frame.instances.span(), frame.first.span());
-}
-
-class ParticleDepthOrder{
-    public GpuTaskId task;
-    public GpuSpan<NwbParticleDepth> keys;
-}
-
-Expected<ParticleDepthOrder> MergeParticleDepths(const u32 count, const GpuTaskId dependency, mut ParticleAlphaFrame frame, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernels){
-    GpuSpan<NwbParticleDepth> source;
-    GpuSpan<NwbParticleDepth> target;
-    source = frame.first.span();
-    target = frame.second.span();
-    GpuTaskId last = dependency;
-    usize sequence = 0u;
-    for(u32 width = 1u; width < count; width *= 2u){
-        for(u32 first = 0u; first < count; first += s_ParticleMaxBatchWork){
-            const Array<GpuTaskId, 1u> dependencies(last);
-            GpuTaskDesc desc;
-            desc.setIdentity(FormatIndexedIdentityName("particles.merge", sequence)).setMarkerLabel("Sort alpha particles").setDependencies(dependencies);
-            ++sequence;
-            GpuGraphComputePass pass(desc, graph, graphics, kernels);
-            TrackParticlePass(pass, frame.readers, graphics.getDevice());
-            const u32 work = Min(count - first, s_ParticleMaxBatchWork);
-            const auto merged = GpuGraphDispatch(pass, NwbParticleMerge, work, first, count, width, source, target);
-            if(!merged.has_value())
-                return MakeUnexpected(Failure());
-            last = merged.value();
+        TrackParticlePass(pass, stream.readers.value(), device);
+        if(stream.count == count){
+            order.instances = stream.instances;
+            order.owner = stream.readers;
         }
-        const GpuSpan<NwbParticleDepth> previous = source;
-        source = target;
-        target = previous;
     }
-    ParticleDepthOrder order;
-    order.task = last;
-    order.keys = source;
+    const b8 gather = !order.instances.valid();
+    if(!frame.prepare(count, gather, device, graph))
+        return MakeUnexpected(Failure());
+    GpuGraphComputeBatch batch(pass);
+    if(gather){
+        order.instances = frame.instances.span();
+        u32 offset = 0u;
+        for(const ParticleDrawStream stream : streams){
+            if(stream.blend != ParticleBlend::Alpha)
+                continue;
+            if(stream.buffer.valid()){
+                if(!GpuGraphDispatch(batch, NwbParticleGather, stream.count, offset, stream.instances, order.instances))
+                    return MakeUnexpected(Failure());
+            }
+            else if(!GpuGraphDispatch(batch, NwbParticleGather, stream.count, offset, stream.host, order.instances))
+                return MakeUnexpected(Failure());
+            offset += stream.count;
+        }
+    }
+    order.keys = frame.first.span();
+    for(u32 first = 0u; first < count; first += s_ParticleSortBatch){
+        const u32 work = DivideUp(Min(count - first, s_ParticleSortBatch), s_ParticleSortTile) * s_ParticleSortThreads;
+        if(!GpuGraphDispatch(batch, NwbParticleSortTile, work, worldToClip, first, count, order.instances, order.keys))
+            return MakeUnexpected(Failure());
+    }
+    if(count > s_ParticleSortTile){
+        GpuSpan<NwbParticleDepth> target;
+        target = frame.second.span();
+        for(u32 width = s_ParticleSortTile; width < count; width *= 2u){
+            for(u32 first = 0u; first < count; first += s_ParticleMaxBatchWork){
+                const u32 work = Min(count - first, s_ParticleMaxBatchWork);
+                if(!GpuGraphDispatch(batch, NwbParticleMerge, work, first, count, width, order.keys, target))
+                    return MakeUnexpected(Failure());
+            }
+            const GpuSpan<NwbParticleDepth> swap = order.keys;
+            order.keys = target;
+            target = swap;
+        }
+    }
+    const auto ready = batch.finish();
+    if(!ready.has_value())
+        return MakeUnexpected(Failure());
+    order.task = ready.value();
     return order;
 }
 
@@ -235,27 +255,18 @@ Expected<GpuTaskId> DeclareAlphaParticles(
     const MatrixSingle worldToClip(resources.viewState.worldToClip);
     const VectorSingle scale = NwbParticleProjectionScale(worldToClip);
     GpuTaskId last = dependency;
-    GpuSpan<NwbParticleDepth> sorted;
+    ParticleDepthOrder sorted;
     Span<Particle> host;
     mut Device device = graphics.getDevice();
-    if(resident){
-        if(!kernels.beginFrame() || !kernels.ensureBindingLayout() || !frame.prepare(count, device, graph))
+    const b8 deviceSort = (resident || count >= s_ParticleAlphaDeviceThreshold) && kernels.beginFrame() && kernels.ensureBindingLayout();
+    if(resident && !deviceSort)
+        return MakeUnexpected(Failure());
+    if(deviceSort){
+        const auto prepared = OrderParticleBillboards(streams, count, worldToClip, dependency, frame, graph, graphics, kernels);
+        if(!prepared.has_value())
             return MakeUnexpected(Failure());
-        u32 offset = 0u;
-        for(const ParticleDrawStream stream : streams){
-            if(stream.blend != ParticleBlend::Alpha)
-                continue;
-            const auto gather = GatherParticleStream(stream, offset, worldToClip, last, frame, graph, graphics, kernels);
-            if(!gather.has_value())
-                return MakeUnexpected(Failure());
-            last = gather.value();
-            offset += stream.count;
-        }
-        const auto merged = MergeParticleDepths(count, last, frame, graph, graphics, kernels);
-        if(!merged.has_value())
-            return MakeUnexpected(Failure());
-        last = merged.value().task;
-        sorted = merged.value().keys;
+        sorted = prepared.value();
+        last = sorted.task;
     }
     else
         host = SortParticleBillboards(streams, worldToClip, count, frame);
@@ -266,10 +277,14 @@ Expected<GpuTaskId> DeclareAlphaParticles(
     desc.setIdentity(s_ParticleAlphaDraw).setMarkerLabel("Alpha particles").setResourceUses(uses).setDependencies(dependencies);
     GpuGraphGraphicsPass pass(desc, graph, graphics, cache);
     BindParticleTarget(pass, resources.compositeDepthFramebuffer);
-    if(resident){
+    if(deviceSort){
         mut ParticleDrawReaders readers = frame.readers;
         pass.addAcceptedHook(lambda[mut readers, mut device](const QueueSubmissionToken token) -> void{ readers.record(device, token); });
-        return GpuGraphDraw(pass, NwbParticleAlphaPipeline, s_ParticleBillboardVertices, count, 0u, 0u, worldToClip, scale, frame.instances.span(), sorted);
+        if(sorted.owner.has_value()){
+            mut ParticleDrawReaders owner = sorted.owner.value();
+            pass.addAcceptedHook(lambda[mut owner, mut device](const QueueSubmissionToken token) -> void{ owner.record(device, token); });
+        }
+        return GpuGraphDraw(pass, NwbParticleAlphaPipeline, s_ParticleBillboardVertices, count, 0u, 0u, worldToClip, scale, sorted.instances, sorted.keys);
     }
     return GpuGraphDraw(pass, NwbParticleAlphaPipeline, s_ParticleBillboardVertices, count, 0u, 0u, worldToClip, scale, host, frame.order);
 }

@@ -64,35 +64,43 @@ void CheckParticleOcclusion(const u32 width, const u32 height, const b8 resident
     EXPECT_EQ(peak.w, 0.0f);
 }
 
-void CheckSortedBillboards(const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache, mut GpuKernelPipelineCache kernels, mut ParticleAlphaFrame alpha){
+void CheckSortedBillboards(const b8 resident, const u32 count, const u32 split, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache, mut GpuKernelPipelineCache kernels, mut ParticleAlphaFrame alpha){
     ParticleTestFrame frame;
     const u32 width = 65u;
     ASSERT_TRUE(frame.begin(width, width, graphics));
-    Array<Particle, 2u> first;
-    first[0u].position = f32x3u(0.0f, 0.0f, 0.1f);
-    first[0u].size = 0.8f;
-    first[0u].color = f32x4(1.0f, 0.0f, 0.0f, 0.5f);
-    first[1u] = first[0u];
-    first[1u].position.z = 0.25f;
-    first[1u].color = f32x4(0.0f, 1.0f, 0.0f, 0.5f);
-    Vector<Particle> second(65u, first[0u]);
-    for(mut Particle p : second)
-        p.position.z = 0.8f;
-    second[3u] = first[1u];
-    second[3u].color = f32x4(0.0f, 0.0f, 1.0f, 0.5f);
-    second[64u] = first[0u];
-    second[64u].position.z = 0.4f;
-    second[64u].color = f32x4(1.0f, 1.0f, 1.0f, 0.5f);
+    Particle red;
+    red.position = f32x3u(0.0f, 0.0f, 0.1f);
+    red.size = 0.8f;
+    red.color = f32x4(1.0f, 0.0f, 0.0f, 0.5f);
+    Particle hidden = red;
+    hidden.position.z = 0.8f;
+    hidden.size = 0.05f;
+    Vector<Particle> points(count, hidden);
+    points[0u] = red;
+    points[1u] = red;
+    points[1u].position.z = 0.25f;
+    points[1u].color = f32x4(0.0f, 1.0f, 0.0f, 0.5f);
+    points[count - 2u] = points[1u];
+    points[count - 2u].color = f32x4(0.0f, 0.0f, 1.0f, 0.5f);
+    points[count - 1u] = red;
+    points[count - 1u].position.z = 0.4f;
+    points[count - 1u].color = f32x4(1.0f, 1.0f, 1.0f, 0.5f);
+    const Span<Particle> all(points);
     GpuOwnedDualBuffer<Particle> buffer;
     ParticleDrawReaders readers;
-    const Expected<ParticleDrawStream> stream = TestParticleStream(Span<Particle>(second), resident, graphics.getDevice(), buffer, readers);
+    const Expected<ParticleDrawStream> stream = TestParticleStream(all.subspan(split, count - split), resident, graphics.getDevice(), buffer, readers);
     ASSERT_TRUE(stream.has_value());
-    Array<ParticleDrawStream, 2u> streams;
-    streams[0u].count = 2u;
-    streams[0u].host = Span<Particle>(first);
-    streams[0u].blend = ParticleBlend::Alpha;
-    streams[1u] = stream.value();
-    streams[1u].blend = ParticleBlend::Alpha;
+    Vector<ParticleDrawStream> streams;
+    if(split != 0u){
+        ParticleDrawStream first;
+        first.count = split;
+        first.host = all.subspan(0u, split);
+        first.blend = ParticleBlend::Alpha;
+        streams.push_back(first);
+    }
+    ParticleDrawStream last = stream.value();
+    last.blend = ParticleBlend::Alpha;
+    streams.push_back(last);
     ASSERT_TRUE(cache.beginFrame());
     const auto draw = DeclareAlphaParticles(Span<ParticleDrawStream>(streams), frame.cleared, frame.resources, alpha, frame.graph, graphics, cache, kernels);
     ASSERT_TRUE(draw.has_value());
@@ -104,8 +112,8 @@ void CheckSortedBillboards(const b8 resident, mut GraphicsRuntime graphics, mut 
     EXPECT_NEAR(center.y, 0.1875f, 0.00001f);
     EXPECT_NEAR(center.z, 0.3125f, 0.00001f);
     EXPECT_EQ(center.w, 0.5f);
-    EXPECT_EQ(first[0u].position.z, 0.1f);
-    EXPECT_EQ(second[3u].position.z, 0.25f);
+    EXPECT_EQ(points[0u].position.z, 0.1f);
+    EXPECT_EQ(points[count - 2u].position.z, 0.25f);
 }
 
 void CheckMeshInstances(const b8 resident, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache cache, mut ParticleMesh mesh){
@@ -321,6 +329,40 @@ void VerifyHostAlphaOrderingMatchesDepthComparator(){
     }
 }
 
+void VerifyAlphaTilesAndMergesMatchDepthOrder(){
+    const Array<u32, 8u> sizes(1u, 63u, s_ParticleSortTile - 1u, s_ParticleSortTile, s_ParticleSortTile + 1u, s_ParticleSortTile * 2u - 1u, s_ParticleSortTile * 3u + 17u, 4097u);
+    const MatrixSingle projection = MatrixIdentity();
+    for(const u32 count : sizes){
+        Vector<Particle> sprites;
+        sprites.resize(count);
+        Vector<NwbParticleDepth> reference;
+        for(u32 i = 0u; i < count; ++i){
+            f32 depth = cast<f32>((i * 73u) % 113u) / 100.0f;
+            if(i % 11u == 0u)
+                depth = -0.0f;
+            if(i % 19u == 0u)
+                depth = bit_cast<f32>(0x7fc00000u);
+            sprites[i].position = f32x3u(0.0f, 0.0f, depth);
+            reference.push_back(NwbParticleDepthKey(VectorSingle(sprites[i].position, 1.0f), projection, i));
+        }
+        SortSequence<NwbParticleDepth>(reference, lambda[](const NwbParticleDepth left, const NwbParticleDepth right) -> b8{ return NwbParticleBefore(left, right); });
+        Vector<NwbParticleDepth> keys;
+        Vector<NwbParticleDepth> scratch;
+        keys.resize(count);
+        scratch.resize(count);
+        for(u32 first = 0u; first < count; first += s_ParticleSortTile)
+            GpuRunCpu(NwbParticleSortTile, s_ParticleSortThreads, projection, first, count, sprites, keys);
+        for(u32 width = s_ParticleSortTile; width < count; width *= 2u){
+            GpuRunCpuParallel(NwbParticleMerge, count, 0u, count, width, keys, scratch);
+            keys.swap(scratch);
+        }
+        for(u32 i = 0u; i < count; ++i){
+            ASSERT_EQ(keys[i].index, reference[i].index);
+            ASSERT_EQ(keys[i].depth, reference[i].depth);
+        }
+    }
+}
+
 void VerifyAlphaUsesOneStableOrderAcrossStreams(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -338,9 +380,11 @@ void VerifyAlphaUsesOneStableOrderAcrossStreams(){
         GpuKernelPipelineCache kernels(fixture.graphics());
         ASSERT_TRUE(PrepareTestKernelCache(kernels, device, shaders));
         ParticleAlphaFrame alpha;
-        CheckSortedBillboards(false, fixture.graphics(), cache, kernels, alpha);
-        CheckSortedBillboards(true, fixture.graphics(), cache, kernels, alpha);
-        CheckSortedBillboards(true, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(false, 67u, 2u, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(true, 67u, 2u, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(true, 2u * s_ParticleSortTile + 1u, 0u, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(true, 4u * s_ParticleSortTile + 13u, 17u, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(false, s_ParticleAlphaDeviceThreshold, 0u, fixture.graphics(), cache, kernels, alpha);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }
@@ -386,6 +430,7 @@ NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResi
 NWB_ADHD_GTEST(ParticleDraw, TrailsTaperAndRespectDepth, VerifyTrailsTaperAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, IndexedMeshesShareGeometryAndRespectDepth, VerifyIndexedMeshesShareGeometryAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, HostAlphaOrderingMatchesDepthComparator, VerifyHostAlphaOrderingMatchesDepthComparator)
+NWB_ADHD_GTEST(ParticleDraw, AlphaTilesAndMergesMatchDepthOrder, VerifyAlphaTilesAndMergesMatchDepthOrder)
 NWB_ADHD_GTEST(ParticleDraw, AlphaUsesOneStableOrderAcrossStreams, VerifyAlphaUsesOneStableOrderAcrossStreams)
 NWB_ADHD_GTEST(ParticleDraw, MissingDepthCannotProduceCompositeFramebuffer, VerifyMissingDepthCannotProduceCompositeFramebuffer)
 

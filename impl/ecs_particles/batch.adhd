@@ -43,12 +43,13 @@ void PublishParticleEvents<E>(mut Vector<E> scratch, const Span<u32> counts, con
     usize emitted = 0u;
     u64 excess = 0u;
     b8 compacted = false;
-    const usize blockSize = 16u;
+    const usize blockSize = 64u;
     for(usize first = 0u; first < counts.size(); first += blockSize){
-        const usize end = Min(first + blockSize, counts.size());
-        if(end - first == blockSize){
-            u32 combined = 0u;
-            u32 common = u32.max;
+        const usize length = Min(blockSize, counts.size() - first);
+        u32 combined = 0u;
+        u32 common = u32.max;
+        u64 mask = 0u;
+        if(length == blockSize){
             for(usize lane = 0u; lane < blockSize; ++lane){
                 const u32 count = counts[first + lane];
                 combined |= count;
@@ -56,27 +57,64 @@ void PublishParticleEvents<E>(mut Vector<E> scratch, const Span<u32> counts, con
             }
             if(combined == 0u)
                 continue;
-            if(first == emitted && combined == 1u && common == 1u){
-                emitted += blockSize;
+            if(common == 0u){
+                u32 low = 0u;
+                u32 high = 0u;
+                for(u32 lane = 0u; lane < 32u; ++lane){
+                    low |= cast<u32>(counts[first + lane] != 0u) << lane;
+                    high |= cast<u32>(counts[first + lane + 32u] != 0u) << lane;
+                }
+                mask = (cast<u64>(high) << 32u) | low;
+            }
+        }
+        else{
+            for(usize lane = 0u; lane < length; ++lane){
+                const u32 count = counts[first + lane];
+                combined |= count;
+                common &= count;
+                mask |= cast<u64>(count != 0u) << cast<u32>(lane);
+            }
+            if(combined == 0u)
+                continue;
+        }
+        usize run = length;
+        if(common == 0u && mask != u64.max){
+            if((mask & (mask + 1u)) == 0u)
+                run = cast<usize>(CountSetBits(mask));
+            else
+                run = 0u;
+        }
+        if(run != 0u){
+            if(common == combined)
+                excess += cast<u64>(combined - 1u) * run;
+            else if(combined > 1u){
+                for(usize i = 0u; i < run; ++i)
+                    excess += counts[first + i] - 1u;
+            }
+            if(emitted == first){
+                emitted += run;
                 continue;
             }
         }
-        for(usize i = first; i < end; ++i){
-            const u32 count = counts[i];
-            if(count == 0u)
-                continue;
-            if(emitted != i){
-                if(!compacted){
-                    if(emitted > 0u && !SameAddress(source[0u], scratch[0u])){
-                        for(usize j = 0u; j < emitted; ++j)
-                            scratch[j] = source[j];
-                    }
-                    compacted = true;
-                }
-                scratch[emitted] = source[i];
+        if(!compacted){
+            if(emitted > 0u && !SameAddress(source[0u], scratch[0u])){
+                for(usize i = 0u; i < emitted; ++i)
+                    scratch[i] = source[i];
             }
+            compacted = true;
+        }
+        if(run != 0u){
+            for(usize i = 0u; i < run; ++i)
+                scratch[emitted + i] = source[first + i];
+            emitted += run;
+            continue;
+        }
+        while(mask != 0u){
+            const usize i = first + cast<usize>(CountTrailingZeros(mask));
+            mask &= mask - 1u;
+            scratch[emitted] = source[i];
             ++emitted;
-            excess += count - 1u;
+            excess += counts[i] - 1u;
         }
     }
     if(emitted == 0u)

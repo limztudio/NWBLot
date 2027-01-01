@@ -691,6 +691,51 @@ void VerifyExpiredRangeKeepsMessageAfterEmitterRemoval(){
     EXPECT_TRUE(snapshot.empty());
 }
 
+void VerifyEventBlocksPreserveOrderAndExcess(){
+    EcsTestWorld test;
+    for(u32 pass = 0u; pass < 3u; ++pass){
+        const u32 length = Select(pass == 0u, 65u, 259u);
+        Vector<u32> counts;
+        Vector<Shake> source;
+        Vector<Shake> scratch;
+        Vector<u32> expected;
+        counts.resize(length);
+        source.resize(length);
+        scratch.resize(length);
+        u64 excess = 0u;
+        for(u32 i = 0u; i < length; ++i){
+            u32 count = 1u + i % 3u;
+            if(i >= 65u && i < 128u && i != 95u && i != 96u && i != 127u)
+                count = 0u;
+            if(i >= 128u)
+                count = Select(i < 192u, 2u, 0u);
+            if(i == 258u)
+                count = u32.max;
+            counts[i] = count;
+            source[i].id = i + 1u;
+            if(count != 0u){
+                expected.push_back(i + 1u);
+                excess += count - 1u;
+            }
+        }
+        ParticleStatistics stats;
+        if(pass == 2u)
+            PublishParticleEvents<Shake>(source, Span<u32>(counts), Span<Shake>(source), test.world, stats);
+        else
+            PublishParticleEvents<Shake>(scratch, Span<u32>(counts), Span<Shake>(source), test.world, stats);
+        EXPECT_EQ(stats.stepMessages, expected.size());
+        EXPECT_EQ(stats.excessEmissions, excess);
+        test.world.swapMessageBuffers();
+        ASSERT_EQ(test.world.messageCount<Shake>(), expected.size());
+        usize seen = 0u;
+        test.world.consumeMessages<Shake>(lambda[mut seen, const expected](const Shake event) -> void{
+            EXPECT_EQ(event.id, expected[seen]);
+            ++seen;
+        });
+        EXPECT_EQ(seen, expected.size());
+    }
+}
+
 void VerifyBurstPrecedesSameTypeOnExpiry(){
     EcsTestWorld test;
     mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
@@ -834,6 +879,7 @@ NWB_ADHD_GTEST(Particles, QueuedOriginsAndReset, VerifyQueuedOriginsAndReset)
 NWB_ADHD_GTEST(Particles, ReclaimedWorkPreservesNeighborUpdates, VerifyReclaimedWorkPreservesNeighborUpdates)
 NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
 NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
+NWB_ADHD_GTEST(Particles, EventBlocksPreserveOrderAndExcess, VerifyEventBlocksPreserveOrderAndExcess)
 NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)
 NWB_ADHD_GTEST(Particles, SparseEventsKeepBirthOrderAcrossRetiringGroups, VerifySparseEventsKeepBirthOrderAcrossRetiringGroups)
 NWB_ADHD_GTEST(Particles, StaleBurstHandleCannotTargetReusedSlot, VerifyStaleBurstHandleCannotTargetReusedSlot)

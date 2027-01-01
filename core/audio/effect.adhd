@@ -15,6 +15,7 @@ extern class AudioEffectHistory{
 extern class IAudioEffect{
     Expected<u32, AudioError> prepare();
     void reset();
+    b8 canSkipSilence()const;
     void process(mut Span<f32> samples, mut AudioEffectHistory history);
 };
 

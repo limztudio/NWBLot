@@ -165,6 +165,7 @@ void AudioMixer::Acoustics::route(const u32 index, const Span<f32> output)noexce
 void AudioMixer::Acoustics::process(const Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING{
     const Span<f32> room(buffers[__hidden_audio_acoustics::s_Room].samples.data(), output.size());
     plan.process(capacity, 1u, room, { history.get(), samples });
+    tail = !plan.effects[capacity].processor->canSkipSilence();
     usize i = 0u;
     for(; i + 4u <= output.size(); i += 4u)
         __hidden_audio_acoustics::Accumulate<4u>(output.subspan(i, 4u), LoadAudioSamples<4u>(room.subspan(i)));

@@ -108,6 +108,7 @@ private:
         void reset()noexcept;
         [[nodiscard]] b8 sort(u32 busCount)noexcept;
         [[nodiscard]] Expected<void, AudioError::Enum> compile(const AudioDspGraph& graph, const AudioMixerConfig& config)noexcept;
+        [[nodiscard]] b8 canSkipSilence(const Bus& bus)const noexcept NWB_AUDIO_NONBLOCKING;
         void process(u32 first, u32 count, Span<f32> samples, Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING;
     };
 

@@ -108,6 +108,14 @@ void Fade(const Span<f32> samples, const f32 initial, const f32 gain, const Span
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AudioDsp::Plan::canSkipSilence(const Bus& bus)const noexcept NWB_AUDIO_NONBLOCKING{
+    for(u32 i = 0u; i < bus.effectCount; ++i){
+        if(!effects[bus.firstEffect + i].processor->canSkipSilence())
+            return false;
+    }
+    return true;
+}
+
 void AudioDsp::Plan::process(const u32 first, const u32 count, const Span<f32> samples, const Span<f32> history)noexcept NWB_AUDIO_NONBLOCKING{
     const Span<u64> bits(written.get(), historyWords);
     for(u32 i = 0u; i < count; ++i){
@@ -156,7 +164,7 @@ void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noe
         const Bus& bus = plan.buses[index];
         const SnapshotLevel& level = m_levels[index];
         const b8 fading = m_fadeRemaining && level.start != level.target;
-        if((m_touched & (1u << index)) == 0u && bus.effectCount == 0u)
+        if((m_touched & (1u << index)) == 0u && plan.canSkipSilence(bus))
             continue;
 
         const Span<f32> samples = input(index, output);

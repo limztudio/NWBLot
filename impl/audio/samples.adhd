@@ -17,6 +17,12 @@ b8 ValidAudioFeedback(const f32 feedback){
     return IsFinite(VectorSingle(feedback)) && feedback >= 0.0f && feedback <= 0.99f;
 }
 
+u32 PendingAudioHistory(const VectorSingle written, const u32 previous, const u32 capacity, const usize samples){
+    if(!Vector4EqualInt(written, VectorSingle(0.0f)))
+        return capacity;
+    return previous - Min(previous, cast<u32>(samples / s_AudioChannels));
+}
+
 VectorSingle StableAudioHistory(const VectorSingle values){
     const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
     return VectorSelect(VectorSingle(0.0f), Min(limit, Max(-limit, values)), VectorGreater(Abs(values), VectorSingle(s_AudioHistoryFloor)));

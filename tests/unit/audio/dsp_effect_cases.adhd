@@ -362,6 +362,59 @@ void VerifyAudioDspEffects_ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseA
     }
 }
 
+void VerifyAudioDspEffects_IdleEffectsKeepPendingEchoesAndResumeLikeExplicitZeroInput(){
+    AudioMixerConfig config;
+    config.delayFrameCapacity = 3072u;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    AudioRenderer idle;
+    AudioRenderer reference;
+    ASSERT_TRUE(idle.start(config).has_value());
+    ASSERT_TRUE(reference.start(config).has_value());
+    AudioDelayParams delay;
+    delay.delayFrames = 513u;
+    delay.feedback = 0.25f;
+    AudioReverbParams reverb;
+    reverb.feedback = 0.125f;
+    reverb.wet = 0.25f;
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.125f;
+    limiter.releaseMs = 1.0f;
+    Array<AudioEffectDesc, 4u> effects;
+    effects[0u].set<AudioDelay>(delay);
+    effects[1u].set<AudioReverb>(reverb);
+    effects[2u].set<AudioLowPass>(AudioFilterParams());
+    effects[3u].set<AudioLimiter>(limiter);
+    effects[3u].postFader = true;
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(idle.mixer().setGraph(graph).has_value());
+    ASSERT_TRUE(reference.mixer().setGraph(graph).has_value());
+    const Array<f32, 2u> pulse = Array<f32, 2u>(1.0f, -0.5f);
+    const Array<f32, 1u> silence = Array<f32, 1u>(0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pulse), s_AudioSampleRate, 2u);
+    const auto zero = CreateAudioClip(Span<f32>(silence), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value() && zero.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    ASSERT_TRUE(reference.mixer().play(zero.value(), params).has_value());
+    Array<f32, 502u> output;
+    Array<f32, 502u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    for(u32 block = 0u; block < 450u; ++block){
+        if(block == 0u || block == 431u){
+            ASSERT_TRUE(idle.mixer().play(clip.value()).has_value());
+            ASSERT_TRUE(reference.mixer().play(clip.value()).has_value());
+        }
+        ASSERT_TRUE(idle.render(samples).has_value());
+        ASSERT_TRUE(reference.render(comparison).has_value());
+        for(usize i = 0u; i < output.size(); ++i)
+            ASSERT_EQ(output[i], expected[i]);
+        if(block == 2u || block == 433u)
+            EXPECT_GT(output[22u], 0.0f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -374,6 +427,7 @@ NWB_ADHD_GTEST(AudioDspEffects, LimiterLinksChannelsAndReleasesAcrossRenderCalls
 NWB_ADHD_GTEST(AudioDspEffects, IrregularPartitionsMatchOneRenderWithAFullHistoryPool, VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool)
 NWB_ADHD_GTEST(AudioDspEffects, DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames, VerifyAudioDspEffects_DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames)
 NWB_ADHD_GTEST(AudioDspEffects, ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseAndRingWraps, VerifyAudioDspEffects_ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseAndRingWraps)
+NWB_ADHD_GTEST(AudioDspEffects, IdleEffectsKeepPendingEchoesAndResumeLikeExplicitZeroInput, VerifyAudioDspEffects_IdleEffectsKeepPendingEchoesAndResumeLikeExplicitZeroInput)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

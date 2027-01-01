@@ -31,8 +31,11 @@ class AudioFilterKernel{
     }
 
     public void reset(){ this.m_state = f32x4(VectorSingle(0.0f)); }
+    public b8 canSkipSilence()const{ return Vector4EqualInt(VectorSingle(this.m_state), VectorSingle(0.0f)); }
 
     public void process(const b8 highPass, mut Span<f32> samples){
+        if(this.m_params.wet == 0.0f)
+            return;
         const VectorSingle scale = VectorSingle(this.m_coefficient);
         const VectorSingle wet = VectorSingle(this.m_params.wet);
         const VectorSingle dry = VectorSingle(1.0f) - wet;
@@ -66,6 +69,7 @@ class AudioLowPass : IAudioEffect{
 
     public Expected<u32, AudioError> prepare()override{ return this.m_filter.prepare(); }
     public void reset()override{ this.m_filter.reset(); }
+    public b8 canSkipSilence()const override{ return this.m_filter.canSkipSilence(); }
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{ this.m_filter.process(false, samples); }
 }
 
@@ -77,6 +81,7 @@ class AudioHighPass : IAudioEffect{
 
     public Expected<u32, AudioError> prepare()override{ return this.m_filter.prepare(); }
     public void reset()override{ this.m_filter.reset(); }
+    public b8 canSkipSilence()const override{ return this.m_filter.canSkipSilence(); }
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{ this.m_filter.process(true, samples); }
 }
 

@@ -17,6 +17,7 @@ class AudioDelayParams{
 class AudioDelay : IAudioEffect{
     private AudioDelayParams m_params;
     private u32 m_cursor = 0u;
+    private u32 m_pending = 0u;
 
 
     public AudioDelay(const AudioDelayParams params){ this.m_params = params; }
@@ -29,9 +30,16 @@ class AudioDelay : IAudioEffect{
         return this.m_params.delayFrames * s_AudioChannels;
     }
 
-    public void reset()override{ this.m_cursor = 0u; }
+    public void reset()override{
+        this.m_cursor = 0u;
+        this.m_pending = 0u;
+    }
+
+    public b8 canSkipSilence()const override{ return this.m_pending == 0u; }
 
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        if(this.m_params.wet == 0.0f)
+            return;
         const VectorSingle gain = VectorSingle(this.m_params.feedback);
         const VectorSingle wet = VectorSingle(this.m_params.wet);
         const VectorSingle dry = VectorSingle(1.0f) - wet;
@@ -46,9 +54,11 @@ class AudioDelay : IAudioEffect{
             }
             history.write(0u, echo.x);
             history.write(1u, echo.y);
+            this.m_pending = PendingAudioHistory(echo, this.m_pending, 1u, samples.size());
             return;
         }
 
+        VectorSingle written = VectorSingle(0.0f);
         u32 cursor = this.m_cursor;
         usize i = 0u;
         while(i < samples.size()){
@@ -64,6 +74,7 @@ class AudioDelay : IAudioEffect{
                 echo = VectorSingle(history.read(cursor), history.read(cursor + 1u), 0.0f, 0.0f);
             }
             const VectorSingle stored = StableAudioHistory(VectorMultiplyAdd(echo, gain, input));
+            written = VectorOrInt(written, stored);
             const VectorSingle mixed = VectorMultiplyAdd(echo, wet, input * dry);
             samples[i] = mixed.x;
             samples[i + 1u] = mixed.y;
@@ -84,6 +95,7 @@ class AudioDelay : IAudioEffect{
                 cursor = 0u;
         }
         this.m_cursor = cursor;
+        this.m_pending = PendingAudioHistory(written, this.m_pending, this.m_params.delayFrames, samples.size());
     }
 }
 

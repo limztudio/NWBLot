@@ -367,7 +367,7 @@ i32 RunConsole(const ConsoleArguments args){
     mixedStreams.streams = 8u;
     mixedStreams.limit = 32u;
 
-    const Array<Scenario, 40u> cases = Array<Scenario, 40u>(
+    const Array<Scenario, 41u> cases = Array<Scenario, 41u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -387,6 +387,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("buses", Workload::Buses, 8u, 2u, s_AudioSampleRate),
         Scenario("delay", Workload::Delay, 1u, 2u, s_AudioSampleRate),
         Scenario("reverb", Workload::Reverb, 1u, 2u, s_AudioSampleRate),
+        Scenario("idleReverb", Workload::Reverb, 0u, 2u, s_AudioSampleRate),
         Scenario("filter", Workload::Filter, 1u, 2u, s_AudioSampleRate),
         Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
         Scenario("limiterQuiet", Workload::LimiterQuiet, 1u, 2u, s_AudioSampleRate),

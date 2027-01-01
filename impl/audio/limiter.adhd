@@ -27,6 +27,14 @@ class AudioLimiter : IAudioEffect{
 
     public void reset()override{ this.m_gain = 1.0; }
 
+    public b8 canSkipSilence()const override{
+        if(this.m_gain == 1.0)
+            return true;
+        const VectorDouble gain = VectorDouble(this.m_gain);
+        const VectorDouble next = gain + (VectorDouble(1.0) - gain) * VectorDouble(this.m_release);
+        return next.x == this.m_gain;
+    }
+
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
         const VectorSingle ceiling = VectorSingle(this.m_params.ceiling);
         const VectorDouble threshold = VectorDouble(cast<f64>(this.m_params.ceiling));

@@ -101,6 +101,7 @@ public:
 public:
     [[nodiscard]] virtual Expected<u32, AudioError::Enum> prepare()noexcept{ return 0u; }
     virtual void reset()noexcept NWB_AUDIO_NONBLOCKING{}
+    [[nodiscard]] virtual b8 canSkipSilence()const noexcept NWB_AUDIO_NONBLOCKING{ return false; }
     virtual void process(Span<f32> samples, AudioEffectHistory& history)noexcept NWB_AUDIO_NONBLOCKING = 0;
 };
 

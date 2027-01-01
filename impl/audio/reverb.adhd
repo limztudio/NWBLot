@@ -22,6 +22,8 @@ class AudioReverbParams{
 
 class AudioReverb : IAudioEffect{
     private AudioReverbParams m_params;
+    private u32 m_longest = 0u;
+    private u32 m_pending = 0u;
     private Array<u32, 4u> m_cursors = Array<u32, 4u>();
     private f32x4 m_state = f32x4(VectorSingle(0.0f));
 
@@ -32,18 +34,28 @@ class AudioReverb : IAudioEffect{
         if(!ValidAudioFeedback(this.m_params.feedback) || !ValidAudioWetMix(this.m_params.wet) || !IsFinite(VectorSingle(this.m_params.damping)) || this.m_params.damping < 0.0f || this.m_params.damping > 1.0f)
             return MakeUnexpected(AudioError::InvalidDspGraph);
         u32 samples = 0u;
-        for(const u32 length : s_AudioReverbLengths)
+        for(const u32 length : s_AudioReverbLengths){
+            this.m_longest = Max(this.m_longest, length);
             samples += length;
+        }
         return samples;
     }
 
+    public b8 canSkipSilence()const override{
+        return this.m_pending == 0u && Vector4EqualInt(VectorSingle(this.m_state), VectorSingle(0.0f));
+    }
+
     public void reset()override{
+        this.m_pending = 0u;
         this.m_cursors = Array<u32, 4u>();
         this.m_state = f32x4(VectorSingle(0.0f));
     }
 
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        if(this.m_params.wet == 0.0f)
+            return;
         VectorSingle state = VectorSingle(this.m_state);
+        VectorSingle written = VectorSingle(0.0f);
         usize i = 0u;
         while(i < samples.size()){
             usize count = (samples.size() - i) / s_AudioChannels;
@@ -69,6 +81,7 @@ class AudioReverb : IAudioEffect{
                 const MatrixSingle output = MatrixTranspose(MatrixSingle(a, b, c, d));
                 base = 0u;
                 for(usize line = 0u; line < s_AudioReverbLengths.size(); ++line){
+                    written = VectorOrInt(written, output[line]);
                     history.writeFour(base + this.m_cursors[line], output[line]);
                     this.m_cursors[line] += 4u;
                     base += s_AudioReverbLengths[line];
@@ -84,6 +97,7 @@ class AudioReverb : IAudioEffect{
                 }
                 const VectorSingle delayed = VectorSingle(taps[0u], taps[1u], taps[2u], taps[3u]);
                 const VectorSingle values = ReverbStep(this.m_params, delayed, state, samples, i);
+                written = VectorOrInt(written, values);
                 const Array<f32, 4u> next = Array<f32, 4u>(values.x, values.y, values.z, values.w);
                 base = 0u;
                 for(usize line = 0u; line < s_AudioReverbLengths.size(); ++line){
@@ -99,6 +113,7 @@ class AudioReverb : IAudioEffect{
             }
         }
         this.m_state = f32x4(state);
+        this.m_pending = PendingAudioHistory(written, this.m_pending, this.m_longest, samples.size());
     }
 }
 

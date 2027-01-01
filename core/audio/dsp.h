@@ -142,6 +142,14 @@ private:
     void activateSnapshot(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
 
     [[nodiscard]] Bus& activeBus(const u32 bus)noexcept{ return m_plans[m_active].buses[bus]; }
+    void restoreLevels()noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] b8 silentInput(const u32 bus)const noexcept NWB_AUDIO_NONBLOCKING{
+        if(bus == s_AudioMasterBus || (m_touched & (1u << bus)))
+            return false;
+        const Bus& channel = m_plans[m_active].buses[bus];
+        const SnapshotLevel& level = m_levels[bus];
+        return !channel.effectCount && (channel.muted || channel.gain == 0.0f || (level.target == 0.0f && (!m_fadeRemaining || level.start == 0.0f)));
+    }
     [[nodiscard]] Span<f32> input(u32 bus, Span<f32> output)noexcept NWB_AUDIO_NONBLOCKING;
     void process(Span<f32> output, AudioDiagnostics& diagnostics)noexcept NWB_AUDIO_NONBLOCKING;
 

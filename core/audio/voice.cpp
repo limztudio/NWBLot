@@ -386,28 +386,31 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
     spatial = pointSource;
 }
 
+void AudioVoice::skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING{
+    rampRemaining -= Min(rampRemaining, frames);
+    while(pitchRemaining && frames && position < length){
+        if(pitchRemaining > 1u && frames > 1u && __hidden_audio_voice::MaximumStep(*this) <= __hidden_audio_voice::s_MaxBatchStep){
+            const u32 count = Min(Min(frames, pitchRemaining), s_AudioBlockFrames) & ~1u;
+            advance(__hidden_audio_voice::PitchSteps<true>(*this, count));
+            frames -= count;
+            continue;
+        }
+        advance(nextStep());
+        --frames;
+    }
+    while(frames && position < length){
+        if(step <= Limit<u64>::s_Max / frames){
+            advance(step * frames);
+            break;
+        }
+        advance(step);
+        --frames;
+    }
+}
+
 void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB_AUDIO_NONBLOCKING{
     if(__hidden_audio_voice::Silent(*this, envelope)){
-        u32 frames = static_cast<u32>(output.size() / s_AudioChannels);
-        rampRemaining -= Min(rampRemaining, frames);
-        while(pitchRemaining && frames && position < length){
-            if(pitchRemaining > 1u && frames > 1u && __hidden_audio_voice::MaximumStep(*this) <= __hidden_audio_voice::s_MaxBatchStep){
-                const u32 count = Min(Min(frames, pitchRemaining), s_AudioBlockFrames) & ~1u;
-                advance(__hidden_audio_voice::PitchSteps<true>(*this, count));
-                frames -= count;
-                continue;
-            }
-            advance(nextStep());
-            --frames;
-        }
-        while(frames && position < length){
-            if(step <= Limit<u64>::s_Max / frames){
-                advance(step * frames);
-                break;
-            }
-            advance(step);
-            --frames;
-        }
+        skip(static_cast<u32>(output.size() / s_AudioChannels));
         return;
     }
     const usize frames = output.size() / s_AudioChannels;

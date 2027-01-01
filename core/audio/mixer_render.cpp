@@ -311,6 +311,8 @@ void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
 }
 
 void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept NWB_AUDIO_NONBLOCKING{
+    if(m_dsp.m_snapshotCancelled.load(MemoryOrder::acquire))
+        m_dsp.restoreLevels();
     if(m_selection)
         selectVoices();
     for(auto voices = m_live.cursor(); voices.advance();){
@@ -324,23 +326,27 @@ void AudioMixer::mixRange(const Span<f32> interleaved, const u64 frame)noexcept 
             m_slots[index].snapshot.store({ AudioVoiceState::Scheduled, voice.sourceFrame() }, MemoryOrder::release);
             continue;
         }
-        const AudioGainRamp envelope = gainRamp(index, frame);
         AudioVoiceState::Enum state = AudioVoiceState::Paused;
         const u32 stream = m_slots[index].stream;
         const b8 acoustic = m_acousticsActive && m_acoustics.voices[index].enabled();
-        const Span<f32> output = voice.virtualized || voice.paused ? interleaved : m_dsp.input(voice.bus, interleaved);
-        const b8 process = acoustic && !voice.virtualized && !voice.paused;
+        const b8 bypass = voice.virtualized || voice.paused || (!acoustic && m_dsp.silentInput(voice.bus));
+        const Span<f32> output = bypass ? interleaved : m_dsp.input(voice.bus, interleaved);
+        const b8 process = acoustic && !bypass;
         const Span<f32> samples = process ? m_acoustics.scratch(output.size()) : output;
         if(stream != s_NoStream){
             AudioStreamLane& lane = m_streams.m_lanes[stream];
             if(!m_selection)
                 voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
+            const AudioGainRamp envelope = bypass ? AudioGainRamp{ .target = 0.0f } : gainRamp(index, frame);
             state = voice.mix(lane, samples, envelope, m_diagnostics.m_active);
             if(m_diagnostics.m_active && state == AudioVoiceState::Stopped && lane.m_error.load(MemoryOrder::acquire) != AudioError::None)
                 ++m_diagnostics.m_active->streamErrors;
         }
         else if(!voice.paused){
-            voice.mix(samples, envelope);
+            if(bypass)
+                voice.skip(static_cast<u32>(samples.size() / s_AudioChannels));
+            else
+                voice.mix(samples, gainRamp(index, frame));
             state = voice.position == voice.length ? AudioVoiceState::Stopped : AudioVoiceState::Playing;
         }
         if(process)

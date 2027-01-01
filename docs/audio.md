@@ -738,7 +738,7 @@ Expected<void, AudioError> ConfigureRoom(mut AudioMixer mixer){
 ### Signal flow
 
 1. The worker resamples each voice at its current automated speed, applies stereo balance or point-source gains, and mixes it into the assigned bus.
-2. Each bus sums its voices, child buses and incoming sends. It applies the default inserts, the fader and snapshot gains, the inserts with `postFader = true`, then mute. Within each stage the processors run in declaration order. Muting silences both the parent route and sends. Cursors and effect histories keep advancing.
+2. Each bus sums its voices, child buses and incoming sends. It applies the default inserts, the fader and snapshot gains, the inserts with `postFader = true`, then mute. Within each stage the processors run in declaration order. Muting silences both the parent route and sends. Cursors and effect histories keep advancing. Voices on an effect-free submix can skip sample generation while mute or zero gain silences that bus. Voices with active acoustic processing still feed their filters and room sends.
 3. Each non-master bus adds its output to its `parent` and independently to each post-fader send destination, scaled by the send gain. Intermediate buses retain headroom above full scale.
 4. The master runs last. Place a stereo-linked limiter at the end of its post-fader chain to reduce both channels together. A final per-channel clamp keeps samples in `[-1, 1]`.
 
@@ -855,7 +855,7 @@ Each JSON line gives the case name, a checksum of the first 41 warmup blocks, th
 
 Compare builds on the same machine with the same configuration. Alternate the executables and check matching cases for equal warmup checksums before comparing medians.
 
-* `mono`, `stereo`, `spatial`, `silent`, `upsample` and `downsample` mix 64 looping voices. `tiny` and `shortLoop` exercise frequent wraps. `idle`, `single` and `dense` use zero, one and 512 voices respectively. `ramp`, `envelope` and `pitch` include submitting controls for all 64 voices each block.
+* `mono`, `stereo`, `spatial`, `silent`, `upsample` and `downsample` mix 64 looping voices. `muted` advances 64 voices at 44.1 kHz on a muted submix. `tiny` and `shortLoop` exercise frequent wraps. `idle`, `single` and `dense` use zero, one and 512 voices respectively. `ramp`, `envelope` and `pitch` include submitting controls for all 64 voices each block.
 * `stream`, `streamMono` and `stream441` include synchronous refills of eight in-memory decoder rings. These cases measure mixing and refill CPU time without disk access or a device. Their 4,093-frame loops fit in a 4,099-frame ring. `streamLong` uses a 2,048-frame ring so the decoder must keep supplying fresh frames.
 * `sparse` keeps four voices in a 4,096-voice mixer. `collect` adds collection each block. `fragmented` keeps the last four slots occupied after the other voices finish. `churn` starts and collects 32 short sounds per block. `burst` fills the mixer with 4,096 one-frame sounds per block. `limited` selects 32 of 512 voices.
 * `shortPitch` retargets all 64 voices over 17 frames. `limitedPitch` changes the pitch of 512 voices with 32 render slots. `streamPitch` changes eight 44.1 kHz streams with one render slot. These exercise pitch automation before and after a ramp ends, including virtual voices.

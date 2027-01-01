@@ -137,15 +137,15 @@ Span<f32> AudioDsp::input(const u32 bus, const Span<f32> output)noexcept NWB_AUD
     return samples;
 }
 
-void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noexcept NWB_AUDIO_NONBLOCKING{
-    if(m_snapshotCancelled.load(MemoryOrder::acquire)){
-        m_fadeRemaining = 0u;
-        for(u32 i = 0u; i < m_config.busCount; ++i)
-            m_levels[i].target = 1.0f;
-        if(!m_snapshotPending.load(MemoryOrder::acquire))
-            m_snapshotCancelled.store(false, MemoryOrder::release);
-    }
+void AudioDsp::restoreLevels()noexcept NWB_AUDIO_NONBLOCKING{
+    m_fadeRemaining = 0u;
+    for(u32 i = 0u; i < m_config.busCount; ++i)
+        m_levels[i].target = 1.0f;
+    if(!m_snapshotPending.load(MemoryOrder::acquire))
+        m_snapshotCancelled.store(false, MemoryOrder::release);
+}
 
+void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noexcept NWB_AUDIO_NONBLOCKING{
     Plan& plan = m_plans[m_active];
     const Span<f32> history(m_history.get(), m_config.delayFrameCapacity * s_AudioChannels);
     Array<SIMDVectorSingle, s_AudioBlockFrames / 4u> weights;

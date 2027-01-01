@@ -23,6 +23,7 @@ enum<u8> Workload{
     Resident,
     Spatial,
     Silent,
+    Muted,
     Ramp,
     Fragmented,
     Envelope,
@@ -88,6 +89,8 @@ class AudioWorkload{
         if(!this.renderer.start(config).has_value())
             return false;
         mut AudioMixer mixer = this.renderer.mixer();
+        if(spec.mode == Workload::Muted && !mixer.setBusMuted(1u, true).has_value())
+            return false;
         if(spec.mode == Workload::Stream){
             AudioStreamingConfig streaming;
             streaming.maxStreams = spec.voices;
@@ -156,6 +159,8 @@ class AudioWorkload{
             }
             if(spec.mode == Workload::Silent)
                 params.volume = 0.0f;
+            if(spec.mode == Workload::Muted)
+                params.bus = 1u;
             if(spec.mode == Workload::Meters || spec.mode == Workload::Buses)
                 params.bus = i % 8u;
             if(spec.mode == Workload::Snapshot)
@@ -350,7 +355,7 @@ i32 RunConsole(const ConsoleArguments args){
     Scenario streamLong("streamLong", Workload::Stream, 8u, 2u, s_AudioSampleRate);
     streamLong.ringFrames = 2048u;
 
-    const Array<Scenario, 36u> cases = Array<Scenario, 36u>(
+    const Array<Scenario, 37u> cases = Array<Scenario, 37u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -359,6 +364,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("silent", Workload::Silent, 64u, 2u, s_AudioSampleRate),
         Scenario("upsample", Workload::Resident, 64u, 1u, 44100u),
         Scenario("downsample", Workload::Resident, 64u, 2u, 96000u),
+        Scenario("muted", Workload::Muted, 64u, 2u, 44100u),
         Scenario("ramp", Workload::Ramp, 64u, 2u, s_AudioSampleRate),
         Scenario("envelope", Workload::Envelope, 64u, 2u, s_AudioSampleRate),
         Scenario("stream", Workload::Stream, 8u, 2u, s_AudioSampleRate),

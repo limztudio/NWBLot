@@ -496,6 +496,59 @@ void VerifyAudioAutomation_DirectRampsMatchSingleFrameRenderingAcrossPrecisionAn
     }
 }
 
+void VerifyAudioAutomation_SilentSubmixesPreserveScheduledPlaybackAndResumeAtCurrentGains(){
+    const Array<f32, 7u> pcm = Array<f32, 7u>(-0.5f, 0.75f, 0.25f, -0.25f, 1.0f, 0.625f, 0.125f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), 44100u, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    AudioRenderer reference;
+    ASSERT_TRUE(renderer.start().has_value());
+    ASSERT_TRUE(reference.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioVoiceParams params;
+    params.bus = 1u;
+    params.looping = true;
+    const auto voice = mixer.play(clip.value(), params);
+    const auto other = reference.mixer().play(clip.value(), params);
+    ASSERT_TRUE(voice.has_value() && other.has_value());
+    AudioVoiceMix mix;
+    mix.volume = 0.375f;
+    mix.pitch = 1.625f;
+    mix.pan = 0.75f;
+    ASSERT_TRUE(mixer.setMix(voice.value(), mix, 259u).has_value());
+    ASSERT_TRUE(reference.mixer().setMix(other.value(), mix, 259u).has_value());
+    ASSERT_TRUE(mixer.setBusMuted(1u, true).has_value());
+    ASSERT_TRUE(mixer.setBusMutedAt(1u, false, 51ul).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(1u, 0.0f, 77ul).has_value());
+    ASSERT_TRUE(mixer.setBusGainAt(1u, 1.0f, 91ul).has_value());
+    Array<AudioBusLevel, 1u> levels;
+    levels[0u].bus = 1u;
+    levels[0u].gain = 0.0f;
+    Array<f32, 206u> output;
+    Array<f32, 206u> expected;
+    mut Span<f32> samples(output.data(), output.size());
+    mut Span<f32> comparison(expected.data(), expected.size());
+    for(u32 block = 0u; block < 3u; ++block){
+        if(block == 1u)
+            ASSERT_TRUE(mixer.setSnapshot(Span<AudioBusLevel>(levels), 0u).has_value());
+        if(block == 2u)
+            ASSERT_TRUE(mixer.cancelSnapshot().has_value());
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        ASSERT_TRUE(reference.render(comparison).has_value());
+        const auto snapshot = mixer.snapshot(voice.value());
+        ASSERT_TRUE(snapshot.has_value());
+        EXPECT_EQ(snapshot.value().state, AudioVoiceState::Playing);
+        EXPECT_EQ(snapshot.value().sourceFrame, reference.mixer().snapshot(other.value()).value().sourceFrame);
+        for(usize i = 0u; i < output.size(); ++i){
+            const usize frame = i / s_AudioChannels;
+            if(block == 1u || (block == 0u && (frame < 51u || (frame >= 77u && frame < 91u))))
+                ASSERT_EQ(output[i], 0.0f);
+            else
+                ASSERT_EQ(output[i], expected[i]);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -511,6 +564,7 @@ NWB_ADHD_GTEST(AudioAutomation, PostFaderHistoryAndSendsSurviveAFadeToZero, Veri
 NWB_ADHD_GTEST(AudioAutomation, ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor, VerifyAudioAutomation_ZeroVolumePitchRampRejoinsAtExactlyTheAudibleCursor)
 NWB_ADHD_GTEST(AudioAutomation, MasterFadeMatchesMeteredPlaybackAcrossOddTailsAndClipping, VerifyAudioAutomation_MasterFadeMatchesMeteredPlaybackAcrossOddTailsAndClipping)
 NWB_ADHD_GTEST(AudioAutomation, DirectRampsMatchSingleFrameRenderingAcrossPrecisionAndLoopBoundaries, VerifyAudioAutomation_DirectRampsMatchSingleFrameRenderingAcrossPrecisionAndLoopBoundaries)
+NWB_ADHD_GTEST(AudioAutomation, SilentSubmixesPreserveScheduledPlaybackAndResumeAtCurrentGains, VerifyAudioAutomation_SilentSubmixesPreserveScheduledPlaybackAndResumeAtCurrentGains)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

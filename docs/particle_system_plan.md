@@ -190,7 +190,7 @@ Reaching either threshold makes a fresh batch eligible for automatic dispatch. T
 
 The subsystem detects the renderer. In a manually managed world, collecting draw streams signals demand for the next positive step. A custom renderer can call `expectDraw()` before a tick to include the first frame. These signals let the system account for the cost of uploading CPU sprites. A burst attachment alone adds no readback cost.
 
-Automatic dispatch considers device features, invocation count, staged data, ownership and pending dependencies. CPU decisions complete inline without a graph submission. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
+A fresh host batch uses the ADHD dispatch cost model to check the device profile against the input data and any event readback before allocating device buffers. If the profile selects the CPU, the same host range loop handles the step. Automatic dispatch still checks device features, invocation count, staged data, ownership and pending dependencies. CPU decisions complete inline without a graph submission. A batch with newer state on the GPU stays there across nonempty steps. There is no backend setting on the emitter.
 
 When several programs qualify, the system can submit them together. Two programs can share a graph if each has at most 16,384 updates. With three or more, the limit is 32,768 updates per program. Larger workloads use independent submissions so the GPU can start while the CPU records later programs. Each program retains its own buffers, timestamps and event order. If a shared submission fails, its GPU batches are discarded together, including their uncommitted burst messages. Successful CPU work still publishes.
 

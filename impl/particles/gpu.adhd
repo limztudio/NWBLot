@@ -21,17 +21,19 @@ const Name s_ParticleTrailBuffer = "particles/trail";
 class ParticleCompute : NoCopy{
     public ParticleCompute(mut GlobalAllocator storage, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache){
         this.storage = storage;
-        this.graphics = graphics;
+        this.m_graphics = graphics;
         this.cache = cache;
         this.generation = graphics.getDevice().getDeviceGeneration();
     }
 
 
+    public mut GraphicsRuntime graphics()const{ return this.m_graphics; }
+
     public b8 beginStep(const b8 batchPrograms){
         if(!this.wait())
             return false;
         if(batchPrograms && !this.m_shared.valid())
-            this.m_shared = MakeUnique<GpuGraphComputeScope>(this.storage, this.graphics, this.cache, StringView("particles.shared"));
+            this.m_shared = MakeUnique<GpuGraphComputeScope>(this.storage, this.m_graphics, this.cache, StringView("particles.shared"));
         this.grouped = batchPrograms && this.m_shared.valid();
         return true;
     }
@@ -69,16 +71,30 @@ class ParticleCompute : NoCopy{
 
 
     public mut GlobalAllocator storage;
-    public mut GraphicsRuntime graphics;
     public mut GpuKernelPipelineCache cache;
     public u16 generation;
     public b8 profiling = false;
     public b8 grouped = false;
 
 
+    private mut GraphicsRuntime m_graphics;
     private UniquePtr<GpuGraphComputeScope> m_shared;
     private b8 m_pending = false;
 }
+
+[cpp_header("<global/gpu/dispatch.h>"), cpp_name("::AdhdDispatchCost")]
+extern class ParticleDispatchCost{
+    u64 readbackBytes;
+    mut ParticleDispatchCost host(...);
+    b8 shouldRunCpu(const u64 count)const;
+};
+
+[cpp_header("<global/gpu/dispatch.h>"), cpp_name("::AdhdDispatchCost::For")]
+extern ParticleDispatchCost MakeParticleDispatchCost(mut ParticleCompute compute, const b8 graph);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 class ParticleGpuTimer : NoCopy{
     public void prepare(mut GpuGraphComputeScope scope){
@@ -315,11 +331,11 @@ class ParticleGpuBuffers<S> : NoCopy{
         this.m_inFlight = false;
         this.m_grouped = this.m_compute.grouped;
         if(!this.m_grouped && !this.m_own.valid()){
-            this.m_own = MakeUnique<GpuGraphComputeScope>(this.m_compute.storage, this.m_compute.graphics, this.m_compute.cache, StringView("particles.batch"));
+            this.m_own = MakeUnique<GpuGraphComputeScope>(this.m_compute.storage, this.m_compute.graphics(), this.m_compute.cache, StringView("particles.batch"));
             if(!this.m_own.valid())
                 return false;
         }
-        mut Device device = this.m_compute.graphics.getDevice();
+        mut Device device = this.m_compute.graphics().getDevice();
         mut ParticleGpuFrame<S> input = this.current();
         if(!input.particles.valid()){
             if(!input.prepare(device, cast<u32>(particles.size())))
@@ -332,7 +348,7 @@ class ParticleGpuBuffers<S> : NoCopy{
     }
 
     public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, const Span<f32x3u> previous){
-        mut Device device = this.m_compute.graphics.getDevice();
+        mut Device device = this.m_compute.graphics().getDevice();
         mut ParticleGpuFrame<S> output = this.target();
         output.trailSegments = 0u;
         output.trailStride = 1u;

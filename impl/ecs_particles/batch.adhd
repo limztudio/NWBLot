@@ -117,7 +117,18 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         u32 eventSlots = 0u;
         if(this.m_driver.writesEvents())
             eventSlots = plan.work;
-        if(compute.has_value()){
+        b8 useGraph = compute.has_value();
+        if(useGraph && !this.m_gpu.valid()){
+            ParticleDispatchCost cost = MakeParticleDispatchCost(compute.value(), true);
+            cost.host(plan.groups, false, false);
+            cost.host(this.m_cpu.current, false, false);
+            cost.host(this.m_cpu.states, false, false);
+            if(plan.trailSegments != 0u && plan.survivors != 0u)
+                cost.host(this.m_cpu.trail, false, false);
+            cost.readbackBytes = cast<u64>(eventSlots) * (size_of<E>() + size_of<u32>());
+            useGraph = !cost.shouldRunCpu(plan.work);
+        }
+        if(useGraph){
             if(!this.m_gpu.valid())
                 this.m_gpu = MakeUnique<ParticleGpuBuffers<S>>(compute.value().storage, compute.value());
             if(this.m_gpu.valid()){

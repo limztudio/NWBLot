@@ -150,6 +150,18 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
             EXPECT_EQ(system.statistics().readbackBytes, 0u);
             EXPECT_EQ(system.statistics().failedBatches, 0u);
         }
+        system.collectDrawStreams(streams);
+        ASSERT_EQ(streams.size(), 1u);
+        if(system.statistics().cpuParticles == s_ParticleDispatchWork){
+            EXPECT_FALSE(streams[0u].buffer.valid());
+            EXPECT_EQ(streams[0u].trailStride, 1u);
+            EXPECT_EQ(system.statistics().uploadBytes, 0u);
+        }
+        else{
+            EXPECT_TRUE(streams[0u].buffer.valid());
+            EXPECT_EQ(streams[0u].trailStride, s_ParticleDispatchWork);
+        }
+        streams.clear();
         ASSERT_TRUE(system.detachGraphics());
         system.collectDrawStreams(streams);
         ASSERT_EQ(streams.size(), 1u);

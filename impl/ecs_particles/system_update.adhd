@@ -67,7 +67,7 @@ b8 ParticleSystem::prepareTick(){
     if(!this.m_compute.valid())
         return true;
     mut ParticleCompute compute = this.m_compute.deref();
-    if(compute.graphics.isDeviceLost() || compute.graphics.getDevice().getDeviceGeneration() != compute.generation){
+    if(compute.graphics().isDeviceLost() || compute.graphics().getDevice().getDeviceGeneration() != compute.generation){
         for(mut ParticleBinding binding : this.m_bindings){
             if(binding.mesh.valid() && !binding.mesh.deref().detach())
                 binding.mesh.reset();

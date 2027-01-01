@@ -294,6 +294,28 @@ void VerifyAudioSpatial_LiveWorkerAppliesSpatialMovementWithinTheDefaultArena(){
     ExpectMemoryStatsEqual(pool, OwnerStats(s_MixerArenaName));
 }
 
+void VerifyAudioSpatial_DirectStereoFoldKeepsPairsAcrossGroupsAndOddTail(){
+    const Array<f32, 18u> pcm = Array<f32, 18u>(
+        1.0f, -1.0f, -0.5f, 0.25f, 0.25f, 1.0f, -0.75f, -0.125f,
+        0.5f, 0.0f, 0.125f, 0.625f, -1.0f, 0.75f, -0.5f, -1.0f, 0.75f, -0.25f
+    );
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    AudioVoiceParams params;
+    params.spatial.enabled = true;
+    params.spatial.pan = 1.0f;
+    ASSERT_TRUE(renderer.mixer().play(clip.value(), params).has_value());
+    Array<f32, 18u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    for(usize i = 0u; i < output.size(); i += s_AudioChannels){
+        EXPECT_EQ(output[i], 0.0f);
+        EXPECT_EQ(output[i + 1u], (pcm[i] + pcm[i + 1u]) * 0.5f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -305,6 +327,7 @@ NWB_ADHD_GTEST(AudioSpatial, PointSourcesFoldStereoAndPreserveIndependentVoiceCo
 NWB_ADHD_GTEST(AudioSpatial, RejectedUpdatesCannotChangeFutureCommandsOrReusedSlots, VerifyAudioSpatial_RejectedUpdatesCannotChangeFutureCommandsOrReusedSlots)
 NWB_ADHD_GTEST(AudioSpatial, SpatialRampsAreIndependentOfBlockSizeAndRetargetFromTheCurrentGain, VerifyAudioSpatial_SpatialRampsAreIndependentOfBlockSizeAndRetargetFromTheCurrentGain)
 NWB_ADHD_GTEST(AudioSpatial, LiveWorkerAppliesSpatialMovementWithinTheDefaultArena, VerifyAudioSpatial_LiveWorkerAppliesSpatialMovementWithinTheDefaultArena)
+NWB_ADHD_GTEST(AudioSpatial, DirectStereoFoldKeepsPairsAcrossGroupsAndOddTail, VerifyAudioSpatial_DirectStereoFoldKeepsPairsAcrossGroupsAndOddTail)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

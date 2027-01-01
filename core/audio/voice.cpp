@@ -97,17 +97,19 @@ FOUNDATION_INLINE SIMDVectorSingle LoadPair(const Span<const f32> source)noexcep
 
 template<usize Channels, b8 Spatial>
 FOUNDATION_INLINE void MixFour(const Span<const f32> source, const Span<f32> output, const SIMDVectorSingle firstScale, const SIMDVectorSingle secondScale)noexcept{
-    const SIMDVectorSingle a = LoadAudioSamples<4u>(source);
-    SIMDVectorSingle first;
+    SIMDVectorSingle first = LoadAudioSamples<4u>(source);
     SIMDVectorSingle second;
-    if constexpr(Channels == 1u){
-        first = VectorSwizzle<0, 0, 1, 1>(a);
-        second = VectorSwizzle<2, 2, 3, 3>(a);
+    if constexpr(Channels == 2u){
+        second = LoadAudioSamples<4u>(source.subspan(2u * Channels));
+        if constexpr(Spatial){
+            const SIMDVectorSingle left = VectorPermute<0, 2, 4, 6>(first, second);
+            const SIMDVectorSingle right = VectorPermute<1, 3, 5, 7>(first, second);
+            first = VectorMultiply(VectorAdd(left, right), VectorReplicate(0.5f));
+        }
     }
-    else{
-        const SIMDVectorSingle b = LoadAudioSamples<4u>(source.subspan(2u * Channels));
-        first = Spatial ? Downmix(a) : a;
-        second = Spatial ? Downmix(b) : b;
+    if constexpr(Channels == 1u || Spatial){
+        second = VectorSwizzle<2, 2, 3, 3>(first);
+        first = VectorSwizzle<0, 0, 1, 1>(first);
     }
     AddSamples<2u>(output.first(4u), first, firstScale);
     AddSamples<2u>(output.subspan(4u, 4u), second, secondScale);

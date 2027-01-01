@@ -185,6 +185,8 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     if(gpu.target().trailSegments != 0u)
                         upload += gpu.current().trail.pendingUploadBytes();
                     GpuGraphComputeBatch batch(gpu.scope().prepareBatch());
+                    if(eventSlots != 0u)
+                        batch.pass().preferDirectReadback();
                     if(this.m_driver.runAuto(plan, dt, batch, gpu, this.m_cpu)){
                         if(!gpu.submit(batch, compute.value().profiling))
                             return false;

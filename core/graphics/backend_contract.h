@@ -159,6 +159,7 @@ concept DeviceApi = requires(
     { device.requiresRecreation() }->SameAs<b8>;
     { device.waitForIdle() }->SameAs<b8>;
     device.runGarbageCollection();
+    { constDevice.prefersDirectBufferReadback() }noexcept->SameAs<b8>;
     { constDevice.queryFeatureSupport(Feature::Meshlets) }noexcept->SameAs<b8>;
     { constDevice.getWaveLaneCounts() }noexcept->SameAs<WaveLaneCountRange>;
     { device.queryFormatSupport(Format::RGBA8_UNORM) }->SameAs<FormatSupport::Mask>;

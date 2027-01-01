@@ -193,6 +193,7 @@ extern class Device{
     b8 usesConcurrentQueueSharing(...)const;
     b8 waitForIdle(...);
     void runGarbageCollection(...);
+    b8 prefersDirectBufferReadback(...)const;
     b8 queryFeatureSupport(...)const;
     WaveLaneCountRange getWaveLaneCounts(...)const;
     u64 getMaxStorageBufferRange(...)const;

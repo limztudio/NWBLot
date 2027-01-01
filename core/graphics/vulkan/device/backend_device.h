@@ -254,6 +254,7 @@ public:
 
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_deviceGeneration; }
 
+    [[nodiscard]] b8 prefersDirectBufferReadback()const noexcept{ return m_context.physicalDeviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU; }
     [[nodiscard]] const VkPhysicalDeviceLimits& getPhysicalDeviceLimits()const noexcept{ return m_context.physicalDeviceProperties.limits; }
     [[nodiscard]] GpuPhysicalQueueId getPrimaryPhysicalQueue(CommandQueue::Enum queue)const noexcept;
     [[nodiscard]] GpuPhysicalQueueTopology getPhysicalQueueTopology()const noexcept;

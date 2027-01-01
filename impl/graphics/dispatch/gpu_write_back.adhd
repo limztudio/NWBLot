@@ -74,6 +74,13 @@ class GpuWriteBackBoolHandle{
     public b8 reused = false;
 }
 
+enum<u8> GpuWriteBackBinding{
+    StagedBuffer,
+    BoolCell,
+    StagedSpan,
+    DirectSpan
+}
+
 class GpuWriteBackBuffers{
     public BufferHandle gpu;
     public BufferHandle readback;
@@ -90,7 +97,7 @@ class GpuWriteBackPendingEntry{
     public b8 isBoolCell = false;
     public u64 copyByteSize = 0u;
     public Func<64u, b8(mut Device, const BufferHandle)> applyFn;
-    public b8 recordedCopy = false;
+    public b8 recorded = false;
     public b8 applied = false;
 }
 
@@ -139,7 +146,7 @@ b8 CreateAndAppendWriteBackEntry(
     const u32 structStride,
     const u64 hostAddr,
     const u32 elemStride,
-    const b8 isBoolCell,
+    const GpuWriteBackBinding binding,
     const Func<64u, b8(mut Device, const BufferHandle)> applyFn,
     const Func<64u, Expected<GpuDescriptorHandle>(mut GpuDescriptorHeap, const BufferHandle)> registerDescFn,
     mut Device device,
@@ -150,6 +157,7 @@ b8 CreateAndAppendWriteBackEntry(
     outSlot = 0xffffffffu;
     outEntryIndex = 0xffffffffu;
     const u64 alignedBytes = Max<u64>(4u, AlignUp<u64>(rawBytes, cast<u64>(4u)));
+    const b8 direct = binding == GpuWriteBackBinding::DirectSpan && device.prefersDirectBufferReadback();
     GpuWriteBackPendingEntry entry;
     u64 allocationBytes = alignedBytes;
     const usize index = state.pendingWriteBacks.size();
@@ -157,7 +165,8 @@ b8 CreateAndAppendWriteBackEntry(
         mut GpuWriteBackBuffers available = state.reusable[index];
         if(available.gpu.valid() && available.readback.valid() && state.reusableGeneration == device.getDeviceGeneration()){
             const BufferDesc desc = available.gpu.deref().getCreationDescription();
-            if(desc.structStride == Max<u32>(4u, structStride)){
+            const b8 mapped = available.gpu.identity() == available.readback.identity();
+            if(mapped == direct && desc.structStride == Max<u32>(4u, structStride)){
                 const u64 capacity = Min(desc.byteSize, available.readback.deref().getCreationDescription().byteSize);
                 if(capacity >= alignedBytes){
                     entry.gpuBuffer = available.gpu;
@@ -168,6 +177,15 @@ b8 CreateAndAppendWriteBackEntry(
             }
         }
         available = GpuWriteBackBuffers();
+    }
+    if(direct && !entry.gpuBuffer.valid()){
+        BufferDesc mappedDesc = BuildOwnedDualBufferDesc(allocationBytes, structStride, s_GpuKernelDualWriteBackDebugName);
+        mappedDesc.setCpuAccess(CpuAccessMode::Read);
+        const Expected<BufferHandle> mapped = device.createBuffer(mappedDesc);
+        if(mapped.has_value()){
+            entry.gpuBuffer = mapped.value();
+            entry.readbackBuffer = mapped.value();
+        }
     }
     if(!entry.gpuBuffer.valid()){
         const BufferDesc gpuDesc = BuildOwnedDualBufferDesc(allocationBytes, structStride, s_GpuKernelDualWriteBackDebugName);
@@ -192,7 +210,7 @@ b8 CreateAndAppendWriteBackEntry(
     entry.rawByteSize = rawBytes;
     entry.hostAddress = hostAddr;
     entry.elemStride = elemStride;
-    entry.isBoolCell = isBoolCell;
+    entry.isBoolCell = binding == GpuWriteBackBinding::BoolCell;
     entry.copyByteSize = alignedBytes;
     entry.applyFn = applyFn;
     state.pendingWriteBacks.push_back(entry);
@@ -207,8 +225,7 @@ b8 AllocateWriteBackCommonEntry(
     const u32 structStride,
     const u64 hostAddr,
     const u32 elemStride,
-    const b8 isBool,
-    const b8 allowSubspan,
+    const GpuWriteBackBinding binding,
     const Func<64u, b8(mut Device, const BufferHandle)> readFn,
     const Func<64u, Expected<GpuDescriptorHandle>(mut GpuDescriptorHeap, const BufferHandle)> bindFn,
     mut Device device,
@@ -220,6 +237,8 @@ b8 AllocateWriteBackCommonEntry(
     outSlot = 0xffffffffu;
     outEntryIndex = 0xffffffffu;
     outReused = false;
+    const b8 isBool = binding == GpuWriteBackBinding::BoolCell;
+    const b8 allowSubspan = binding == GpuWriteBackBinding::StagedSpan || binding == GpuWriteBackBinding::DirectSpan;
     const Vector<GpuWriteBackPendingEntry> entries = state.pendingWriteBacks;
     const Optional<usize> existingIdx = FindMatchingWriteBackEntryIndex(entries, hostAddr, rawBytes, elemStride, isBool, allowSubspan);
     if(existingIdx.has_value()){
@@ -231,10 +250,10 @@ b8 AllocateWriteBackCommonEntry(
     }
     if(HasOverlappingPendingWriteBack(entries, hostAddr, WriteBackHostByteSize(rawBytes, isBool)))
         return false;
-    return CreateAndAppendWriteBackEntry(rawBytes, structStride, hostAddr, elemStride, isBool, readFn, bindFn, device, state, outSlot, outEntryIndex);
+    return CreateAndAppendWriteBackEntry(rawBytes, structStride, hostAddr, elemStride, binding, readFn, bindFn, device, state, outSlot, outEntryIndex);
 }
 
-b8 AllocateWriteBackEntry<T>(mut Device device, mut Span<T> hostDst, mut GpuGraphWriteBackState state, out GpuWriteBackSpanHandle<T> outHandle){
+b8 AllocateWriteBackEntry<T>(mut Device device, mut Span<T> hostDst, const b8 direct, mut GpuGraphWriteBackState state, out GpuWriteBackSpanHandle<T> outHandle){
     outHandle = GpuWriteBackSpanHandle<T>();
     if(hostDst.empty() || hostDst.size() > cast<usize>(u32.max))
         return false;
@@ -243,13 +262,15 @@ b8 AllocateWriteBackEntry<T>(mut Device device, mut Span<T> hostDst, mut GpuGrap
     u32 slot = 0xffffffffu;
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
+    GpuWriteBackBinding binding = GpuWriteBackBinding::StagedSpan;
+    if(direct)
+        binding = GpuWriteBackBinding::DirectSpan;
     if(!AllocateWriteBackCommonEntry(
         cast<u64>(hostDst.size()) * cast<u64>(size_of<T>()),
         elemStride,
         GpuSpanDataAddress<T>(hostDst),
         elemStride,
-        false,
-        true,
+        binding,
         lambda[const hostDst](mut Device dev, const BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -289,8 +310,7 @@ b8 AllocateWriteBackBufferEntry<T>(mut Device device, mut Span<T> hostDst, mut G
         elemStride,
         GpuSpanDataAddress<T>(hostDst),
         elemStride,
-        false,
-        false,
+        GpuWriteBackBinding::StagedBuffer,
         lambda[const hostDst](mut Device dev, const BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -328,8 +348,7 @@ b8 AllocateWriteBackRawEntry(mut Device device, mut Span<u8> hostDst, mut GpuGra
         4u,
         GpuSpanDataAddress<u8>(hostDst),
         1u,
-        false,
-        false,
+        GpuWriteBackBinding::StagedBuffer,
         lambda[const hostDst](mut Device dev, const BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -367,8 +386,7 @@ b8 AllocateWriteBackBoolEntry(mut Device device, mut Span<b8> hostBool, mut GpuG
         4u,
         GpuSpanDataAddress<b8>(hostBool),
         4u,
-        true,
-        false,
+        GpuWriteBackBinding::BoolCell,
         lambda[const hostBool](mut Device dev, const BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             u32 cellValue = 0u;
@@ -412,8 +430,7 @@ b8 AllocateWriteBackSimdLaneEntry<LaneT>(const u64 hostAddr, mut Device device, 
         elemStride,
         hostAddr,
         elemStride,
-        false,
-        true,
+        GpuWriteBackBinding::StagedSpan,
         lambda[const hostAddr](mut Device dev, const BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             Array<LaneT, 4u> vals;
@@ -502,7 +519,7 @@ b8 ApplyAndClearWriteBackEntries(mut Device device, mut Vector<GpuWriteBackPendi
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     b8 allOk = true;
     for(const GpuWriteBackPendingEntry entry : entries){
-        if(!entry.recordedCopy || !entry.readbackBuffer.valid()){
+        if(!entry.recorded || !entry.readbackBuffer.valid()){
             allOk = false;
         }
         else if(!entry.applied && !entry.applyFn(device, entry.readbackBuffer)){
@@ -658,7 +675,7 @@ class GpuGraphWriteBackBatch{
         if(!found.has_value() || !state.completedLocked())
             return BufferHandle();
         mut GpuWriteBackPendingEntry entry = state.pendingWriteBacks[found.value()];
-        if(!entry.recordedCopy || !entry.readbackBuffer.valid())
+        if(!entry.recorded || !entry.readbackBuffer.valid())
             return BufferHandle();
         entry.applied = true;
         return entry.readbackBuffer;
@@ -708,7 +725,7 @@ class GpuGraphWriteBackBatch{
         if(idx >= state.pendingWriteBacks.size() || !state.device.has_value())
             return false;
         mut GpuWriteBackPendingEntry entry = state.pendingWriteBacks[idx];
-        if(!entry.recordedCopy || !entry.readbackBuffer.valid())
+        if(!entry.recorded || !entry.readbackBuffer.valid())
             return false;
         if(entry.applied)
             return true;
@@ -803,7 +820,7 @@ class GpuGraphWriteBackBatch{
         if(!state.device.has_value() || idx >= state.pendingWriteBacks.size() || idx + 1u != state.pendingWriteBacks.size())
             return;
         const GpuWriteBackPendingEntry entry = state.pendingWriteBacks[idx];
-        if(entry.recordedCopy || entry.applied)
+        if(entry.recorded || entry.applied)
             return;
         if(entry.descriptor.valid()){
             mut GpuDescriptorHeap heap = state.device.value().getDescriptorHeap();
@@ -822,7 +839,7 @@ class GpuGraphWriteBackBatch{
         mut GpuDescriptorHeap heap = state.device.value().getDescriptorHeap();
         Vector<GpuWriteBackPendingEntry> kept;
         for(const GpuWriteBackPendingEntry entry : state.pendingWriteBacks){
-            if(entry.recordedCopy || entry.applied)
+            if(entry.recorded || entry.applied)
                 kept.push_back(entry);
             else if(entry.descriptor.valid())
                 heap.free(entry.descriptor);
@@ -970,7 +987,7 @@ GpuWriteBackSpanHandle<T> StageWriteBackSpanOnCmdContext<T>(const b8 uploadIniti
     {
         mut GpuGraphWriteBackState st = wbState.deref();
         const FutexGuard lock = AcquireFutex(st.mutex);
-        if(!AllocateWriteBackEntry<T>(device, hostDst, st, handle)){
+        if(!AllocateWriteBackEntry<T>(device, hostDst, false, st, handle)){
             recordingOk = false;
             return handle;
         }
@@ -1059,7 +1076,7 @@ GpuWriteBackBoolHandle StageWriteBackBoolOnCmdContext(const b8 uploadInitial, mu
     return handle;
 }
 
-void RecordWriteBackCopy(mut CommandList cmd, const Shared<GpuGraphWriteBackState> wbState, const u32 entryIndex, const usize expectedGpuIdentity){
+void RecordWriteBack(mut CommandList cmd, const Shared<GpuGraphWriteBackState> wbState, const u32 entryIndex, const usize expectedGpuIdentity){
     if(!wbState.valid())
         return;
     BufferHandle gpuBufCopy;
@@ -1079,18 +1096,19 @@ void RecordWriteBackCopy(mut CommandList cmd, const Shared<GpuGraphWriteBackStat
         return;
     if(expectedGpuIdentity != 0u && gpuBufCopy.identity() != expectedGpuIdentity)
         return;
-    cmd.copyBuffer(rbBufCopy.deref(), gpuBufCopy.deref(), 0u, 0u, copyBytes);
+    if(rbBufCopy.identity() != gpuBufCopy.identity())
+        cmd.copyBuffer(rbBufCopy.deref(), gpuBufCopy.deref(), 0u, 0u, copyBytes);
     mut GpuGraphWriteBackState st = wbState.deref();
     const FutexGuard lock = AcquireFutex(st.mutex);
     const usize idx = cast<usize>(entryIndex);
     if(idx < st.pendingWriteBacks.size() && st.pendingWriteBacks[idx].gpuBuffer.identity() == gpuBufCopy.identity()){
-        st.pendingWriteBacks[idx].recordedCopy = true;
+        st.pendingWriteBacks[idx].recorded = true;
         st.pendingWriteBacks[idx].applied = false;
     }
 }
 
 void CommitWriteBackIndexOnCmdContext(mut CommandList cmd, const Shared<GpuGraphWriteBackState> wbState, const u32 entryIndex){
-    RecordWriteBackCopy(cmd, wbState, entryIndex, 0u);
+    RecordWriteBack(cmd, wbState, entryIndex, 0u);
 }
 
 void DestroyWriteBackStateOnCmdContext(const Shared<GpuGraphWriteBackState> wbState, const StringView contextName){

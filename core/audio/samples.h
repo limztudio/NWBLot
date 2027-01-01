@@ -65,6 +65,10 @@ template<typename Decode>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle ClampAudioSamples(const SIMDVectorSingle samples)noexcept NWB_AUDIO_NONBLOCKING{
+    return VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, samples));
+}
+
 [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle BlendAudioGains(const SIMDVectorSingle start, const SIMDVectorSingle target, const SIMDVectorSingle weight)noexcept NWB_AUDIO_NONBLOCKING{
     return VectorMultiplyAdd(start, weight, VectorMultiply(target, VectorSubtract(s_SIMDOne, weight)));
 }

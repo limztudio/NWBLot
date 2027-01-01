@@ -168,6 +168,55 @@ void VerifyAudioDiagnostics_ReadingAndResettingLiveMetersNeverStallsTheWorker(){
     EXPECT_TRUE(stats.busyNs >= stats.peakRefillNs && stats.peakRefillNs >= stats.lastRefillNs);
 }
 
+void VerifyAudioDiagnostics_LastBusIncludesLaterSilenceAndClearsEveryReadingOnReset(){
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.busCount = s_AudioMaxBuses;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    ASSERT_TRUE(mixer.enableDiagnostics().has_value());
+    AudioVoiceParams params;
+    params.bus = s_AudioMaxBuses - 1u;
+    ASSERT_TRUE(mixer.setBusGain(params.bus, 2.0f).has_value());
+    const Array<f32, 6u> pcm = Array<f32, 6u>(1.0f, 0.5f, -1.0f, -0.75f, 1.0f, 0.0f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    ASSERT_TRUE(mixer.play(clip.value(), params).has_value());
+    Array<f32, 6u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 1.0f);
+    EXPECT_EQ(output[3u], -1.0f);
+    const auto first = mixer.diagnostics();
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first.value().meter(params.bus).value().peakLeft, 2.0f);
+    EXPECT_EQ(first.value().meter(params.bus).value().overFrames, 3ul);
+    for(u32 i = 0u; i < 3u; ++i)
+        ASSERT_TRUE(renderer.render(samples).has_value());
+    const auto quiet = mixer.diagnostics();
+    ASSERT_TRUE(quiet.has_value());
+    const auto level = quiet.value().meter(params.bus);
+    ASSERT_TRUE(level.has_value());
+    EXPECT_EQ(level.value().peakLeft, 0.0f);
+    EXPECT_EQ(level.value().rmsLeft, 0.0f);
+    EXPECT_EQ(level.value().heldLeft, 2.0f);
+    EXPECT_EQ(level.value().integratedRmsLeft, 1.0f);
+    EXPECT_EQ(level.value().overFrames, 3ul);
+    ASSERT_TRUE(mixer.resetDiagnostics().has_value());
+    for(u32 i = 0u; i < 6u; ++i){
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        const auto report = mixer.diagnostics();
+        ASSERT_TRUE(report.has_value());
+        EXPECT_EQ(report.value().blocks, cast<u64>(i + 1u));
+        const auto reset = report.value().meter(params.bus);
+        ASSERT_TRUE(reset.has_value());
+        EXPECT_EQ(reset.value().heldLeft, 0.0f);
+        EXPECT_EQ(reset.value().integratedRmsLeft, 0.0f);
+        EXPECT_EQ(reset.value().overFrames, 0ul);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -176,6 +225,7 @@ NWB_ADHD_GTEST(AudioDiagnostics, MetersAccumulateAcrossSplitPointsBeforeMasterCl
 NWB_ADHD_GTEST(AudioDiagnostics, DisabledSessionsIgnoreOldReportsAndReuseTheirReservation, VerifyAudioDiagnostics_DisabledSessionsIgnoreOldReportsAndReuseTheirReservation)
 NWB_ADHD_GTEST(AudioDiagnostics, RejectedCommandsAndTimelineRequestsAreCountedSeparately, VerifyAudioDiagnostics_RejectedCommandsAndTimelineRequestsAreCountedSeparately)
 NWB_ADHD_GTEST(AudioDiagnostics, ReadingAndResettingLiveMetersNeverStallsTheWorker, VerifyAudioDiagnostics_ReadingAndResettingLiveMetersNeverStallsTheWorker)
+NWB_ADHD_GTEST(AudioDiagnostics, LastBusIncludesLaterSilenceAndClearsEveryReadingOnReset, VerifyAudioDiagnostics_LastBusIncludesLaterSilenceAndClearsEveryReadingOnReset)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

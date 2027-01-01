@@ -49,7 +49,7 @@ template<usize Samples, b8 Final>
 FOUNDATION_INLINE void Scale(const Span<f32> samples, const SIMDVectorSingle gain)noexcept{
     const SIMDVectorSingle values = VectorMultiply(LoadAudioSamples<Samples>(samples), gain);
     if constexpr(Final)
-        StoreAudioSamples<Samples>(samples, VectorMin(s_SIMDOne, VectorMax(s_SIMDNegativeOne, values)));
+        StoreAudioSamples<Samples>(samples, ClampAudioSamples(values));
     else{
         const SIMDVectorSingle finite = VectorLessOrEqual(VectorAbs(values), VectorReplicate(Limit<f32>::s_Max));
         StoreAudioSamples<Samples>(samples, VectorSelect(VectorZero(), Bound(values), finite));
@@ -188,14 +188,17 @@ void AudioDsp::process(const Span<f32> output, AudioDiagnostics& diagnostics)noe
             plan.process(bus.firstEffect + bus.preFaderCount, bus.effectCount - bus.preFaderCount, samples, history);
         }
 
-        if(diagnostics.m_active)
-            diagnostics.measure(index, samples, bus.muted ? 0.0f : gain);
         if(index == s_AudioMasterBus){
-            __hidden_audio_bus::Scale<true>(samples, bus.muted ? 0.0f : gain);
+            if(diagnostics.m_active && !bus.muted && gain != 0.0f)
+                diagnostics.measure(index, samples, gain, samples);
+            else
+                __hidden_audio_bus::Scale<true>(samples, bus.muted ? 0.0f : gain);
             break;
         }
         if(bus.muted || gain == 0.0f)
             continue;
+        if(diagnostics.m_active)
+            diagnostics.measure(index, samples, gain);
 
         __hidden_audio_bus::Route(samples, gain, input(bus.parent, output));
         for(u32 i = 0u; i < bus.sendCount; ++i){

@@ -30,14 +30,14 @@ inline constexpr Name s_Arena("core/audio/diagnostics");
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<usize Samples>
-FOUNDATION_INLINE void Accumulate(const Span<const f32> source, const SIMDVectorSingle gain, SIMDVectorSingle& peak, SIMDVectorSingle& squares, SIMDVectorSingle& overs)noexcept{
-    const SIMDVectorSingle input = LoadAudioSamples<Samples>(source);
-    const SIMDVectorSingle values = VectorAbs(VectorMultiply(input, gain));
-    peak = VectorMax(peak, values);
-    squares = VectorMultiplyAdd(values, values, squares);
-    const SIMDVectorSingle over = VectorGreater(VectorMax(values, VectorSwizzle<1, 0, 3, 2>(values)), s_SIMDOne);
-    overs = VectorAdd(overs, VectorSelect(VectorZero(), s_SIMDOne, over));
+FOUNDATION_INLINE void Accumulate(const SIMDVectorSingle first, const SIMDVectorSingle second, SIMDVectorSingle& peak, SIMDVectorSingle& squares, SIMDVectorSingle& overs)noexcept{
+    const SIMDVectorSingle a = VectorAbs(first);
+    const SIMDVectorSingle b = VectorAbs(second);
+    peak = VectorMax(peak, VectorMax(a, b));
+    squares = VectorMultiplyAdd(a, a, squares);
+    squares = VectorMultiplyAdd(b, b, squares);
+    const SIMDVectorSingle framePeaks = VectorMax(VectorPermute<0, 2, 4, 6>(a, b), VectorPermute<1, 3, 5, 7>(a, b));
+    overs = VectorAdd(overs, VectorSelect(VectorZero(), s_SIMDOne, VectorGreater(framePeaks, s_SIMDOne)));
 }
 
 
@@ -80,22 +80,32 @@ void AudioDiagnostics::begin(const u64 frame, const u32 frames, const u32 buses,
         return;
     }
     Storage& storage = *m_storage;
-    Reading& current = storage.current;
+    Reading& current = storage.buffers[storage.back];
+    const Reading& previous = storage.buffers[storage.last];
     AudioMixerReport& report = current.report;
     if(current.session != session){
         current.session = session;
         report = {};
+    }
+    if(previous.session != session){
         report.firstFrame = frame;
-        report.busCount = buses;
+        storage.measured = 0u;
         for(u32 i = 0u; i < buses; ++i)
             storage.levels[i] = {};
     }
     else{
-        for(u32 i = 0u; i < buses; ++i){
-            storage.levels[i].peak = VectorZero();
-            storage.levels[i].squares = VectorZero();
-        }
+        const AudioMixerReport& last = previous.report;
+        report.firstFrame = last.firstFrame;
+        report.measuredFrames = last.measuredFrames;
+        report.blocks = last.blocks;
+        report.commands = last.commands;
+        report.lateActions = last.lateActions;
+        report.starvedFrames = last.starvedFrames;
+        report.streamErrors = last.streamErrors;
+        report.peakTimeline = last.peakTimeline;
+        report.peakCommands = last.peakCommands;
     }
+    report.busCount = buses;
     report.blockFrames = frames;
     report.measuredFrames += frames;
     ++report.blocks;
@@ -104,18 +114,41 @@ void AudioDiagnostics::begin(const u64 frame, const u32 frames, const u32 buses,
     m_active = &report;
 }
 
-void AudioDiagnostics::measure(const u32 bus, const Span<const f32> samples, const f32 gain)noexcept NWB_AUDIO_NONBLOCKING{
-    if(gain == 0.0f)
-        return;
+void AudioDiagnostics::measure(const u32 bus, const Span<const f32> samples, const f32 gain, const Span<f32> clipped)noexcept NWB_AUDIO_NONBLOCKING{
+    static_assert(s_AudioMaxBuses <= 32u);
+    m_storage->measured |= 1u << bus;
     Level& level = m_storage->levels[bus];
     const SIMDVectorSingle scale = VectorReplicate(gain);
+    SIMDVectorSingle peak = level.peak;
+    SIMDVectorSingle squares = level.squares;
     SIMDVectorSingle overs = VectorZero();
     usize i = 0u;
-    for(; i + 4u <= samples.size(); i += 4u)
-        __hidden_audio_diagnostics::Accumulate<4u>(samples.subspan(i), scale, level.peak, level.squares, overs);
-    if(i < samples.size())
-        __hidden_audio_diagnostics::Accumulate<2u>(samples.subspan(i), scale, level.peak, level.squares, overs);
-    m_active->buses[bus].overFrames += static_cast<u32>(VectorGetX(overs) + VectorGetZ(overs));
+    for(; i + 8u <= samples.size(); i += 8u){
+        const SIMDVectorSingle first = VectorMultiply(LoadAudioSamples<4u>(samples.subspan(i)), scale);
+        const SIMDVectorSingle second = VectorMultiply(LoadAudioSamples<4u>(samples.subspan(i + 4u)), scale);
+        __hidden_audio_diagnostics::Accumulate(first, second, peak, squares, overs);
+        if(!clipped.empty()){
+            StoreAudioSamples<4u>(clipped.subspan(i), ClampAudioSamples(first));
+            StoreAudioSamples<4u>(clipped.subspan(i + 4u), ClampAudioSamples(second));
+        }
+    }
+    if(i < samples.size()){
+        const Span<const f32> tail = samples.subspan(i);
+        const SIMDVectorSingle first = VectorMultiply(tail.size() >= 4u ? LoadAudioSamples<4u>(tail) : LoadAudioSamples<2u>(tail), scale);
+        const SIMDVectorSingle second = tail.size() == 6u ? VectorMultiply(LoadAudioSamples<2u>(tail.subspan(4u)), scale) : VectorZero();
+        __hidden_audio_diagnostics::Accumulate(first, second, peak, squares, overs);
+        if(!clipped.empty()){
+            if(tail.size() >= 4u)
+                StoreAudioSamples<4u>(clipped.subspan(i), ClampAudioSamples(first));
+            else
+                StoreAudioSamples<2u>(clipped.subspan(i), ClampAudioSamples(first));
+            if(tail.size() == 6u)
+                StoreAudioSamples<2u>(clipped.subspan(i + 4u), ClampAudioSamples(second));
+        }
+    }
+    level.peak = peak;
+    level.squares = squares;
+    level.overFrames += static_cast<u32>(VectorGetX(overs) + VectorGetY(overs) + VectorGetZ(overs) + VectorGetW(overs));
 }
 
 void AudioDiagnostics::finish()noexcept NWB_AUDIO_NONBLOCKING{
@@ -125,14 +158,18 @@ void AudioDiagnostics::finish()noexcept NWB_AUDIO_NONBLOCKING{
     AudioMixerReport& report = *m_active;
     const f32 frameScale = 1.0f / static_cast<f32>(report.blockFrames);
     const f64 totalScale = 1.0 / static_cast<f64>(report.measuredFrames);
-    for(u32 i = 0u; i < report.busCount; ++i){
+    for(u32 pending = storage.measured; pending; pending &= pending - 1u){
+        const u32 i = CountTrailingZeros(pending);
         Level& level = storage.levels[i];
         AudioBusMeter& meter = report.buses[i];
         const SIMDVectorSingle peak = VectorMax(level.peak, VectorSwizzle<2, 3, 0, 1>(level.peak));
         meter.peakLeft = VectorGetX(peak);
         meter.peakRight = VectorGetY(peak);
-        meter.heldLeft = Max(meter.heldLeft, meter.peakLeft);
-        meter.heldRight = Max(meter.heldRight, meter.peakRight);
+        level.heldLeft = Max(level.heldLeft, meter.peakLeft);
+        level.heldRight = Max(level.heldRight, meter.peakRight);
+        meter.heldLeft = level.heldLeft;
+        meter.heldRight = level.heldRight;
+        meter.overFrames = level.overFrames;
         const SIMDVectorSingle squares = VectorAdd(level.squares, VectorSwizzle<2, 3, 0, 1>(level.squares));
         const f32 left = VectorGetX(squares);
         const f32 right = VectorGetY(squares);
@@ -143,9 +180,11 @@ void AudioDiagnostics::finish()noexcept NWB_AUDIO_NONBLOCKING{
         meter.rmsRight = VectorGetY(rms);
         meter.integratedRmsLeft = VectorGetZ(rms);
         meter.integratedRmsRight = VectorGetW(rms);
+        level.peak = VectorZero();
+        level.squares = VectorZero();
     }
 
-    storage.buffers[storage.back] = storage.current;
+    storage.last = storage.back;
     storage.back = storage.middle.exchange(storage.back | s_Fresh, MemoryOrder::acq_rel) & ~s_Fresh;
 }
 

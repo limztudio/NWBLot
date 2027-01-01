@@ -42,6 +42,9 @@ private:
         SIMDVectorSingle squares = VectorZero();
         f64 energyLeft = 0.0;
         f64 energyRight = 0.0;
+        f32 heldLeft = 0.0f;
+        f32 heldRight = 0.0f;
+        u64 overFrames = 0u;
     };
 
     struct Reading{
@@ -51,11 +54,12 @@ private:
 
     struct Storage{
         Array<Level, s_AudioMaxBuses> levels;
-        Reading current;
         Array<Reading, 3u> buffers;
         Atomic<u32> middle{ 2u };
         u32 front = 0u;
         u32 back = 1u;
+        u32 measured = 0u;
+        u32 last = 0u;
     };
 
 
@@ -64,7 +68,7 @@ private:
     void release()noexcept;
     [[nodiscard]] AudioMixerReport read()noexcept;
     void begin(u64 frame, u32 frames, u32 buses, u32 commands)noexcept NWB_AUDIO_NONBLOCKING;
-    void measure(u32 bus, Span<const f32> samples, f32 gain)noexcept NWB_AUDIO_NONBLOCKING;
+    void measure(u32 bus, Span<const f32> samples, f32 gain, Span<f32> clipped = {})noexcept NWB_AUDIO_NONBLOCKING;
     void finish()noexcept NWB_AUDIO_NONBLOCKING;
 
 

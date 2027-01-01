@@ -177,7 +177,7 @@ The [component codec](../impl/assets_particles/runtime.adhd) stores only these s
 
 ## Automatic execution and event timing
 
-The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and update functions on both processors. On the CPU, each worker locates its first group once and walks the following groups in order. A single contiguous group can update its particles and state in place when all slots survive unchanged. Births, compaction and interactive responses use separate output buffers. Trails always read the previous step.
+The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and update functions on both processors. On the CPU, each worker locates its first group once and walks the following groups in order. A single contiguous group can update particles and state in place when all slots survive unchanged. Each worker also shifts trail points in place if they are packed by particle and the trail length stays the same. Births, compaction and interactive responses use separate output buffers. Trail length and layout changes use a separate history buffer.
 
 The CPU keeps fewer than 2,048 particles on one thread. Above that minimum, ordinary updates can use workers at 10,240 units of work, counting each particle and one additional unit for every eight trail points. Straight births can also use workers at 4,096 particles. Cone births, interactive programs and batches containing several groups qualify at 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.
 
@@ -280,7 +280,7 @@ To use the same volume without collision queries, register `Vapor` with `particl
 
 ### Trails
 
-Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first segment starts at the position set by the project's `spawn` callback. Each positive simulation step records the previous position, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. The renderer limits the strip to the steps that surviving particles can use. The history buffers keep their configured length and layout. History retires with its particle. Select a mesh or billboard to disable trails.
+Call `particles.setTrail(program, segments)` with 1 to 32 segments. The first segment starts at the position set by the project's `spawn` callback. Each positive simulation step records the previous position, including steps without a draw. Changing the length retains the most recent points and extends missing history from the oldest available point. When the GPU stores each trail segment in a separate row, it reads only the rows that can contain distinct history. It fills older rows with the oldest available point. The renderer limits the strip to the steps that surviving particles can use. The history buffers keep their configured length and layout. History retires with its particle. Select a mesh or billboard to disable trails.
 
 The camera-facing strip tapers from the particle's `size` at the head to zero at the tail. It uses the current color, additive blending and opaque depth testing. History costs 12 bytes per segment per particle in each simulation frame. The [trail variants](../impl/particles/simulation.adhd) write history in the simulation kernel, sharing its group lookup and dispatch. Programs without active trails use the ordinary variant. A device-resident draw consumes the history buffer directly.
 

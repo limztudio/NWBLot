@@ -100,6 +100,19 @@ void VerifyCpuTrailWorkUsesSurvivingHistory(){
     EXPECT_FALSE(UseParticleWorkers(plan, false));
 }
 
+void VerifyTrailReadsRespectHistoryAndLayout(){
+    ParticleBatchPlan plan;
+    plan.trailSegments = 32u;
+    plan.trailStepLimit = 4u;
+    const NwbParticleTrailLayout packed = MakeParticleTrailLayout(plan, 16u, 12u, 1u);
+    EXPECT_EQ(packed.previousSegments, 16u);
+    const NwbParticleTrailLayout columns = MakeParticleTrailLayout(plan, 16u, 12u, 9u);
+    EXPECT_EQ(columns.previousSegments, 3u);
+    EXPECT_EQ(columns.segments, 32u);
+    plan.trailStepLimit = 32u;
+    EXPECT_EQ(MakeParticleTrailLayout(plan, 16u, 12u, 9u).previousSegments, 16u);
+}
+
 void VerifyHostParticleRangesMatchKernel(){
     ParticleBatchPlan plan;
     plan.work = s_ParticleParallelUpdateWork + 1u;
@@ -121,12 +134,12 @@ void VerifyHostParticleRangesMatchKernel(){
         buffers.trail[i + plan.work].y = -1.0f;
     }
     ParticleEventDriver<ImpactState, Shake, Impact> driver;
-    for(u32 pass = 0u; pass < 3u; ++pass){
-        if(pass == 1u){
+    for(u32 pass = 0u; pass < 5u; ++pass){
+        if(pass == 3u){
             --plan.work;
             --plan.survivors;
         }
-        if(pass == 2u){
+        if(pass == 4u){
             plan.groups[0u].destination = u32.max;
             NwbParticleGroup live;
             live.first = 129u;
@@ -141,7 +154,7 @@ void VerifyHostParticleRangesMatchKernel(){
             plan.work += 33u;
             plan.survivors = plan.work - live.first;
         }
-        const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan.trailSegments, buffers.trailSegments, 1u, buffers.trailStride);
+        const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, buffers.trailSegments, 1u, buffers.trailStride);
         Vector<Particle> expected;
         Vector<ImpactState> states;
         Vector<Shake> events;
@@ -154,7 +167,8 @@ void VerifyHostParticleRangesMatchKernel(){
         trail.resize(plan.survivors * plan.trailSegments);
         GpuRunCpu(NwbParticleTrailStep<ImpactState, Shake, Impact>, plan.work, 0.125f, plan.groups, buffers.current, buffers.states, expected, states, events, counts, layout, buffers.trail, trail);
         buffers.prepare(plan, plan.work, false);
-        EXPECT_EQ(buffers.inPlace, pass == 0u);
+        EXPECT_EQ(buffers.inPlace, pass < 3u);
+        EXPECT_EQ(buffers.reuseTrail, pass == 1u || pass == 2u);
         driver.runCpu(plan, 0.125f, buffers);
         buffers.commit(plan.trailSegments);
         ASSERT_EQ(buffers.current.size(), expected.size());
@@ -203,6 +217,7 @@ NWB_ADHD_GTEST(Particles, StraightBirthUsesRotatedEmitterAxis, VerifyStraightBir
 NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
 NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)
 NWB_ADHD_GTEST(Particles, CpuTrailWorkUsesSurvivingHistory, VerifyCpuTrailWorkUsesSurvivingHistory)
+NWB_ADHD_GTEST(Particles, TrailReadsRespectHistoryAndLayout, VerifyTrailReadsRespectHistoryAndLayout)
 NWB_ADHD_GTEST(Particles, HostParticleRangesMatchKernel, VerifyHostParticleRangesMatchKernel)
 NWB_ADHD_GTEST(Particles, SecondEmissionCannotOverwriteFirst, VerifySecondEmissionCannotOverwriteFirst)
 

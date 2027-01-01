@@ -273,8 +273,25 @@ b8 Device::writeMappedBufferBytes(Buffer& buffer, const void* const data, const 
         unmapBuffer(buffer);
         return false;
     }
-    if(byteSize > 0u)
-        FOUNDATION_MEMCPY(static_cast<u8*>(*mapped) + dstOffsetBytes, byteSize, data, byteSize);
+    if(byteSize > 0u){
+        const auto destination = MakeNotNull(static_cast<u8*>(*mapped) + dstOffsetBytes);
+        const auto source = MakeNotNull(static_cast<const u8*>(data));
+        usize offset = 0u;
+#if defined(FOUNDATION_PLATFORM_LINUX) && defined(FOUNDATION_HAS_SSE2)
+        constexpr usize s_PageOffsetMask = 4096u - 1u;
+        constexpr usize s_AliasWindowBytes = 256u;
+        constexpr usize s_UploadChunkBytes = 32u * 1024u;
+
+        const usize separation = reinterpret_cast<usize>(destination.get()) - reinterpret_cast<usize>(source.get());
+        if((separation & s_PageOffsetMask) < s_AliasWindowBytes){
+            while(byteSize - offset > s_UploadChunkBytes){
+                FOUNDATION_MEMCPY(destination.get() + offset, s_UploadChunkBytes, source.get() + offset, s_UploadChunkBytes);
+                offset += s_UploadChunkBytes;
+            }
+        }
+#endif
+        FOUNDATION_MEMCPY(destination.get() + offset, byteSize - offset, source.get() + offset, byteSize - offset);
+    }
     unmapBuffer(buffer);
     return true;
 }

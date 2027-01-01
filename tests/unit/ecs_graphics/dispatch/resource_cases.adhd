@@ -117,6 +117,63 @@ NWB_ADHD_GTEST(EcsGraphics, TextureSamplingAndDualResourceCoherence, VerifyTextu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyMappedBufferUploadRanges(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessDeviceFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut Device device = session.device();
+        const u32 stride = 65536u + 512u;
+        const u32 capacity = 16u * stride;
+        BufferDesc desc;
+        desc.setByteSize(capacity).setCpuAccess(CpuAccessMode::Write).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(Name("unit/mapped/upload")).enableAutomaticStateTracking(ResourceStates::CopySource);
+        const auto created = device.createBuffer(desc);
+        ASSERT_TRUE(created.has_value());
+        const BufferHandle buffer = created.value();
+        Vector<u8> expected(capacity, 0x6du);
+        ASSERT_TRUE(device.writeMappedBuffer(buffer.deref(), expected, 0u));
+        Vector<u8> source;
+        source.resize(stride + 4096u);
+        for(u32 i = 0u; i < source.size(); ++i)
+            source[i] = cast<u8>((i * 19u + i / 137u) & 255u);
+        const Span<u8> data(source);
+        for(u32 i = 0u; i < 16u; ++i){
+            const u32 offset = 17u + i * stride;
+            const Span<u8> part = data.subspan(i * 256u, 65536u + i);
+            ASSERT_TRUE(device.writeMappedBuffer(buffer.deref(), part, offset));
+            for(usize j = 0u; j < part.size(); ++j)
+                expected[offset + j] = part[j];
+        }
+        ASSERT_TRUE(device.writeMappedBuffer(buffer.deref(), data.subspan(0u, 0u), capacity));
+
+        CommandListParameters params;
+        params.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
+        const auto list = device.createCommandList(params);
+        ASSERT_TRUE(list.has_value());
+        mut CommandList cmd = list.value().deref();
+        GpuReadbackHandle<u8> readback;
+        cmd.open();
+        ASSERT_TRUE(readback.recordCopy(device, cmd, buffer.deref(), capacity, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("unit/mapped/readback")));
+        cmd.close();
+        const auto receipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), QueueSubmissionDesc());
+        ASSERT_TRUE(receipt.has_value() && receipt.value().token.valid());
+        readback.attachToken(receipt.value().token);
+        Vector<u8> result;
+        ASSERT_TRUE(readback.waitAndRead(device, result));
+        ASSERT_EQ(result.size(), expected.size());
+        for(usize i = 0u; i < result.size(); ++i)
+            ASSERT_EQ(result[i], expected[i]);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, MappedBufferUploadRanges, VerifyMappedBufferUploadRanges)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyAsyncReadbackAndOwnedPrimitives(){
     u64 byteOffset = 999u;
     usize elemOffset = 999u;

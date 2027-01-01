@@ -131,6 +131,43 @@ void VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFra
     }
 }
 
+void VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled(){
+    const Array<u32, 4u> rates = Array<u32, 4u>(s_AudioSampleRate, 8000u, 44100u, 96000u);
+    const Array<f32, 6u> pcm = Array<f32, 6u>(0.75f, -0.5f, -0.25f, 0.125f, 0.625f, 0.5f);
+    for(const u32 rate : rates){
+        const auto clip = CreateAudioClip(Span<f32>(pcm), rate, 2u);
+        ASSERT_TRUE(clip.has_value());
+        AudioVoiceParams params;
+        params.startFrame = 2u;
+        params.looping = true;
+        AudioRenderer whole;
+        AudioRenderer split;
+        ASSERT_TRUE(whole.start().has_value() && split.start().has_value());
+        const auto a = whole.mixer().play(clip.value(), params);
+        const auto b = split.mixer().play(clip.value(), params);
+        ASSERT_TRUE(a.has_value() && b.has_value());
+
+        Array<f32, 510u> output;
+        Array<f32, 2u> reference;
+        mut Span<f32> samples(output.data(), output.size());
+        mut Span<f32> frame(reference.data(), reference.size());
+        for(u32 pass = 0u; pass < 2u; ++pass){
+            if(pass == 1u){
+                ASSERT_TRUE(whole.mixer().setLooping(a.value(), false).has_value());
+                ASSERT_TRUE(split.mixer().setLooping(b.value(), false).has_value());
+            }
+            ASSERT_TRUE(whole.render(samples).has_value());
+            for(usize i = 0u; i < output.size(); i += 2u){
+                ASSERT_TRUE(split.render(frame).has_value());
+                ASSERT_EQ(output[i], reference[0u]);
+                ASSERT_EQ(output[i + 1u], reference[1u]);
+            }
+            EXPECT_EQ(whole.mixer().snapshot(a.value()).value().sourceFrame, split.mixer().snapshot(b.value()).value().sourceFrame);
+        }
+        EXPECT_EQ(whole.mixer().snapshot(a.value()).value().state, AudioVoiceState::Stopped);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -139,6 +176,7 @@ NWB_ADHD_GTEST(AudioResampling, FractionalEndHoldsTheLastFrameAndLeavesTheRestSi
 NWB_ADHD_GTEST(AudioResampling, StereoInterpolationCrossesTheLoopSeamAndCanBeDisabledMidCycle, VerifyAudioResampling_StereoInterpolationCrossesTheLoopSeamAndCanBeDisabledMidCycle)
 NWB_ADHD_GTEST(AudioResampling, PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor, VerifyAudioResampling_PitchChangeCanSkipMultipleWrapsAndPreservesTheCursor)
 NWB_ADHD_GTEST(AudioResampling, FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices, VerifyAudioResampling_FortyFourPointOneEndsExactlyAfterFourHundredEightyFramesAcrossSlices)
+NWB_ADHD_GTEST(AudioResampling, RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled, VerifyAudioResampling_RepeatedOddLoopsMatchSingleFramesUntilLoopingIsDisabled)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

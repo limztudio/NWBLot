@@ -136,6 +136,12 @@ FOUNDATION_INLINE void MixSpan(AudioVoice& voice, const Span<const f32> source, 
 
 template<usize Channels, b8 Spatial>
 void MixDirect(AudioVoice& voice, const Span<const f32> samples, const usize frames, usize cursor, Span<f32> output, AudioGainRamp envelope)noexcept{
+    if(output.size() == 4u * s_AudioChannels && frames - cursor >= 4u){
+        const SIMDVectorSingle gains = VectorSet(voice.left, voice.right, voice.left, voice.right);
+        const GainPairs next = NextGains<4u>(voice, gains, envelope);
+        MixFour<Channels, Spatial>(samples.subspan(cursor * Channels), output, next.first, next.second);
+        return;
+    }
     while(!output.empty()){
         const usize count = Min(frames - cursor, output.size() / s_AudioChannels);
         const Span<const f32> source = samples.subspan(cursor * Channels);
@@ -338,17 +344,23 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB
         }
         return;
     }
-    if(!pitchRemaining && step == s_FrameUnits && position % s_FrameUnits == 0u){
-        usize frames = output.size() / s_AudioChannels;
-        if(!looping)
-            frames = Min<usize>(frames, (length - position) / s_FrameUnits);
-        __hidden_audio_voice::MixDirect(*this, samples, length / s_FrameUnits, sourceFrame(), output.first(frames * s_AudioChannels), envelope);
-        advance(frames * s_FrameUnits);
+    const usize frames = output.size() / s_AudioChannels;
+    const u32 capacity = static_cast<u32>(length / s_FrameUnits);
+    const b8 direct = !pitchRemaining && step == s_FrameUnits && position % s_FrameUnits == 0u;
+    const usize loopLimit = direct ? frames / 16u : frames / 4u;
+    if(looping && frames <= s_AudioBlockFrames && capacity <= loopLimit){
+        mixLoop(output, envelope, direct);
+        return;
+    }
+    if(direct){
+        const usize count = looping ? frames : Min<usize>(frames, capacity - sourceFrame());
+        __hidden_audio_voice::MixDirect(*this, samples, capacity, sourceFrame(), output.first(count * s_AudioChannels), envelope);
+        advance(count * s_FrameUnits);
         return;
     }
 
     u64 read = 0u;
-    resample<false>(output, envelope, samples, static_cast<u32>(length / s_FrameUnits), read);
+    resample<false>(output, envelope, samples, capacity, read);
 }
 
 AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
@@ -416,6 +428,35 @@ void AudioVoice::advance(const u64 increment)noexcept{
         position += increment;
     else
         position = looping ? (increment - remaining) % length : length;
+}
+
+FOUNDATION_NOINLINE void AudioVoice::mixLoop(const Span<f32> output, AudioGainRamp envelope, const b8 direct)noexcept NWB_AUDIO_NONBLOCKING{
+    const u32 frames = static_cast<u32>(output.size() / s_AudioChannels);
+    Array<f32, 2u * s_AudioBlockFrames * s_AudioChannels> scratch;
+    u32 window = 2u * frames;
+    if(direct)
+        window = sourceFrame() + frames;
+    else if(!pitchRemaining && step < s_FrameUnits){
+        const u64 last = position + (frames - 1u) * step;
+        window = Max(static_cast<u32>(length / s_FrameUnits) + 1u, static_cast<u32>(last / s_FrameUnits) + 2u);
+    }
+    const Span<const f32> input(scratch.data(), window * channels);
+    Span<const f32> pattern = samples;
+    usize filled = 0u;
+    while(filled < input.size()){
+        const usize count = Min(pattern.size(), input.size() - filled);
+        FOUNDATION_MEMCPY(scratch.data() + filled, (input.size() - filled) * sizeof(f32), pattern.data(), count * sizeof(f32));
+        filled += count;
+        pattern = input.first(filled);
+    }
+    if(direct){
+        __hidden_audio_voice::MixDirect(*this, input, window, sourceFrame(), output, envelope);
+        advance(frames * s_FrameUnits);
+    }
+    else{
+        u64 read = 0u;
+        resample<false>(output, envelope, input, window, read);
+    }
 }
 
 template<b8 Streaming>

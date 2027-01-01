@@ -82,6 +82,7 @@ private:
     [[nodiscard]] f32 currentPitch()const noexcept;
     [[nodiscard]] u64 nextStep()noexcept;
     void advance(u64 increment)noexcept;
+    void mixLoop(Span<f32> output, AudioGainRamp envelope, b8 direct)noexcept NWB_AUDIO_NONBLOCKING;
 
     template<b8 Streaming>
     [[nodiscard]] Conditional_T<Streaming, u32, void> resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING;

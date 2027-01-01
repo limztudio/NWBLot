@@ -75,6 +75,13 @@ u32 ParticleTrailBase(const u32 particle, const u32 segments, const u32 stride){
     return particle * segments;
 }
 
+u32 ParticleTrailRow(const u32 first, const u32 segment, const u32 segments){
+    const u32 row = first + segment;
+    if(row >= segments)
+        return row - segments;
+    return row;
+}
+
 f32 NwbParticleRandom(const u32 seed, const u32 id, const u32 step, const u32 stream){
     const ParticleRandom random(seed, id, step);
     return random.sample(stream);

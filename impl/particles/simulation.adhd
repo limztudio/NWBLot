@@ -19,6 +19,7 @@ const u32 s_ParticleTrailWriteBySegment = 2u;
 class NwbParticleTrailLayout{
     public u32 segments = 0u;
     public u32 previousSegments = 0u;
+    public u32 previousFirst = 0u;
     public u32 flags = 0u;
 }
 
@@ -136,7 +137,8 @@ void NwbRecordParticleTrail(const NwbParticleGroup group, const u32 offset, cons
         const u32 first = ParticleTrailBase(group.source + offset, layout.previousSegments, previousStride);
         retained = Min(layout.previousSegments, layout.segments - 1u);
         for(u32 i = 0u; i < retained; ++i){
-            tail = previousTrail[first + i * previousStride];
+            const u32 row = ParticleTrailRow(layout.previousFirst, i, layout.previousSegments);
+            tail = previousTrail[first + row * previousStride];
             trail[target + (1u + i) * stride] = tail;
         }
     }

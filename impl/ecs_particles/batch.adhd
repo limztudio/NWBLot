@@ -253,6 +253,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
     public ParticleDrawStream drawStream()override{
         ParticleDrawStream stream;
         if(!this.m_gpu.valid()){
+            stream.hostTrailFirst = this.m_cpu.trailFirst;
             stream.host = Span<Particle>(this.m_cpu.current);
             stream.count = cast<u32>(stream.host.size());
             stream.trailSegments = this.m_cpu.trailSegments;

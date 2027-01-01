@@ -132,6 +132,8 @@ Expected<GpuTaskId> DeclareParticleDraw(
     if(stream.trailSegments != 0u && stream.trailStride != 1u && stream.trailStride != stream.count)
         return MakeUnexpected(Failure());
     const b8 resident = stream.buffer.valid();
+    if(stream.trailSegments != 0u && stream.hostTrailFirst != 0u && (resident || stream.trailStride != stream.count || stream.hostTrailFirst >= stream.trailSegments))
+        return MakeUnexpected(Failure());
     if(resident && !ImportParticleInstances(stream, graph))
         return MakeUnexpected(Failure());
     if(!resident && stream.host.size() != stream.count)
@@ -168,6 +170,14 @@ Expected<GpuTaskId> DeclareParticleDraw(
             return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.instances, stream.trail);
         if(stream.hostTrail.size() != cast<usize>(stream.count) * stream.trailSegments)
             return MakeUnexpected(Failure());
+        if(stream.hostTrailFirst != 0u){
+            const usize split = cast<usize>(stream.hostTrailFirst) * stream.count;
+            const Array<Span<f32x3u>, 2u> rows(stream.hostTrail.subspan(split, stream.hostTrail.size() - split), stream.hostTrail.subspan(0u, split));
+            const GpuSpan<f32x3u> ordered = pass.uploadReadOnlySpans<f32x3u>(Span<Span<f32x3u>>(rows));
+            if(!ordered.valid())
+                return MakeUnexpected(Failure());
+            return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.host, ordered);
+        }
         return GpuGraphDraw(pass, NwbParticleTrailPipeline, vertices, stream.count, 0u, 0u, worldToClip, scale, stream.trailSegments, stream.trailStride, stream.host, stream.hostTrail);
     }
     if(resident)

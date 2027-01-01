@@ -188,6 +188,66 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
+void VerifyWrappedTrailsKeepTheirStepOrder(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture fixture;
+        ASSERT_TRUE(fixture.initialized());
+        GpuKernelPipelineCache cache(fixture.graphics());
+        CompiledTestShaderLibrary shaders("programs");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, fixture.device(), shaders));
+        EcsTestWorld test;
+        mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+        ASSERT_TRUE(system.registerMotion<f32, OffsetDrift>(s_GpuDrift));
+        ASSERT_TRUE(system.setTrail(s_GpuDrift, 7u));
+        const ParticleEmitterHandle emitter = SpawnTestEmitter(test.world, s_GpuDrift, 6.0f);
+        ASSERT_TRUE(system.burstAt(emitter, s_WaveTail, VectorSingle(0.0f)));
+        Vector<ParticleDrawStream> streams;
+        for(u32 step = 1u; step <= 11u; ++step){
+            ASSERT_TRUE(test.world.tick(0.25f).has_value());
+            ASSERT_EQ(system.statistics().cpuParticles, s_WaveTail);
+            system.collectDrawStreams(streams);
+            ASSERT_EQ(streams.size(), 1u);
+            ASSERT_EQ(streams[0u].trailStride, s_WaveTail);
+            EXPECT_EQ(streams[0u].hostTrailFirst, (7u - (step - 1u) % 7u) % 7u);
+            ASSERT_EQ(streams[0u].hostTrail.size(), 7u * s_WaveTail);
+            for(u32 i = 0u; i < 7u; ++i){
+                const f32 y = cast<f32>(Max(step, i + 1u) - i);
+                EXPECT_EQ(streams[0u].hostTrailPoint(0u, i).y, y);
+                EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, i).y, y);
+                EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, i).x, cast<f32>(s_WaveTail + 1u));
+            }
+            streams.clear();
+        }
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        ASSERT_TRUE(system.detachGraphics());
+        system.collectDrawStreams(streams);
+        ASSERT_EQ(streams.size(), 1u);
+        EXPECT_EQ(streams[0u].hostTrailFirst, 0u);
+        for(u32 i = 0u; i < 7u; ++i)
+            EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, i).y, cast<f32>(12u - i));
+        streams.clear();
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_TRUE(system.setTrail(s_GpuDrift, 9u));
+        ASSERT_TRUE(system.burstAt(emitter, 1u, VectorSingle(43.0f)));
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        system.collectDrawStreams(streams);
+        ASSERT_EQ(streams.size(), 1u);
+        ASSERT_EQ(streams[0u].count, s_WaveTail + 1u);
+        ASSERT_EQ(streams[0u].trailSegments, 9u);
+        EXPECT_EQ(streams[0u].hostTrailFirst, 0u);
+        for(u32 i = 0u; i < 9u; ++i){
+            EXPECT_EQ(streams[0u].hostTrailPoint(0u, i).y, cast<f32>(14u - Min(i, 7u)));
+            EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail, i).y, 44.0f);
+        }
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
 void VerifyTrailStartsAtAuthoredSpawn(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -906,6 +966,7 @@ void VerifyPendingOutputSurvivesRemovalAndPublishesOnce(){
 
 NWB_ADHD_GTEST(Particles, RejectedQueryDiscardsUncommittedMessages, VerifyRejectedQueryDiscardsUncommittedMessages)
 NWB_ADHD_GTEST(ParticleDispatch, TrailHistorySurvivesDeviceChangesAndRetirement, VerifyTrailHistorySurvivesDeviceChangesAndRetirement)
+NWB_ADHD_GTEST(ParticleDispatch, WrappedTrailsKeepTheirStepOrder, VerifyWrappedTrailsKeepTheirStepOrder)
 NWB_ADHD_GTEST(ParticleDispatch, TrailStartsAtAuthoredSpawn, VerifyTrailStartsAtAuthoredSpawn)
 NWB_ADHD_GTEST(ParticleDispatch, ContiguousUpdatesRetainBirthAgesAndFinalEvents, VerifyContiguousUpdatesRetainBirthAgesAndFinalEvents)
 NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, VerifyPositionedGpuBurstsRetainCommittedEvents)

@@ -259,7 +259,8 @@ class ParticleDrawStream{
 
     public f32x3u hostTrailPoint(const u32 particle, const u32 segment)const{
         assert(particle < this.count && segment < this.trailSegments && !this.hostTrail.empty());
-        return this.hostTrail[ParticleTrailBase(particle, this.trailSegments, this.trailStride) + segment * this.trailStride];
+        const u32 row = ParticleTrailRow(this.hostTrailFirst, segment, this.trailSegments);
+        return this.hostTrail[ParticleTrailBase(particle, this.trailSegments, this.trailStride) + row * this.trailStride];
     }
 
 
@@ -269,6 +270,7 @@ class ParticleDrawStream{
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
     public u32 trailStepLimit = u32.max;
+    public u32 hostTrailFirst = 0u;
     public Span<f32x3u> hostTrail;
     public BufferHandle trailBuffer;
     public GpuSpan<f32x3u> trail;

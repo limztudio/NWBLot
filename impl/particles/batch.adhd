@@ -14,6 +14,8 @@ const u32 s_ParticleParallelWork = 2048u;
 const u32 s_ParticleParallelSpawnWork = 4096u;
 const u32 s_ParticleParallelUpdateWork = 10240u;
 const u32 s_ParticleParallelTrailPoints = 40960u;
+const u32 s_ParticleTrailRowSegments = 4u;
+const u32 s_ParticleTrailRowPoints = 2048u;
 const u32 s_ParticleDrawDispatchWork = 6144u;
 const u32 s_ParticleEventDrawDispatchWork = 8192u;
 const u32 s_ParticleDispatchWork = 48000u;
@@ -120,9 +122,21 @@ class ParticleCpuBuffers<S, E>{
             this.paths.resize(plan.work);
         else
             this.paths.clear();
-        this.reuseTrail = this.inPlace && plan.trailSegments != 0u && this.trailSegments == plan.trailSegments && this.trailStride == 1u;
-        if(!this.reuseTrail)
-            this.nextTrail.resize(cast<usize>(plan.trailSegments) * plan.survivors);
+        this.reuseTrail = this.inPlace && plan.trailSegments != 0u && this.trailSegments == plan.trailSegments;
+        if(this.reuseTrail){
+            if(this.trailStride > 1u){
+                if(this.trailFirst == 0u)
+                    this.trailFirst = this.trailSegments;
+                --this.trailFirst;
+            }
+        }
+        else{
+            this.nextTrailStride = 1u;
+            const usize points = cast<usize>(plan.trailSegments) * plan.survivors;
+            if(!interactive && plan.trailSegments >= s_ParticleTrailRowSegments && points >= s_ParticleTrailRowPoints && plan.groups.size() == 1u && plan.groups[0u].source == u32.max)
+                this.nextTrailStride = plan.survivors;
+            this.nextTrail.resize(points);
+        }
         this.payloads.resize(eventSlots);
         this.counts.resize(eventSlots);
     }
@@ -134,6 +148,7 @@ class ParticleCpuBuffers<S, E>{
     }
 
     public void clearTrail(){
+        this.trailFirst = 0u;
         this.trail.clear();
         this.nextTrail.clear();
         this.reuseTrail = false;
@@ -153,7 +168,8 @@ class ParticleCpuBuffers<S, E>{
         else{
             this.trail.swap(this.nextTrail);
             this.trailSegments = segments;
-            this.trailStride = 1u;
+            this.trailFirst = 0u;
+            this.trailStride = this.nextTrailStride;
         }
     }
 
@@ -169,6 +185,8 @@ class ParticleCpuBuffers<S, E>{
     public Vector<f32x3u> nextTrail;
     public u32 trailSegments = 0u;
     public u32 trailStride = 1u;
+    public u32 nextTrailStride = 1u;
+    public u32 trailFirst = 0u;
     public b8 inPlace = false;
     public b8 reuseTrail = false;
 }
@@ -187,7 +205,8 @@ void RecordParticleHostTrail<S, E>(const NwbParticleGroup group, const u32 offse
         const u32 first = ParticleTrailBase(group.source + offset, buffers.trailSegments, stride);
         retained = Min(buffers.trailSegments, segments - 1u);
         for(u32 i = 0u; i < retained; ++i){
-            tail = buffers.trail[first + i * stride];
+            const u32 row = ParticleTrailRow(buffers.trailFirst, i, buffers.trailSegments);
+            tail = buffers.trail[first + row * stride];
             buffers.nextTrail[target + 1u + i] = tail;
         }
     }
@@ -210,7 +229,9 @@ void RunParticleGroup<S, E, Program : IParticleProgram<S, E>>(const NwbParticleG
             ++p.step;
             if(writes)
                 buffers.recordEvents(index, events);
-            if(buffers.reuseTrail){
+            if(buffers.reuseTrail && buffers.trailStride > 1u)
+                buffers.trail[buffers.trailFirst * buffers.trailStride + index] = start;
+            else if(buffers.reuseTrail){
                 const usize target = cast<usize>(index) * segments;
                 f32x3u point = start;
                 for(u32 i = 0u; i < segments; ++i){
@@ -256,8 +277,19 @@ void RunParticleGroup<S, E, Program : IParticleProgram<S, E>>(const NwbParticleG
         }
         buffers.next[target] = p;
         buffers.nextStates[target] = state;
-        if(!terminal && segments != 0u)
-            RecordParticleHostTrail<S, E>(group, offset, start, segments, buffers);
+        if(!terminal && segments != 0u){
+            if(buffers.nextTrailStride > 1u)
+                buffers.nextTrail[index] = start;
+            else
+                RecordParticleHostTrail<S, E>(group, offset, start, segments, buffers);
+        }
+    }
+    if(buffers.nextTrailStride > 1u){
+        for(u32 i = 1u; i < segments; ++i){
+            const usize row = cast<usize>(i) * buffers.nextTrailStride;
+            for(u32 index = first; index < end; ++index)
+                buffers.nextTrail[row + index] = buffers.nextTrail[index];
+        }
     }
 }
 
@@ -285,7 +317,7 @@ void RunParticleRange<S, E, Program : IParticleProgram<S, E>>(const ParticleBatc
     }
 }
 
-b8 UseParticleWorkers(const ParticleBatchPlan plan, const b8 interactive){
+b8 UseParticleWorkers(const ParticleBatchPlan plan, const b8 interactive, const b8 rollingTrail){
     if(plan.work < s_ParticleParallelWork)
         return false;
     if(interactive || plan.groups.size() != 1u)
@@ -294,11 +326,11 @@ b8 UseParticleWorkers(const ParticleBatchPlan plan, const b8 interactive){
     if(group.source == u32.max && (group.coneCos != 1.0f || plan.work >= s_ParticleParallelSpawnWork))
         return true;
     const u32 history = plan.survivors * plan.trailSegments;
-    return plan.work >= s_ParticleParallelUpdateWork || history >= s_ParticleParallelTrailPoints;
+    return plan.work >= s_ParticleParallelUpdateWork || (!rollingTrail && history >= s_ParticleParallelTrailPoints);
 }
 
 void RunParticleCpu<S, E, Program : IParticleProgram<S, E>>(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers){
-    if(UseParticleWorkers(plan, !buffers.paths.empty())){
+    if(UseParticleWorkers(plan, !buffers.paths.empty(), buffers.reuseTrail && buffers.trailStride > 1u)){
         const u32 chunks = DivideUp(plan.work, s_ParticleCpuChunk);
         parallel_for(u32 chunk = 0u; chunk < chunks; ++chunk){
             const u32 first = chunk * s_ParticleCpuChunk;
@@ -313,13 +345,14 @@ void RunParticleCpu<S, E, Program : IParticleProgram<S, E>>(const ParticleBatchP
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbParticleTrailLayout MakeParticleTrailLayout(const ParticleBatchPlan plan, const u32 previousSegments, const u32 stride, const u32 previousStride){
+NwbParticleTrailLayout MakeParticleTrailLayout(const ParticleBatchPlan plan, const u32 previousSegments, const u32 stride, const u32 previousStride, const u32 previousFirst){
     NwbParticleTrailLayout layout;
     layout.segments = plan.trailSegments;
     layout.previousSegments = previousSegments;
+    layout.previousFirst = previousFirst;
     if(previousStride > 1u){
         layout.flags |= s_ParticleTrailReadBySegment;
-        if(plan.trailStepLimit > 1u)
+        if(plan.trailStepLimit > 1u && previousFirst == 0u)
             layout.previousSegments = Min(previousSegments, plan.trailStepLimit - 1u);
     }
     if(stride > 1u)
@@ -340,7 +373,7 @@ class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDri
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
         if(output.trailSegments != 0u){
-            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, input.trailSegments, output.trailStride, input.trailStride);
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, input.trailSegments, output.trailStride, input.trailStride, buffers.trailFirst);
             return GpuDispatchAuto(batch, NwbParticleTrailStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts, layout, input.trail, output.trail);
         }
         return GpuDispatchAuto(batch, NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, buffers.payloads, buffers.counts);
@@ -358,7 +391,7 @@ class ParticleMotionDriver<S, Program : IParticleProgram<S, NoParticleEvent>> : 
         mut ParticleGpuFrame<S> input = gpu.current();
         mut ParticleGpuFrame<S> output = gpu.target();
         if(output.trailSegments != 0u){
-            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, input.trailSegments, output.trailStride, input.trailStride);
+            const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, input.trailSegments, output.trailStride, input.trailStride, buffers.trailFirst);
             return GpuDispatchAuto(batch, NwbParticleTrailMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states, layout, input.trail, output.trail);
         }
         return GpuDispatchAuto(batch, NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, input.particles, input.states, output.particles, output.states);

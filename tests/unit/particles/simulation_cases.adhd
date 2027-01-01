@@ -85,33 +85,37 @@ void VerifyCpuTrailWorkUsesSurvivingHistory(){
     plan.work = s_ParticleParallelWork;
     plan.survivors = plan.work;
     plan.trailSegments = 4u;
-    EXPECT_FALSE(UseParticleWorkers(plan, false));
-    EXPECT_TRUE(UseParticleWorkers(plan, true));
+    EXPECT_FALSE(UseParticleWorkers(plan, false, false));
+    EXPECT_TRUE(UseParticleWorkers(plan, true, false));
     plan.trailSegments = s_ParticleMaxTrailSegments;
     plan.survivors = DivideUp(s_ParticleParallelTrailPoints, s_ParticleMaxTrailSegments);
-    EXPECT_TRUE(UseParticleWorkers(plan, false));
+    EXPECT_TRUE(UseParticleWorkers(plan, false, false));
+    EXPECT_FALSE(UseParticleWorkers(plan, false, true));
     --plan.survivors;
-    EXPECT_FALSE(UseParticleWorkers(plan, false));
+    EXPECT_FALSE(UseParticleWorkers(plan, false, false));
     --plan.work;
-    EXPECT_FALSE(UseParticleWorkers(plan, true));
+    EXPECT_FALSE(UseParticleWorkers(plan, true, false));
     plan.work = s_ParticleParallelUpdateWork;
     plan.trailSegments = 0u;
-    EXPECT_TRUE(UseParticleWorkers(plan, false));
+    EXPECT_TRUE(UseParticleWorkers(plan, false, false));
     --plan.work;
-    EXPECT_FALSE(UseParticleWorkers(plan, false));
+    EXPECT_FALSE(UseParticleWorkers(plan, false, false));
 }
 
 void VerifyTrailReadsRespectHistoryAndLayout(){
     ParticleBatchPlan plan;
     plan.trailSegments = 32u;
     plan.trailStepLimit = 4u;
-    const NwbParticleTrailLayout packed = MakeParticleTrailLayout(plan, 16u, 12u, 1u);
+    const NwbParticleTrailLayout packed = MakeParticleTrailLayout(plan, 16u, 12u, 1u, 0u);
     EXPECT_EQ(packed.previousSegments, 16u);
-    const NwbParticleTrailLayout columns = MakeParticleTrailLayout(plan, 16u, 12u, 9u);
+    const NwbParticleTrailLayout columns = MakeParticleTrailLayout(plan, 16u, 12u, 9u, 0u);
     EXPECT_EQ(columns.previousSegments, 3u);
+    const NwbParticleTrailLayout wrapped = MakeParticleTrailLayout(plan, 16u, 12u, 9u, 14u);
+    EXPECT_EQ(wrapped.previousSegments, 16u);
+    EXPECT_EQ(wrapped.previousFirst, 14u);
     EXPECT_EQ(columns.segments, 32u);
     plan.trailStepLimit = 32u;
-    EXPECT_EQ(MakeParticleTrailLayout(plan, 16u, 12u, 9u).previousSegments, 16u);
+    EXPECT_EQ(MakeParticleTrailLayout(plan, 16u, 12u, 9u, 0u).previousSegments, 16u);
 }
 
 void VerifyHostParticleRangesMatchKernel(){
@@ -155,7 +159,7 @@ void VerifyHostParticleRangesMatchKernel(){
             plan.work += 33u;
             plan.survivors = plan.work - live.first;
         }
-        const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, buffers.trailSegments, 1u, buffers.trailStride);
+        const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan, buffers.trailSegments, 1u, buffers.trailStride, buffers.trailFirst);
         Vector<Particle> expected;
         Vector<ImpactState> states;
         Vector<Shake> events;

@@ -463,6 +463,103 @@ b8 NwbCsgBuiltInCutterCoversSegment(const NwbCsgCutter cutter, const VectorSingl
 #endif
 }
 
+b8 NwbCsgBuiltInCutterCoveredExit(
+    const NwbCsgCutter cutter,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 tStart,
+    const f32 tTarget,
+    const f32 partialMaxT,
+    const f32 margin,
+    out b8 outCoversTarget,
+    out f32 outSafeExitT
+){
+    outCoversTarget = false;
+    outSafeExitT = tStart;
+    if(!(tTarget > tStart && margin >= 0.0f))
+        return false;
+    const f32 tA = tStart - margin;
+    const f32 tB = tTarget + margin;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle wMag4 = NwbCsgWorldSegmentMag4(o3, d3, tA, tB);
+    const VectorSingle ones = VectorSingle(1.0f);
+    const f32 wMagSum = Dot(wMag4, ones);
+    const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
+#if NWB_CSG_EXACT_BOX_ONLY
+    if((flags & s_ShaderCsgCutterFlagExactBox) == 0u)
+        return false;
+#else
+    if((flags & s_ShaderCsgCutterFlagBuiltInAnalyticMask) == 0u)
+        return false;
+#endif
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle r0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle r1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle r2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle rowMag = VectorSingle(Dot(Abs(r0), wMag4), Dot(Abs(r1), wMag4), Dot(Abs(r2), wMag4), 0.0f);
+    const f32 rowMagSum = Dot(rowMag, ones);
+    const f32 totalMag = wMagSum + rowMagSum + Dot(Abs(param0), ones);
+    if(!(All(wMag4 > VectorSingle(0.0f)) && totalMag <= 0.25f * s_FloatMax))
+        return false;
+    const VectorSingle pA = NwbTransformPointRows(r0, r1, r2, o3 + d3 * tA);
+    const VectorSingle pB = NwbTransformPointRows(r0, r1, r2, o3 + d3 * tB);
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u){
+        const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
+        const VectorSingle errVec = (16.0f * s_FloatEpsilon) * (rowMag + Abs(he3) + ones);
+        const VectorSingle inner = he3 - errVec;
+        if(!(All(he3.xyz > errVec.xyz) && All(Abs(pA).xyz < inner.xyz)))
+            return false;
+        if(All(Abs(pB).xyz < inner.xyz)){
+            outCoversTarget = true;
+            outSafeExitT = tTarget;
+            return true;
+        }
+        const f32 maxPartial = Min(tTarget, partialMaxT);
+        if(!(maxPartial > tStart))
+            return false;
+        const VectorSingle dLocal = VectorSingle(Dot(r0.xyz, d3.xyz), Dot(r1.xyz, d3.xyz), Dot(r2.xyz, d3.xyz), 0.0f);
+        const VectorSingle zero = VectorSingle(0.0f);
+        const VectorSingle spanLimit = VectorSingle(tB - tA);
+        const VectorSingle targetWall = Select(dLocal >= zero, inner, -inner);
+        const VectorSingle safeDiv = VectorSingle(Select(dLocal == zero, ones, dLocal).xyz, 1.0f);
+        const VectorSingle rawDt = (targetWall - pA) / safeDiv;
+        const VectorSingle axisDt = Select(Abs(dLocal) * spanLimit <= Abs(targetWall - pA), spanLimit, rawDt);
+        const f32 minDt = Min(axisDt.x, Min(axisDt.y, axisDt.z));
+        if(!(IsFinite(minDt) && minDt > 0.0f))
+            return false;
+        const f32 candTC = (tA + minDt) - 64.0f * s_FloatEpsilon * (Abs(tA) + minDt);
+        const f32 candExit = Min(maxPartial, candTC - margin);
+        if(!(candExit > tStart))
+            return false;
+        const VectorSingle pC = NwbTransformPointRows(r0, r1, r2, o3 + d3 * (candExit + margin));
+        if(!All(Abs(pC).xyz < inner.xyz))
+            return false;
+        outSafeExitT = candExit;
+        return true;
+    }
+#if !NWB_CSG_EXACT_BOX_ONLY
+    const f32 radius = param0.x;
+    f32 halfHeight = 0.0f;
+    if((flags & s_ShaderCsgCutterFlagExactCapsule) != 0u)
+        halfHeight = param0.y;
+    if(!(radius > 0.0f && halfHeight >= 0.0f))
+        return false;
+    const f32 rInner = radius - (16.0f * s_FloatEpsilon) * (rowMagSum + radius + halfHeight + 1.0f);
+    if(!(rInner > 1.0e-18f))
+        return false;
+    const f32 rInnerSq = (1.0f - 8.0f * s_FloatEpsilon) * (rInner * rInner);
+    const VectorSingle qA = VectorSingle(pA.x, pA.y - Clamp(pA.y, -halfHeight, halfHeight), pA.z, 0.0f);
+    const VectorSingle qB = VectorSingle(pB.x, pB.y - Clamp(pB.y, -halfHeight, halfHeight), pB.z, 0.0f);
+    if(Dot(qA.xyz, qA.xyz) < rInnerSq && Dot(qB.xyz, qB.xyz) < rInnerSq){
+        outCoversTarget = true;
+        outSafeExitT = tTarget;
+        return true;
+    }
+#endif
+    return false;
+}
+
 u32 NwbCsgTryFastCutterObbInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);

@@ -183,7 +183,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const Span<TransparentItemScreenBounds> bounds = this.m_materialSystem.preparedTransparentItemBounds();
     const b8 canCull = inputs.hasTransparentRenderers
         && inputs.refractionCaptureEnabled
-        && !inputs.instanceTransformPatchContributor.has_value()
+        && (!inputs.instanceTransformPatchContributor.has_value() || !inputs.instanceTransformPatchContributor.value().hasActiveInstanceTransformPatches())
         && !bounds.empty()
         && this.m_materialSystem.preparedTransparentScreenWidth() == targetW
         && this.m_materialSystem.preparedTransparentScreenHeight() == targetH;

@@ -481,7 +481,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         typedRanges,
         typedBytes
     );
-    if(!instanceTransformPatchContributor.has_value()){
+    if(!instanceTransformPatchContributor.has_value() || !instanceTransformPatchContributor.value().hasActiveInstanceTransformPatches()){
         const Span<TransparentItemScreenBounds> itemBounds = materialSystem.preparedTransparentItemBounds();
         Rect clipRect(0, cast<i32>(targets.width), 0, cast<i32>(targets.height));
         if(refractionHasPartialRenderArea){

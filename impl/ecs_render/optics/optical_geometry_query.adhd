@@ -364,7 +364,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
         }
 #endif
-#if (NWB_OPTICAL_CSG_FAST && NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_CSG_EXACT_BOX_ONLY)
+#if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_CSG_EXACT_BOX_ONLY)
         if(
             !certified
             && insideMedium
@@ -381,7 +381,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             const f32 capTol = Max(s_ShaderCsgBoundsEpsilon, s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(endPos)));
 #if NWB_OPTICAL_CSG_FAST
             const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask;
-#if NWB_OPTICAL_CSG_CERT_ONLY
             const b8 sharedSliceBackface =
                 mediaStackTrusted
                 && minimum == 0.0f
@@ -392,9 +391,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 && !fastClosest.frontFace
             ;
             const b8 p0OutsideOtherTrans = sharedSliceBackface || (mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, o3, s_ShaderCsgBoundsEpsilon));
-#else
-            const b8 p0OutsideOtherTrans = mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, o3, s_ShaderCsgBoundsEpsilon);
-#endif
 #else
             const b8 p0OutsideOtherTrans = false;
 #endif
@@ -533,11 +529,11 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if NWB_OPTICAL_CSG_FAST
             const b8 allTransClosedOnly = (NWB_OPT_CSG_HDR.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask;
             const VectorSingle p0Analytic = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
-            const b8 p0OutsideAllTrans =
-#if !NWB_OPTICAL_CSG_CERT_ONLY
-                originOutsideUncutTransparent ||
+#if NWB_OPTICAL_CSG_CERT_ONLY
+            const b8 p0OutsideAllTrans = mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, p0Analytic, s_ShaderCsgBoundsEpsilon);
+#else
+            const b8 p0OutsideAllTrans = originOutsideUncutTransparent || (mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, p0Analytic, s_ShaderCsgBoundsEpsilon));
 #endif
-                (mediaStackTrusted && minimum == 0.0f && allTransClosedOnly && NwbCsgRayPointOutsideTransparentCutter(NWB_OPT_CSG_HDR, p0Analytic, s_ShaderCsgBoundsEpsilon));
 #else
             const b8 p0OutsideAllTrans = false;
 #endif
@@ -627,7 +623,15 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 }
             }
             if(needOtherCheck){
-                const b8 skipOther = insideMedium && fastClosest.hit && fastClosest.instance == streamInst && (NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, streamInst).z & s_ShaderCsgRayReceiverIsolated) != 0u;
+                const u32 streamRangeFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_OPT_CSG_HDR, streamInst).z;
+                const b8 sharedClosedTransOk = mediaStackTrusted && minimum == 0.0f && NwbCsgRayHasSharedClosedTransparentSlice(NWB_OPT_CSG_HDR) && fastClosest.hit && fastClosest.instance == streamInst && !fastClosest.frontFace;
+                const b8 skipOther = insideMedium && (
+                    (streamRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u
+                    || (
+                        ((streamRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk)
+                        && ((streamRangeFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u || NwbCsgRayPointOutsideOpaqueReceivers(NWB_OPT_CSG_HDR, p0, s_ShaderCsgBoundsEpsilon))
+                    )
+                );
                 if(skipOther){
                     tryStream = true;
                 }

@@ -982,7 +982,6 @@ class ReflectionClassifyDensePipeline{
             listBase = width * height;
         }
         const u32 totalCount = classifyArgs.loadUniform(countWord);
-        const b8 hasOpaqueSpecular = classifyArgs.loadUniform(3u) != 0u;
         u32 fgLeftCount = 0u;
         u32 fgRightCount = 0u;
         u32 egDownCount = 0u;
@@ -998,6 +997,7 @@ class ReflectionClassifyDensePipeline{
         u32 work = 0u;
         u32x2u pixel = u32x2u(0u);
         if(itemIndex < totalCount){
+            const b8 hasOpaqueSpecular = classifyArgs.loadUniform(3u) != 0u;
             u32 readIdx = listBase + itemIndex;
             if(glass){
                 const u32 pixelCount = width * height;

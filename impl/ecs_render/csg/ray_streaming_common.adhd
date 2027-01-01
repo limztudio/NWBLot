@@ -1838,14 +1838,24 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
         const u32 cutterFlags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
         const b8 isExactBox = (cutterFlags & s_ShaderCsgCutterFlagExactBox) != 0u;
         VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(isExactBox){
-            if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+#if !NWB_CSG_BUILTIN_ANALYTIC_ONLY
+        if(!isExactBox){
+            VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
                 return false;
-            if(interval.y <= interval.x)
+            if(obbInterval.y <= obbInterval.x || obbInterval.y <= minimum - pastEps || obbInterval.x >= hitDistance + winEps)
                 continue;
-            if(interval.y <= minimum - pastEps)
-                continue;
-            if(interval.y <= minimum){
+#if NWB_CSG_EXACT_BOX_ONLY
+            return false;
+#endif
+        }
+#endif
+        if(NwbCsgTryAnalyticCutterIntervalClipped(origin, direction, cutter, minimum - pastEps, hitDistance + winEps, interval) != s_CsgIntervalResultOk)
+            return false;
+        if(interval.y <= interval.x || interval.y <= minimum - pastEps)
+            continue;
+        if(interval.y <= minimum){
+            if(isExactBox){
                 const VectorSingle p04 = VectorSingle(p0.xyz, 1.0f);
                 const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
                 const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
@@ -1858,50 +1868,18 @@ b8 NwbCsgRayTryExactBoxInteriorCap<const b8 requireCapPosClear, const b8 allowFr
                 if(Max(q.x - err.x, Max(q.y - err.y, q.z - err.z)) > 0.0f)
                     continue;
             }
-        }
-        else{
 #if !NWB_CSG_EXACT_BOX_ONLY
+            else{
 #if NWB_CSG_BUILTIN_ANALYTIC_ONLY
-            u32 evalStatus = NwbCsgTryBuiltInAnalyticIntervalClippedImpl<false>(origin, direction, cutter, minimum - pastEps, hitDistance + winEps, interval);
-            if(evalStatus == s_CsgIntervalResultUnhandled){
-                VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
-                    return false;
-                if(obbInterval.y <= obbInterval.x || obbInterval.y <= minimum - pastEps || obbInterval.x >= hitDistance + winEps)
-                    continue;
-            }
-            if(evalStatus != s_CsgIntervalResultOk)
-                return false;
-            if(interval.y <= interval.x || interval.y <= minimum - pastEps)
-                continue;
-            if(interval.y <= minimum){
                 f32 p0Dist = s_ShaderCsgInvalidDistance;
                 if(NwbCsgTryEvaluateBuiltInLocalDistanceImpl<false>(cutterFlags, NwbCsgTransformWorldToShape(p0, cutter), cutter, p0Dist) && IsFinite(p0Dist) && p0Dist > pastEps * Max(cutter.worldToShapeScaleBound, 1.0f))
                     continue;
-            }
 #else
-            VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
-                return false;
-            if(obbInterval.y <= obbInterval.x || obbInterval.y <= minimum - pastEps || obbInterval.x >= hitDistance + winEps)
-                continue;
-            if(NwbCsgTryAnalyticCutterIntervalClipped(origin, direction, cutter, minimum - pastEps, hitDistance + winEps, interval) != s_CsgIntervalResultOk)
-                return false;
-            if(interval.y <= interval.x || interval.y <= minimum - pastEps)
-                continue;
-            if(interval.y <= minimum){
                 const f32 p0Dist = NwbCsgEvaluateDistance(p0, cutter);
                 if(IsFinite(p0Dist) && p0Dist > pastEps * Max(cutter.worldToShapeScaleBound, 1.0f))
                     continue;
-            }
 #endif
-#else
-            VectorSingle obbInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, obbInterval) != s_CsgIntervalResultOk)
-                return false;
-            if(obbInterval.y <= obbInterval.x || obbInterval.y <= minimum - pastEps || obbInterval.x >= hitDistance + winEps)
-                continue;
-            return false;
+            }
 #endif
         }
         if(interval.x < hitDistance + winEps)

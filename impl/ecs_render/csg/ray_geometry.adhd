@@ -218,7 +218,7 @@ f32x3x4u NwbCsgRayLoadWorldToObject(const u32 contextSlot, const u32 instanceInd
 #if NWB_CSG_RAY_USE_LDS_HEADER
     const u32 instanceByteOffset = g_NwbCsgRayLdsHeader.instanceByteOffset;
 #else
-    const u32 instanceByteOffset = NwbCsgRayLoadU32(contextSlot, s_CsgRayHeaderInstanceByteOffsetByteOffset);
+    const u32 instanceByteOffset = NwbCsgRayLoadU32(contextSlot, s_CsgRayHeaderInstanceByteOffset);
 #endif
     const u32 vecBase = (instanceByteOffset >> 4u) + instanceIndex * 6u;
 #if NWB_CSG_RAY_UNIFORM_CONTEXT

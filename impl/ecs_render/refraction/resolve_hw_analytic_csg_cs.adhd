@@ -29,7 +29,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_RefractionDeferredPrimaryExcludeBit = 0x80000000u;
+const u32 s_RefractionDeferredPrimaryExclude = 0x80000000u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -191,33 +191,31 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
                 if(!exitedViaCap){
                     bgExcludeInst = primaryInstance;
                 }
-                else if(capCutter != s_ShaderCsgRayInvalidIndex && primaryInstance < s_RefractionDeferredPrimaryExcludeBit && (csgH.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u && NwbCsgRaySupportsActiveReceiverBounds(csgH)){
-                    const u32 pRangeFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance).z;
-                    if((pRangeFlags & (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverUnsupported)) == s_ShaderCsgRayReceiverAllClosed){
-                        const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgH, primaryInstance);
-                        const VectorSingle primarySeg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), bgOrigin, dir);
-                        if(primarySeg.y <= entryBias){
-                            bgExcludeInst = primaryInstance;
-                        }
-                        else if(primarySeg.y <= s_FloatMax){
-                            const f32 targetT = primarySeg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 2.0f + 1.0e-4f;
-                            const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(bgOrigin.xyz) + Max(Abs(entryBias), Abs(targetT)) + 1.0f);
-                            if(targetT < s_RefractionMaxDistance && NwbCsgBuiltInCutterCoversSegment(NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, capCutter), bgOrigin, dir, entryBias - cutoffMargin, targetT + cutoffMargin)){
-                                const b8 clearOther = (pRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u || (((pRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || NwbCsgRayHasSharedClosedTransparentSlice(csgH)) && (pRangeFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u);
-                                if(clearOther && NwbCsgRaySegmentInNonCsgVoid(csgContextSlot, csgH, bgOrigin, dir, entryBias, targetT)){
-                                    localMinimum = Max(entryBias, targetT);
-                                    bgExcludeInst = primaryInstance;
-                                }
-                                else{
-                                    bgExcludeInst = primaryInstance | s_RefractionDeferredPrimaryExcludeBit;
-                                }
+                else if(capCutter != s_ShaderCsgRayInvalidIndex && primaryInstance < s_RefractionDeferredPrimaryExclude && (csgH.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u && NwbCsgRaySupportsActiveReceiverBounds(csgH)){
+                    const NwbCsgRayInstance pInst = NwbCsgRayLoadInstanceFromHeader(csgContextSlot, csgH, primaryInstance);
+                    const VectorSingle primarySeg = NwbCsgRayReceiverSegment(pInst, NwbCsgRayReceiverRoot(pInst), bgOrigin, dir);
+                    if(primarySeg.y <= entryBias){
+                        bgExcludeInst = primaryInstance;
+                    }
+                    else if(primarySeg.y <= s_FloatMax){
+                        const f32 targetT = primarySeg.y + Max(entryBias, s_ShaderCsgBoundsEpsilon) * 2.0f + 1.0e-4f;
+                        const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(bgOrigin.xyz) + Max(Abs(entryBias), Abs(targetT)) + 1.0f);
+                        if(targetT < s_RefractionMaxDistance && NwbCsgBuiltInCutterCoversSegment(NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, capCutter), bgOrigin, dir, entryBias - cutoffMargin, targetT + cutoffMargin)){
+                            const u32 pRangeFlags = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgH, primaryInstance).z;
+                            const b8 clearOther = (pRangeFlags & s_ShaderCsgRayReceiverIsolated) != 0u || (((pRangeFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || NwbCsgRayHasSharedClosedTransparentSlice(csgH)) && (pRangeFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u);
+                            if(clearOther && NwbCsgRaySegmentInNonCsgVoid(csgContextSlot, csgH, bgOrigin, dir, entryBias, targetT)){
+                                localMinimum = Max(entryBias, targetT);
+                                bgExcludeInst = primaryInstance;
+                            }
+                            else{
+                                bgExcludeInst = s_RefractionDeferredPrimaryExclude;
                             }
                         }
                     }
                 }
                 const u32 bgMask = NwbCsgRayPruneHwClassTraceMask(csgH, bgOrigin, dir, localMinimum, s_RefractionMaxDistance, true, true);
                 bgGeom = NwbRayTraceClosestGeometryHitWithQuery<false, RAY_FLAG_FORCE_OPAQUE>(tlas, bgMask, bgOrigin, dir, localMinimum, s_RefractionMaxDistance, sharedQuery);
-                if((bgExcludeInst & s_RefractionDeferredPrimaryExcludeBit) != 0u){
+                if(bgExcludeInst == s_RefractionDeferredPrimaryExclude){
                     if(!bgGeom.hit || bgGeom.instance != primaryInstance)
                         bgExcludeInst = primaryInstance;
                     else

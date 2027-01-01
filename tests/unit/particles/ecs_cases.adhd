@@ -868,6 +868,69 @@ void VerifyStaleBurstHandleCannotTargetReusedSlot(){
     EXPECT_EQ(particles.statistics().alive, 0u);
 }
 
+void VerifyReactivatedProgramsKeepRegistrationOrder(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    const Array<Name, 3u> names(s_Impact, s_Drift, s_Flash);
+    for(const Name name : names)
+        ASSERT_TRUE(particles.registerProgram<u32, Pulse, Flash>(name));
+    ASSERT_TRUE(particles.setSmoke(s_Drift, 1.0f));
+    Array<ParticleEmitterHandle, 3u> emitters;
+    for(u32 i = 3u; i > 0u; --i){
+        Entity entity = test.world.createEntity();
+        const ParticleEmitterHandle handle(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+        const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(handle.instance);
+        ASSERT_TRUE(component.has_value());
+        component.value().program = names[i - 1u];
+        component.value().lifetime = 0.25f;
+        component.value().speed = 0.0f;
+        emitters[i - 1u] = handle;
+    }
+    Vector<ParticleDrawStream> streams;
+    ASSERT_TRUE(particles.burstAt(emitters[2u], 1u, VectorSingle(3.0f)));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    ASSERT_TRUE(particles.burstAt(emitters[1u], 1u, VectorSingle(2.0f)));
+    ASSERT_TRUE(particles.burstAt(emitters[0u], 1u, VectorSingle(1.0f)));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_TRUE(particles.hasActiveSmoke());
+    particles.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 2u);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 1.0f);
+    EXPECT_EQ(streams[1u].host[0u].position.y, 2.0f);
+    EXPECT_EQ(streams[1u].blend, ParticleBlend::Smoke);
+    streams.clear();
+
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_FALSE(particles.hasActiveSmoke());
+    u32 order = 0u;
+    test.world.consumeMessages<Pulse>(lambda[mut order](const Pulse event) -> void{
+        order = 10u * order + cast<u32>(event.color.z);
+    });
+    EXPECT_EQ(order, 123u);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 2u);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    particles.collectDrawStreams(streams);
+    EXPECT_TRUE(streams.empty());
+
+    ASSERT_TRUE(particles.burstAt(emitters[1u], 1u, VectorSingle(7.0f)));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_TRUE(particles.hasActiveSmoke());
+    particles.collectDrawStreams(streams);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 7.0f);
+    streams.clear();
+    test.world.destroyEntity(emitters[1u].entity);
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_FALSE(particles.hasActiveSmoke());
+    EXPECT_EQ(particles.statistics().alive, 0u);
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 1u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(particles.copyParticles(s_Drift, snapshot));
+    EXPECT_TRUE(snapshot.empty());
+}
+
 void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
     EcsTestWorld test;
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
@@ -922,6 +985,7 @@ NWB_ADHD_GTEST(Particles, EventBlocksPreserveOrderAndExcess, VerifyEventBlocksPr
 NWB_ADHD_GTEST(Particles, BurstPrecedesSameTypeOnExpiry, VerifyBurstPrecedesSameTypeOnExpiry)
 NWB_ADHD_GTEST(Particles, SparseEventsKeepBirthOrderAcrossRetiringGroups, VerifySparseEventsKeepBirthOrderAcrossRetiringGroups)
 NWB_ADHD_GTEST(Particles, StaleBurstHandleCannotTargetReusedSlot, VerifyStaleBurstHandleCannotTargetReusedSlot)
+NWB_ADHD_GTEST(Particles, ReactivatedProgramsKeepRegistrationOrder, VerifyReactivatedProgramsKeepRegistrationOrder)
 NWB_ADHD_GTEST(Particles, FractionalCreditAndZeroDeltaDoNotRepeatEvents, VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents)
 
 

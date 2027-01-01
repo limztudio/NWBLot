@@ -157,7 +157,8 @@ class ParticleSystem{
     }
 
     public b8 hasActiveSmoke()const{
-        for(const ParticleBinding binding : this.m_bindings){
+        for(const usize index : this.m_activePrograms){
+            const borrow ParticleBinding binding = this.m_bindings[index];
             if(binding.plan.survivors != 0u && binding.blend == ParticleBlend::Smoke)
                 return true;
         }
@@ -207,8 +208,9 @@ class ParticleSystem{
     public void collectDrawStreams(mut Vector<ParticleDrawStream> streams){
         this.expectDraw();
         streams.clear();
-        streams.reserve(this.m_bindings.size());
-        for(mut ParticleBinding binding : this.m_bindings){
+        streams.reserve(this.m_activePrograms.size());
+        for(const usize index : this.m_activePrograms){
+            mut ParticleBinding binding = this.m_bindings[index];
             if(binding.plan.survivors > 0u){
                 ParticleDrawStream stream = binding.batch.deref().drawStream();
                 if(binding.mesh.valid())
@@ -244,7 +246,7 @@ class ParticleSystem{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
 
 
-    private b8 groupDevicePrograms(const b8 drawRequested)const;
+    private b8 selectDevicePrograms(const b8 drawRequested, const b8 directReadback);
     private void compactCohorts(const usize batch, const Span<ParticleRetirementBlock> retired);
     private void invalidate(mut ParticleBinding binding);
     private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
@@ -259,6 +261,7 @@ class ParticleSystem{
     private mut World m_world;
     private HashMap<Name, usize> m_indices;
     private Vector<ParticleBinding> m_bindings;
+    private Vector<usize> m_activePrograms;
     private ParticleStatistics m_statistics;
     private ParticleSmokeField m_smokeField;
     private UniquePtr<ParticleCompute> m_compute;

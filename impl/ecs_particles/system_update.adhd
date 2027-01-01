@@ -77,7 +77,8 @@ b8 ParticleSystem::prepareTick(){
         [essential] warning("Particle simulation discarded device state after device loss");
         return false;
     }
-    for(mut ParticleBinding binding : this.m_bindings){
+    for(const usize index : this.m_activePrograms){
+        mut ParticleBinding binding = this.m_bindings[index];
         if(!binding.batch.deref().publishPending(this.m_world, this.m_statistics)){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
@@ -94,20 +95,19 @@ b8 ParticleSystem::prepareTick(){
     return true;
 }
 
-b8 ParticleSystem::groupDevicePrograms(const b8 drawRequested)const{
-    if(this.m_bindings.size() < 2u)
-        return false;
+b8 ParticleSystem::selectDevicePrograms(const b8 drawRequested, const b8 directReadback){
     u32 scheduled = 0u;
     u32 largest = 0u;
-    for(const ParticleBinding binding : this.m_bindings){
-        if(!binding.batch.deref().wantsDevice(binding.plan, drawRequested))
+    for(const usize index : this.m_activePrograms){
+        mut ParticleBinding binding = this.m_bindings[index];
+        binding.plan.directReadback = directReadback;
+        binding.deviceRequested = binding.plan.work != 0u && binding.batch.deref().wantsDevice(binding.plan, drawRequested);
+        if(!binding.deviceRequested)
             continue;
-        if(binding.plan.work > s_ParticleSharedProgramLimit)
-            return false;
         largest = Max(largest, binding.plan.work);
         ++scheduled;
     }
-    return scheduled > 2u || (scheduled == 2u && largest <= s_ParticleSharedPairLimit);
+    return (scheduled > 2u && largest <= s_ParticleSharedProgramLimit) || (scheduled == 2u && largest <= s_ParticleSharedPairLimit);
 }
 
 Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, const f32 delta){
@@ -120,25 +120,39 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     const b8 drawRequested = this.m_drawRequested;
     this.m_drawRequested = false;
     this.m_statistics = ParticleStatistics();
-    const b8 directReadback = prepared && this.m_compute.deref().graphics().getDevice().prefersDirectBufferReadback();
-    for(mut ParticleBinding binding : this.m_bindings){
-        binding.plan.beginStep();
-        binding.plan.directReadback = directReadback;
-    }
+    const usize active = this.m_activePrograms.size();
+    for(const usize index : this.m_activePrograms)
+        this.m_bindings[index].plan.beginStep();
     mut ParticleSystem system = this;
     world.view<ParticleEmitterComponent>().each(lambda[mut system, const delta](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
         system.collect(entity, delta, emitter);
     });
+    if(this.m_activePrograms.size() != active && this.m_activePrograms.size() > 1u){
+        SortSequence<usize>(this.m_activePrograms, lambda[](const usize a, const usize b) -> b8{
+            return a < b;
+        });
+    }
     Optional<mut ParticleCompute> compute;
     b8 prepareDevice = prepared;
-    if(prepared && !this.m_compute.deref().beginStep(this.groupDevicePrograms(drawRequested))){
+    const b8 directReadback = prepared && this.m_compute.deref().graphics().getDevice().prefersDirectBufferReadback();
+    if(prepared && !this.m_compute.deref().beginStep(this.selectDevicePrograms(drawRequested, directReadback))){
         prepareDevice = false;
         [essential] warning("Particle device wait failed");
     }
-    for(usize index = 0u; index < this.m_bindings.size(); ++index){
+    usize kept = 0u;
+    for(usize slot = 0u; slot < this.m_activePrograms.size(); ++slot){
+        const usize index = this.m_activePrograms[slot];
         mut ParticleBinding binding = this.m_bindings[index];
+        if(binding.plan.work == 0u){
+            binding.batch.deref().clear();
+            binding.active = false;
+            continue;
+        }
+        if(slot != kept)
+            this.m_activePrograms[kept] = index;
+        ++kept;
         Optional<mut ParticleCompute> selected;
-        if(prepared && binding.batch.deref().wantsDevice(binding.plan, drawRequested)){
+        if(prepared && binding.deviceRequested){
             if(prepareDevice){
                 prepareDevice = false;
                 mut ParticleCompute runtime = this.m_compute.deref();
@@ -156,13 +170,15 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
         if(!binding.plan.retired.empty())
             this.compactCohorts(index, Span<ParticleRetirementBlock>(binding.plan.retired));
     }
+    this.m_activePrograms.resize(kept);
     const b8 submitted = !compute.has_value() || compute.value().submit();
     if(!submitted){
         this.m_statistics.gpuParticles = 0u;
         this.m_statistics.uploadBytes = 0u;
         this.m_statistics.readbackBytes = 0u;
     }
-    for(mut ParticleBinding binding : this.m_bindings){
+    for(const usize index : this.m_activePrograms){
+        mut ParticleBinding binding = this.m_bindings[index];
         if(!submitted && binding.plan.scheduled){
             this.invalidate(binding);
             ++this.m_statistics.failedBatches;
@@ -176,7 +192,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
         this.m_statistics.alive += binding.plan.survivors;
     }
     if(!compute.has_value()){
-        for(mut ParticleBinding binding : this.m_bindings){
+        for(const usize index : this.m_activePrograms){
+            mut ParticleBinding binding = this.m_bindings[index];
             if(!binding.batch.deref().publishPending(world, this.m_statistics)){
                 this.m_statistics.alive -= binding.plan.survivors;
                 this.invalidate(binding);
@@ -337,6 +354,11 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     if(automatic == 0u && emitter.m_bursts.empty())
         return;
 
+    if(!binding.active){
+        binding.active = true;
+        this.m_activePrograms.push_back(emitter.m_batch);
+        plan.beginStep();
+    }
     u32 available = 0u;
     if(emitter.capacity > liveBeforeStep)
         available = emitter.capacity - liveBeforeStep;

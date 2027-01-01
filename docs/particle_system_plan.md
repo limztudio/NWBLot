@@ -177,6 +177,8 @@ The [component codec](../impl/assets_particles/runtime.adhd) stores only these s
 
 ## Automatic execution and event timing
 
+The system visits active programs in registration order, including a program's last step with events. Idle programs rejoin the list on demand. On each prepared step the scheduler checks the dispatch thresholds once per active program.
+
 The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and update functions on both processors. On the CPU, each worker locates its first group once and walks the following groups in order. A single contiguous group can update particles and state in place when all slots survive unchanged. Each worker also shifts trail points in place if they are packed by particle and the trail length stays the same. Births, compaction and interactive responses use separate output buffers. Trail length and layout changes use a separate history buffer.
 
 The CPU keeps fewer than 2,048 particles on one thread. From that minimum upward, ordinary updates can use workers at 10,240 particles. Rewriting or shifting history also qualifies at 40,960 surviving points. Updating a single row of a circular trail uses the particle count alone. Straight births can also use workers at 4,096 particles. Cone births, interactive programs and batches containing several groups qualify at 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.

@@ -691,7 +691,6 @@ class ReflectionResolveHwPipeline{
                         deferToCsgOptical = true;
                     }
                     else{
-                        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
                         b8 originInAir = originOutsideBounds;
                         if(!originInAir){
                             const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(escapeBoundsMin), NwbOpticsPositionUncertainty(escapeBoundsMax));
@@ -758,40 +757,34 @@ class ReflectionResolveHwPipeline{
                                     }
                                     escapeDist = NwbReflectionEscapeAabbDistance(traceOrigin, escapeDir, escapeBoundsMin, escapeBoundsMax, escapePad);
                                 }
-                                else if(escapeTry == 4u){
-                                    escapeDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                                    if(All(escapeDir == bestFaceDir))
-                                        continue;
-                                    escapeDist = Max(toMax.y, 0.0f) + escapePad;
-                                }
-                                else if(escapeTry == 5u){
-                                    escapeDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-                                    if(All(escapeDir == bestFaceDir))
-                                        continue;
-                                    escapeDist = Max(toMin.y, 0.0f) + escapePad;
-                                }
-                                else if(escapeTry == 6u || escapeTry == 8u){
-                                    const b8 pickMax = (toMax.x <= toMin.x) == (escapeTry == 6u);
-                                    if(pickMax){
-                                        escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                        escapeDist = Max(toMax.x, 0.0f) + escapePad;
+                                else if(escapeTry >= 4u){
+                                    if(escapeTry == 4u){
+                                        escapeDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                                        escapeDist = Max(toMax.y, 0.0f) + escapePad;
+                                    }
+                                    else if(escapeTry == 5u){
+                                        escapeDir = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+                                        escapeDist = Max(toMin.y, 0.0f) + escapePad;
+                                    }
+                                    else if(escapeTry == 6u || escapeTry == 8u){
+                                        f32 sx = -1.0f;
+                                        f32 dx = toMin.x;
+                                        if((toMax.x <= toMin.x) == (escapeTry == 6u)){
+                                            sx = 1.0f;
+                                            dx = toMax.x;
+                                        }
+                                        escapeDir = VectorSingle(sx, 0.0f, 0.0f, 0.0f);
+                                        escapeDist = Max(dx, 0.0f) + escapePad;
                                     }
                                     else{
-                                        escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
-                                        escapeDist = Max(toMin.x, 0.0f) + escapePad;
-                                    }
-                                    if(All(escapeDir == bestFaceDir))
-                                        continue;
-                                }
-                                else if(escapeTry == 7u || escapeTry == 9u){
-                                    const b8 pickMax = (toMax.z <= toMin.z) == (escapeTry == 7u);
-                                    if(pickMax){
-                                        escapeDir = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-                                        escapeDist = Max(toMax.z, 0.0f) + escapePad;
-                                    }
-                                    else{
-                                        escapeDir = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
-                                        escapeDist = Max(toMin.z, 0.0f) + escapePad;
+                                        f32 sz = -1.0f;
+                                        f32 dz = toMin.z;
+                                        if((toMax.z <= toMin.z) == (escapeTry == 7u)){
+                                            sz = 1.0f;
+                                            dz = toMax.z;
+                                        }
+                                        escapeDir = VectorSingle(0.0f, 0.0f, sz, 0.0f);
+                                        escapeDist = Max(dz, 0.0f) + escapePad;
                                     }
                                     if(All(escapeDir == bestFaceDir))
                                         continue;
@@ -807,10 +800,11 @@ class ReflectionResolveHwPipeline{
                                     escapeRay.Direction = escapeDir.xyz;
                                     escapeRay.TMin = 0.0f;
                                     escapeRay.TMax = escapeDist;
-                                    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, escapeRay);
-                                    while(query.Proceed()){}
+                                    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> escapeQuery;
+                                    escapeQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, escapeRay);
+                                    while(escapeQuery.Proceed()){}
                                     ++escapeTraced;
-                                    originInAir = query.CommittedStatus() == COMMITTED_NOTHING;
+                                    originInAir = escapeQuery.CommittedStatus() == COMMITTED_NOTHING;
                                 }
                                 else{
                                     originInAir = false;
@@ -835,6 +829,7 @@ class ReflectionResolveHwPipeline{
 #else
                             const u32 fastReflMask = NwbCsgRayPruneHwClassTraceMask(csgHeader, traceOrigin, direction, minDistance, maxDistance, true, true);
 #endif
+                            RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
                             query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, fastReflMask, ray);
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){

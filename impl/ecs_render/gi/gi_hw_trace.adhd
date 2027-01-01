@@ -83,8 +83,8 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
     ray.TMin = tMin;
     ray.TMax = tMax;
-    RayQuery<RAY_FLAG_NONE> query;
 #if NWB_GI_CSG_ENABLED
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
     f32 cutEntryT = tMin;
     const b8 cutsPossible = NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, direction, tMin, tMax, cutEntryT);
@@ -193,15 +193,16 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             worldToObject = MatrixSingle(NwbMeshInstanceWorldToObject(slots.meshInstances.loadUniform(hintMaterial.meshInstanceIndex)));
     }
     else{
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
-        while(query.Proceed()){}
-        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> fastQuery;
+        fastQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
+        while(fastQuery.Proceed()){}
+        if(fastQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
             fastHit = true;
-            fastInstance = query.CommittedInstanceID();
-            fastPrimitive = query.CommittedPrimitiveIndex();
-            fastT = query.CommittedRayT();
-            fastBary = query.CommittedTriangleBarycentrics();
-            worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
+            fastInstance = fastQuery.CommittedInstanceID();
+            fastPrimitive = fastQuery.CommittedPrimitiveIndex();
+            fastT = fastQuery.CommittedRayT();
+            fastBary = fastQuery.CommittedTriangleBarycentrics();
+            worldToObject = MatrixSingle(fastQuery.CommittedWorldToObject3x4());
             hitIsCsg = (slots.instanceMaterial.loadUniform(fastInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
         }
     }
@@ -258,6 +259,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
             b8 unusedHitClear = false;
             b8 unusedCapClear = false;
+            RayQuery<RAY_FLAG_NONE> streamQuery;
             NwbCsgRayResolveStreamingWithBehindHw<true, false, false>(
                 tlas,
                 csgContextSlot,
@@ -288,7 +290,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 false,
                 false,
                 remainingQueries,
-                query,
+                streamQuery,
                 certified,
                 useBoundary,
                 keepFastHit,
@@ -391,6 +393,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     }
 #endif
     const u32 unifiedMask = s_ShaderRtShadowBaseInstanceMask | s_ShaderRtCsgInstanceMask;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
     while(query.Proceed()){}
     MatrixSingle worldToObject = MatrixIdentity();
@@ -451,6 +454,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         geometry.normal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
     }
 #else
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
     while(query.Proceed()){}
     MatrixSingle worldToObject = MatrixIdentity();
@@ -486,8 +490,8 @@ b8 NwbGiHwTraceOccluded(const GpuAccelStruct tlas, const NwbRayTraceMaterialCont
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
     ray.TMin = tMin;
     ray.TMax = tMax;
-    RayQuery<RAY_FLAG_NONE> query;
 #if NWB_GI_CSG_ENABLED
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
     f32 cutEntryT = tMin;
     const b8 cutsPossible = NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, direction, tMin, tMax, cutEntryT);
@@ -503,6 +507,7 @@ b8 NwbGiHwTraceOccluded(const GpuAccelStruct tlas, const NwbRayTraceMaterialCont
     NwbGiGeometryHit unusedHit = NwbGiEmptyGeometryHit(tMax);
     return NwbGiHwWalkCsgReceivers<true>(tlas, slots, origin, direction, tMin, tMax, counterBuffer, unusedHit);
 #else
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, ray);
     while(query.Proceed()){}
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
@@ -546,27 +551,28 @@ b8 NwbGiHwTraceOccludedFast(
     ray.TMin = tMin;
     ray.TMax = tMax;
     const u32 unifiedMask = s_ShaderRtShadowBaseInstanceMask | s_ShaderRtCsgInstanceMask;
-    RayQuery<RAY_FLAG_NONE> query;
     if(!cutsPossible){
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, unifiedMask, ray);
-        while(query.Proceed()){}
-        return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> occQuery;
+        occQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, unifiedMask, ray);
+        while(occQuery.Proceed()){}
+        return occQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
     }
 #if NWB_GI_CSG_STREAM
     if(!shadowNonCsgClear){
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, ray);
-        while(query.Proceed()){}
-        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> baseQuery;
+        baseQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, ray);
+        while(baseQuery.Proceed()){}
+        if(baseQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
             return true;
     }
     u32 cursor = 0u;
     u32 instanceIndex = 0u;
 #if NWB_CSG_RAY_USE_LDS_HEADER
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbCsgRayLdsHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, g_NwbCsgRayLdsHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear, query);
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, g_NwbCsgRayLdsHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear);
 #else
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, csgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear, query);
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, origin, direction, tMin, tMax, shadowNonCsgClear);
 #endif
         if(st == 1u)
             return true;
@@ -577,6 +583,7 @@ b8 NwbGiHwTraceOccludedFast(
     }
     return false;
 #else
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
     while(query.Proceed()){}
     if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){

@@ -54,8 +54,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(
     const VectorSingle direction,
     const f32 minimum,
     const f32 maximum,
-    const b8 skipUncutOutside,
-    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+    const b8 skipUncutOutside
 ){
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, NWB_CSG_STREAM_HDR, instanceIndex);
@@ -84,8 +83,8 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(
     const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
 
     RayDesc ray;
-    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
-    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.Origin = origin.xyz;
+    ray.Direction = direction.xyz;
     ray.TMin = segment.x;
     ray.TMax = segment.y;
     if(!outsideRoot){
@@ -98,36 +97,38 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(
         if(ray.TMax <= ray.TMin)
             return 0u;
     }
-    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
-
     NwbCsgRayStreamingState state;
     state.bestTriT = maximum;
-    while(sharedQuery.Proceed()){
-        if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || sharedQuery.CandidateInstanceID() != instanceIndex)
-            continue;
-        const f32 t = sharedQuery.CandidateTriangleRayT();
-        if(t <= 0.0f)
-            continue;
-        u32 dummyInterval = 0u;
-        if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts)){
-            sharedQuery.Abort();
-            return 1u;
-        }
-        if(noCutsFast)
-            continue;
-        if(t > minimum && t < maximum && NwbCsgRayStreamingNearCutBoundary(t, cuts)){
-            sharedQuery.Abort();
-            return 2u;
-        }
-        const u32 prim = sharedQuery.CandidatePrimitiveIndex();
-        if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim))
-            continue;
-        i32 windingDelta = -1;
-        if(sharedQuery.CandidateTriangleFrontFace())
-            windingDelta = 1;
-        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, sharedQuery.CandidateTriangleBarycentrics(), windingDelta, minimum, maximum, cuts, false, false, state)){
-            sharedQuery.Abort();
-            return 2u;
+    {
+        RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> streamQuery;
+        streamQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
+        while(streamQuery.Proceed()){
+            if(streamQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || streamQuery.CandidateInstanceID() != instanceIndex)
+                continue;
+            const f32 t = streamQuery.CandidateTriangleRayT();
+            if(t <= 0.0f)
+                continue;
+            u32 dummyInterval = 0u;
+            if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts)){
+                streamQuery.Abort();
+                return 1u;
+            }
+            if(noCutsFast)
+                continue;
+            if(t > minimum && t < maximum && NwbCsgRayStreamingNearCutBoundary(t, cuts)){
+                streamQuery.Abort();
+                return 2u;
+            }
+            const u32 prim = streamQuery.CandidatePrimitiveIndex();
+            if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim))
+                continue;
+            i32 windingDelta = -1;
+            if(streamQuery.CandidateTriangleFrontFace())
+                windingDelta = 1;
+            if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, streamQuery.CandidateTriangleBarycentrics(), windingDelta, minimum, maximum, cuts, false, false, state)){
+                streamQuery.Abort();
+                return 2u;
+            }
         }
     }
 
@@ -157,10 +158,9 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     const VectorSingle origin,
     const VectorSingle direction,
     const f32 minimum,
-    const f32 maximum,
-    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+    const f32 maximum
 ){
-    return NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, contextSlot, csgHeader, materialSlot, instanceIndex, origin, direction, minimum, maximum, false, sharedQuery);
+    return NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, contextSlot, csgHeader, materialSlot, instanceIndex, origin, direction, minimum, maximum, false);
 }
 
 u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, const b8 allowOriginOutsideUncut>(
@@ -331,8 +331,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
     f32 finalizeMin = minimum;
 
     RayDesc ray;
-    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
-    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.Origin = origin.xyz;
+    ray.Direction = direction.xyz;
     ray.TMin = segment.x;
     ray.TMax = segment.y;
     if(!outsideRoot || minimum > segment.x){

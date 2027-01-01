@@ -274,7 +274,7 @@ b8 NwbLightSpaceHwEntrySafeBeforeCut(const VectorSingle origin, const VectorSing
     return true;
 }
 
-u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const RayDesc csgRay, const f32 firstHitT, mut RayQuery<RAY_FLAG_NONE> csgQuery){
+u32 NwbLightSpaceHwTrySingleSharedCutterAfterHit(const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const RayDesc csgRay, const f32 firstHitT, mut RayQuery<RAY_FLAG_FORCE_OPAQUE> csgQuery){
     if(g_NwbHwFastHasSharedCutter == 0u || !NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader))
         return 0u;
 
@@ -598,7 +598,7 @@ b8 NwbLightSpaceHwStreamTraceRay(
     u32 rayFlags = 0u;
     if(!cutsPossible)
         rayFlags = RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
-    RayQuery<RAY_FLAG_NONE> csgQuery;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> csgQuery;
     csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | rayFlags, s_ShaderRtCsgOpaqueInstanceMask, csgRay);
     while(csgQuery.Proceed()){}
 
@@ -637,7 +637,7 @@ b8 NwbLightSpaceHwStreamTraceRay(
                     continue;
             }
             firstPass = false;
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, contextSlots.instanceMaterial.slot, testInstance, origin, direction, minimum, maximum, csgQuery);
+            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, contextSlots.instanceMaterial.slot, testInstance, origin, direction, minimum, maximum);
             if(st == 1u){
                 outVisibility = VectorHalf(0.0h);
                 return true;

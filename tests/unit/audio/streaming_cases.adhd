@@ -1365,6 +1365,72 @@ void VerifyAudioStreaming_MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBefo
     EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 0ul);
 }
 
+void VerifyAudioStreaming_FullyBufferedLoopSurvivesDrainedRefillsAndInvalidatesOnSeek(){
+    CpuTaskScheduler tasks(0u);
+    Atomic<u32> reads(0u);
+    Atomic<b8> release(true);
+    DelayedStream source(reads, release);
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    config.bufferFrames = 7u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 14u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    for(u32 i = 0u; i < 8u; ++i){
+        ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        for(usize j = 0u; j < samples.size(); ++j)
+            ASSERT_EQ(output[j], 0.5f);
+        ASSERT_EQ(mixer.streamSnapshot(voice.value()).value().bufferedFrames, 0u);
+    }
+    EXPECT_EQ(reads.load(MemoryOrder::acquire), 1u);
+    ASSERT_TRUE(mixer.seek(voice.value(), 0u).has_value());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+    EXPECT_EQ(reads.load(MemoryOrder::acquire), 2u);
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[13u], 0.5f);
+}
+
+void VerifyAudioStreaming_CachedStereoLoopPreservesPhaseAcrossOverlappingRingCopies(){
+    CpuTaskScheduler tasks(0u);
+    Array<f32, 26u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = cast<f32>(i) / 16.0f - 0.75f;
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig config;
+    config.maxStreams = 1u;
+    config.bufferFrames = 14u;
+    config.prebufferFrames = 7u;
+    ASSERT_TRUE(mixer.prepareStreaming(config).has_value());
+    AudioVoiceParams params;
+    params.startFrame = 12u;
+    params.looping = true;
+    const auto voice = mixer.playStream(source, s_StreamPath, params);
+    ASSERT_TRUE(voice.has_value());
+    Array<f32, 14u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    for(usize i = 0u; i < 40u; ++i){
+        ASSERT_EQ(mixer.serviceStreams(tasks).value(), 1u);
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        for(usize j = 0u; j < samples.size(); ++j)
+            ASSERT_EQ(output[j], pcm[(24u + i * samples.size() + j) % pcm.size()]);
+    }
+    EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 0ul);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1395,6 +1461,8 @@ NWB_ADHD_GTEST(AudioStreaming, ScheduledStopExpiresEvenWhenTheStreamNeverBecomes
 NWB_ADHD_GTEST(AudioStreaming, OddRingWrapSplitsOverlappingFadesAndLoopExitStopsBeforePrefetchedAudio, VerifyAudioStreaming_OddRingWrapSplitsOverlappingFadesAndLoopExitStopsBeforePrefetchedAudio)
 NWB_ADHD_GTEST(AudioStreaming, RecyclingAHighStreamSlotAsResidentNeverRefillsItsFormerLane, VerifyAudioStreaming_RecyclingAHighStreamSlotAsResidentNeverRefillsItsFormerLane)
 NWB_ADHD_GTEST(AudioStreaming, MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining, VerifyAudioStreaming_MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining)
+NWB_ADHD_GTEST(AudioStreaming, FullyBufferedLoopSurvivesDrainedRefillsAndInvalidatesOnSeek, VerifyAudioStreaming_FullyBufferedLoopSurvivesDrainedRefillsAndInvalidatesOnSeek)
+NWB_ADHD_GTEST(AudioStreaming, CachedStereoLoopPreservesPhaseAcrossOverlappingRingCopies, VerifyAudioStreaming_CachedStereoLoopPreservesPhaseAcrossOverlappingRingCopies)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

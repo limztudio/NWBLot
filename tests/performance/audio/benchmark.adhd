@@ -49,6 +49,7 @@ class Scenario{
     public u32 capacity = 64u;
     public u32 limit = 0u;
     public u32 clipFrames = s_SourceFrames;
+    public u32 ringFrames = 4099u;
     public u32 pitchFrames = 0u;
 
 
@@ -90,7 +91,7 @@ class AudioWorkload{
         if(spec.mode == Workload::Stream){
             AudioStreamingConfig streaming;
             streaming.maxStreams = spec.voices;
-            streaming.bufferFrames = 4099u;
+            streaming.bufferFrames = spec.ringFrames;
             streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
             if(!mixer.prepareStreaming(streaming).has_value())
                 return false;
@@ -346,7 +347,10 @@ i32 RunConsole(const ConsoleArguments args){
     streamPitch.limit = 1u;
     streamPitch.pitchFrames = s_AudioBlockFrames;
 
-    const Array<Scenario, 35u> cases = Array<Scenario, 35u>(
+    Scenario streamLong("streamLong", Workload::Stream, 8u, 2u, s_AudioSampleRate);
+    streamLong.ringFrames = 2048u;
+
+    const Array<Scenario, 36u> cases = Array<Scenario, 36u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -368,7 +372,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
         Scenario("snapshot", Workload::Snapshot, s_AudioMaxBuses, 2u, s_AudioSampleRate),
         Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
-        pitch, shortPitch, limitedPitch, streamPitch,
+        pitch, shortPitch, limitedPitch, streamPitch, streamLong,
         Scenario("streamMono", Workload::Stream, 8u, 1u, s_AudioSampleRate),
         sparse, limited, churn, burst, collect, fragmented, tiny, shortLoop, dense
     );

@@ -138,6 +138,7 @@ private:
     Reservation m_waiting;
     u32 m_capacity = 0u;
     u32 m_prebuffer = 0u;
+    u32 m_cachedFrames = 0u;
     Span<f32> m_samples;
     AudioDecoderSlot m_decoder;
     AudioStreamInfo m_info;

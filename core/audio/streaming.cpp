@@ -183,22 +183,35 @@ Expected<void, AudioError::Enum> AudioStreamLane::fill(const u64 request){
     if(prime && begin >= frames)
         return MakeUnexpected(AudioError::InvalidVoiceParameters);
 
-    const u64 first = prime ? begin : Max(begin, m_published.load(MemoryOrder::relaxed));
+    const u64 published = m_published.load(MemoryOrder::relaxed);
+    const u64 first = prime ? begin : Max(begin, published);
+    const u64 oldest = prime || begin > published || frames > m_capacity ? first : first - m_cachedFrames;
     const u64 capacity = prime ? m_prebuffer : m_capacity;
     const u64 end = m_looping.load(MemoryOrder::acquire) ? begin + capacity : begin + Min(capacity, frames - begin % frames);
     u64 write = first;
     while(write < end){
         if(m_seekGeneration.load(MemoryOrder::acquire) != request)
             return {};
-        const u64 filled = write - first;
+        const u64 filled = Min<u64>(write - oldest, m_capacity);
         const u64 target = write % m_capacity;
         const u64 contiguous = Min(end - write, m_capacity - target);
         if(filled >= frames){
             const u64 repeat = filled - filled % frames;
+            if(repeat == m_capacity){
+                write = end;
+                break;
+            }
             const u64 previous = (write - repeat) % m_capacity;
             const u64 copy = Min(contiguous, Min(repeat, m_capacity - previous));
-            const usize bytes = static_cast<usize>(copy) * m_info.channels * sizeof(f32);
-            FOUNDATION_MEMCPY(m_samples.data() + target * m_info.channels, bytes, m_samples.data() + previous * m_info.channels, bytes);
+            const usize count = static_cast<usize>(copy) * m_info.channels;
+            const Span<const f32> source = m_samples.subspan(previous * m_info.channels, count);
+            const Span<f32> destination = m_samples.subspan(target * m_info.channels, count);
+            if(previous > target && previous - target < copy){
+                for(usize i = 0u; i < count; ++i)
+                    destination[i] = source[i];
+            }
+            else
+                FOUNDATION_MEMCPY(destination.data(), destination.size_bytes(), source.data(), source.size_bytes());
             write += copy;
             continue;
         }
@@ -209,6 +222,7 @@ Expected<void, AudioError::Enum> AudioStreamLane::fill(const u64 request){
             return MakeUnexpected(read.error());
         write += count;
     }
+    m_cachedFrames = static_cast<u32>(Min<u64>(write - oldest, m_capacity));
     m_published.store(write, MemoryOrder::release);
     return {};
 }

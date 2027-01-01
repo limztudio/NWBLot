@@ -25,12 +25,16 @@ class EmitterPlayback{
     public AssetRef<AudioEventAsset> event;
     public AudioEventControls controls;
     public u32 defaultPriority = s_AudioDefaultPriority;
+    public b8 streaming = false;
     public u64 revision = 0u;
     public u64 seekRevision = 0u;
-    public b8 streaming = false;
+    public u64 occlusionRevision = 0ul;
     public AudioVoiceHandle voice;
     public AudioVoiceParams applied;
     public f32x4 previousPosition(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32 directGain = -1.0f;
+    public f32 transmittedGain = 0.0f;
+    public f32 occlusion = 0.0f;
     public b8 hasPosition = false;
     public b8 retryPlayback = false;
 }
@@ -40,8 +44,10 @@ class AudioListenerFrame{
     public AudioListenerPose pose;
     public AssetRef<AudioSnapshotAsset> snapshot;
     public f32 gain = 1.0f;
+    public u64 occlusionRevision = 0ul;
     public b8 hasTransform = false;
     public b8 continuous = false;
+    public b8 stationary = false;
 }
 
 
@@ -82,15 +88,21 @@ AudioListenerFrame ReadAudioListener(mut World world, const AudioListenerFrame p
         }
     }
     frame.continuous = previous.entity == frame.entity && previous.hasTransform == frame.hasTransform;
-    if(frame.continuous && frame.hasTransform)
+    frame.occlusionRevision = previous.occlusionRevision;
+    frame.stationary = frame.continuous && Vector3Equal(VectorSingle(frame.pose.position), VectorSingle(previous.pose.position));
+    if(!frame.stationary)
+        ++frame.occlusionRevision;
+    if(!frame.stationary && frame.continuous && frame.hasTransform)
         frame.pose.velocity = f32x4(AudioVelocity(VectorSingle(frame.pose.position), VectorSingle(previous.pose.position), delta));
     return frame;
 }
 
-void ReadAudioEnvironment(mut World world, const AudioListenerFrame listener, mut AudioEnvironment environment){
-    environment.clear();
-    if(!listener.hasTransform)
+void ReadAudioEnvironment(mut World world, mut AudioListenerFrame listener, mut AudioEnvironment environment){
+    if(!listener.hasTransform){
+        environment.clear();
         return;
+    }
+    environment.resetZones();
     const VectorSingle position = VectorSingle(listener.pose.position);
     world.view<AudioReverbZoneComponent>().each(lambda[mut world, mut environment, const position](const EntityID entity, const AudioReverbZoneComponent zone) -> void{
         if(!zone.enabled || !ValidAudioReverbZone(zone))
@@ -99,7 +111,9 @@ void ReadAudioEnvironment(mut World world, const AudioListenerFrame listener, mu
         if(transform.has_value())
             environment.zone(position, VectorSingle(transform.value().position), zone.radius, zone.fadeDistance, zone.wet, zone.priority);
     });
-    world.view<AudioOccluderComponent>().each(lambda[mut world, mut environment](const EntityID entity, const AudioOccluderComponent wall) -> void{
+    usize count = 0u;
+    b8 changed = false;
+    world.view<AudioOccluderComponent>().each(lambda[mut world, mut environment, mut count, mut changed](const EntityID entity, const AudioOccluderComponent wall) -> void{
         if(!wall.enabled || !ValidAudioOccluder(wall))
             return;
         const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(entity);
@@ -111,39 +125,71 @@ void ReadAudioEnvironment(mut World world, const AudioListenerFrame listener, mu
             return;
         box.transmission = wall.transmission;
         box.occlusion = wall.occlusion;
-        environment.obstacles.push_back(box);
+        if(count == environment.obstacles.size()){
+            environment.obstacles.push_back(box);
+            changed = true;
+        }
+        else if(changed || !environment.obstacles[count].matches(box)){
+            environment.obstacles[count] = box;
+            changed = true;
+        }
+        ++count;
     });
+    if(count != environment.obstacles.size()){
+        environment.obstacles.resize(count);
+        changed = true;
+    }
+    if(changed)
+        ++listener.occlusionRevision;
 }
 
-AudioSpatialMix EmitterSpatialMix(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const f32 delta){
-    AudioSpatialMix mix;
+void ResolveEmitterSpatial(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const AudioEnvironment environment, const f32 delta, mut AudioVoiceParams params){
     const b8 continuous = listener.continuous && playback.hasPosition;
     playback.hasPosition = false;
     if(!emitter.spatial)
-        return mix;
+        return;
 
+    params.spatial.enabled = true;
+    params.spatial.gain = 0.0f;
     const Optional<mut TransformComponent> transform = world.borrowComponent<TransformComponent>(playback.entity);
-    if(transform.has_value()){
-        AudioEmitterPose pose;
-        pose.position = transform.value().position;
-        if(continuous){
-            pose.velocity = f32x4(AudioVelocity(VectorSingle(pose.position), VectorSingle(playback.previousPosition), delta));
-            pose.dopplerScale = emitter.dopplerScale;
-        }
-        else
-            pose.dopplerScale = 0.0f;
-        pose.minDistance = emitter.minDistance;
-        pose.maxDistance = emitter.maxDistance;
-        const auto resolved = ResolveAudioSpatialMix(listener.pose, pose);
-        if(resolved.has_value()){
-            playback.previousPosition = pose.position;
-            playback.hasPosition = true;
-            return resolved.value();
-        }
+    if(!transform.has_value())
+        return;
+
+    AudioEmitterPose pose;
+    pose.position = transform.value().position;
+    pose.minDistance = emitter.minDistance;
+    pose.maxDistance = emitter.maxDistance;
+    pose.dopplerScale = 0.0f;
+    const VectorSingle position = VectorSingle(pose.position);
+    const VectorSingle previous = VectorSingle(playback.previousPosition);
+    const b8 stationary = continuous && Vector3Equal(position, previous);
+    if(continuous && emitter.dopplerScale > 0.0f && (!listener.stationary || !stationary)){
+        if(!stationary)
+            pose.velocity = f32x4(AudioVelocity(position, previous, delta));
+        pose.dopplerScale = emitter.dopplerScale;
     }
-    mix.enabled = true;
-    mix.gain = 0.0f;
-    return mix;
+
+    const auto resolved = ResolveAudioSpatialMix(listener.pose, pose);
+    if(!resolved.has_value())
+        return;
+    playback.previousPosition = pose.position;
+    playback.hasPosition = true;
+    params.spatial = resolved.value();
+    if(!environment.enabled() || params.spatial.gain <= 0.0f){
+        playback.directGain = -1.0f;
+        return;
+    }
+    if(stationary && playback.occlusionRevision == listener.occlusionRevision && playback.directGain == params.spatial.gain){
+        params.spatial.gain = playback.transmittedGain;
+        params.acoustics.occlusion = playback.occlusion;
+        params.acoustics.reverb = environment.reverb;
+        return;
+    }
+    playback.directGain = params.spatial.gain;
+    playback.occlusionRevision = listener.occlusionRevision;
+    params.acoustics = environment.resolve(VectorSingle(listener.pose.position), position, params.spatial);
+    playback.transmittedGain = params.spatial.gain;
+    playback.occlusion = params.acoustics.occlusion;
 }
 
 AudioVoiceMix BaseVoiceMix(const AudioVoiceParams params){
@@ -164,9 +210,7 @@ void ApplyAudioEvent(const AudioEventControls controls, const AudioEventParamete
 AudioVoiceParams EmitterParameters(mut World world, const AudioEmitterComponent emitter, mut EmitterPlayback playback, const AudioListenerFrame listener, const AudioEnvironment environment, const f32 delta){
     AudioVoiceParams params;
     params.volume = (VectorSingle(emitter.volume) * VectorSingle(listener.gain)).x;
-    params.spatial = EmitterSpatialMix(world, emitter, playback, listener, delta);
-    if(playback.hasPosition && environment.enabled())
-        params.acoustics = environment.resolve(VectorSingle(listener.pose.position), VectorSingle(playback.previousPosition), params.spatial);
+    ResolveEmitterSpatial(world, emitter, playback, listener, environment, delta, params);
     params.pan = emitter.pan;
     params.pitch = emitter.pitch;
     if(playback.event.valid())

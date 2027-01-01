@@ -1344,6 +1344,55 @@ void VerifyAudioEcs_MovingOccludersChangeTheSpatialPathWithoutRestartingTheSourc
     EXPECT_EQ(test.renderer.mixer().stats().value().playing, 1u);
 }
 
+void VerifyAudioEcs_StationaryOcclusionUpdatesForWallEditsDistanceAndEitherEndpoint(){
+    AudioWorld test;
+    ASSERT_TRUE(test.renderer.start().has_value());
+    test.install();
+    Entity camera = test.world.createEntity();
+    camera.addComponent<AudioListenerComponent>().enabled = true;
+    camera.addComponent<TransformComponent>().position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    Entity source = test.world.createEntity();
+    source.addComponent<TransformComponent>().position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+    mut AudioEmitterComponent emitter = source.addComponent<AudioEmitterComponent>();
+    emitter.clip = AssetRef<AudioClipAsset>(s_AudioFixturePath);
+    emitter.spatial = true;
+    emitter.looping = true;
+    emitter.dopplerScale = 0.0f;
+    emitter.minDistance = 4.0f;
+    emitter.maxDistance = 6.0f;
+    Entity barrier = test.world.createEntity();
+    barrier.addComponent<TransformComponent>().position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    mut AudioOccluderComponent wall = barrier.addComponent<AudioOccluderComponent>();
+    wall.occlusion = 0.0f;
+    wall.transmission = 0.5f;
+    ASSERT_TRUE(test.tickThroughRamp());
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.125f);
+    wall.transmission = 0.25f;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.0625f);
+    camera.getComponent<TransformComponent>().rotation = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.0625f);
+    emitter.minDistance = 2.0f;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.015625f);
+    emitter.minDistance = 4.0f;
+    camera.getComponent<TransformComponent>().position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[0u], 0.25f);
+    source.getComponent<TransformComponent>().position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.0625f);
+    wall.enabled = false;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.25f);
+    wall.enabled = true;
+    ASSERT_TRUE(test.tickThroughRamp());
+    EXPECT_EQ(test.output[1u], 0.0625f);
+    EXPECT_EQ(test.reads, 1u);
+}
+
 void VerifyAudioEcs_ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit(){
     AudioWorld test;
     ASSERT_TRUE(test.renderer.start().has_value());
@@ -1411,6 +1460,7 @@ NWB_ADHD_GTEST(AudioEcs, LostLayerAtTheBoundaryAbortsTheLoopButLetsTheOutroFinis
 NWB_ADHD_GTEST(AudioEcs, FailedMusicPreparationCannotStealTheOutgoingVoice, VerifyAudioEcs_FailedMusicPreparationCannotStealTheOutgoingVoice)
 NWB_ADHD_GTEST(AudioEcs, SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices, VerifyAudioEcs_SceneMusicRetriesAnOutroWhenTheIntroReleasesItsVoices)
 NWB_ADHD_GTEST(AudioEcs, MovingOccludersChangeTheSpatialPathWithoutRestartingTheSource, VerifyAudioEcs_MovingOccludersChangeTheSpatialPathWithoutRestartingTheSource)
+NWB_ADHD_GTEST(AudioEcs, StationaryOcclusionUpdatesForWallEditsDistanceAndEitherEndpoint, VerifyAudioEcs_StationaryOcclusionUpdatesForWallEditsDistanceAndEitherEndpoint)
 NWB_ADHD_GTEST(AudioEcs, ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit, VerifyAudioEcs_ReverbZoneInjectsOnlySpatialSamplesAndLetsTheTailDecayAfterExit)
 
 

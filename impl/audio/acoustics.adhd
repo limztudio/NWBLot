@@ -28,6 +28,13 @@ class AudioOcclusionBox{
         return true;
     }
 
+    public b8 matches(const AudioOcclusionBox other)const{
+        return this.transmission == other.transmission && this.occlusion == other.occlusion
+            && Vector3Equal(VectorSingle(this.center), VectorSingle(other.center))
+            && Vector3Equal(VectorSingle(this.halfSize), VectorSingle(other.halfSize))
+            && Vector4Equal(VectorSingle(this.rotation), VectorSingle(other.rotation));
+    }
+
     public b8 intersects(const VectorSingle start, const VectorSingle end)const{
         const VectorSingle rotation = VectorSingle(this.rotation);
         const VectorSingle half = VectorSingle(0.5f);
@@ -54,6 +61,10 @@ class AudioEnvironment{
 
     public void clear(){
         this.obstacles.clear();
+        this.resetZones();
+    }
+
+    public void resetZones(){
         this.reverb = 0.0f;
         this.m_priority = 0u;
     }

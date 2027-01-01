@@ -74,9 +74,31 @@ void VerifyMotionSurvivesSlotChangeWithoutRespawning(){
     EXPECT_EQ(nextStates[0u], 4.0f);
 }
 
+void VerifyCpuTrailWorkUsesSurvivingHistory(){
+    ParticleBatchPlan plan;
+    plan.groups.resize(1u);
+    plan.groups[0u].source = 0u;
+    plan.work = s_ParticleParallelWork;
+    plan.survivors = plan.work;
+    plan.trailSegments = 4u;
+    EXPECT_FALSE(UseParticleWorkers(plan, false));
+    EXPECT_TRUE(UseParticleWorkers(plan, true));
+    plan.trailSegments = s_ParticleMaxTrailSegments;
+    EXPECT_TRUE(UseParticleWorkers(plan, false));
+    --plan.survivors;
+    EXPECT_FALSE(UseParticleWorkers(plan, false));
+    --plan.work;
+    EXPECT_FALSE(UseParticleWorkers(plan, true));
+    plan.work = s_ParticleParallelUpdateWork;
+    plan.trailSegments = 0u;
+    EXPECT_TRUE(UseParticleWorkers(plan, false));
+    --plan.work;
+    EXPECT_FALSE(UseParticleWorkers(plan, false));
+}
+
 void VerifyHostParticleRangesMatchKernel(){
     ParticleBatchPlan plan;
-    plan.work = s_ParticleParallelSpawnOrTrailWork + 1u;
+    plan.work = s_ParticleParallelUpdateWork + 1u;
     plan.survivors = plan.work;
     plan.trailSegments = 3u;
     plan.groups.resize(1u);
@@ -176,6 +198,7 @@ NWB_ADHD_GTEST(Particles, ParticleRandomKeepsStreamValues, VerifyParticleRandomK
 NWB_ADHD_GTEST(Particles, StraightBirthUsesRotatedEmitterAxis, VerifyStraightBirthUsesRotatedEmitterAxis)
 NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
 NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)
+NWB_ADHD_GTEST(Particles, CpuTrailWorkUsesSurvivingHistory, VerifyCpuTrailWorkUsesSurvivingHistory)
 NWB_ADHD_GTEST(Particles, HostParticleRangesMatchKernel, VerifyHostParticleRangesMatchKernel)
 NWB_ADHD_GTEST(Particles, SecondEmissionCannotOverwriteFirst, VerifySecondEmissionCannotOverwriteFirst)
 

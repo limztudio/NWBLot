@@ -11,6 +11,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum<u8> ParticleDrawLayer{
+    All,
+    Smoke,
+    Geometry,
+}
+
 class ParticleSmokeField{
     public b8 configure(const f32 strength, const f32 wavelength, const VectorSingle drift){
         if(!IsFinite(VectorSingle(strength, wavelength, 0.0f, 0.0f)) || !IsFinite(drift.xyz) || strength < 0.0f || strength > 1.0f || wavelength <= 0.0f)
@@ -206,22 +212,30 @@ class ParticleSystem{
     }
 
     public void collectDrawStreams(mut Vector<ParticleDrawStream> streams){
+        this.collectDrawStreams(streams, ParticleDrawLayer::All);
+    }
+
+    public void collectDrawStreams(mut Vector<ParticleDrawStream> streams, const ParticleDrawLayer layer){
         this.expectDraw();
         streams.clear();
         streams.reserve(this.m_activePrograms.size());
         for(const usize index : this.m_activePrograms){
             mut ParticleBinding binding = this.m_bindings[index];
-            if(binding.plan.survivors > 0u){
-                ParticleDrawStream stream = binding.batch.deref().drawStream();
-                if(binding.mesh.valid())
-                    stream.mesh = Optional<mut ParticleMesh>(binding.mesh.deref());
-                if(stream.trailSegments != binding.plan.trailSegments)
-                    stream.trailSegments = 0u;
-                stream.trailStepLimit = binding.plan.trailStepLimit;
-                stream.blend = binding.blend;
-                stream.smokeDensity = binding.smokeDensity;
-                streams.push_back(stream);
-            }
+            if(binding.plan.survivors == 0u)
+                continue;
+            if(layer == ParticleDrawLayer::Smoke && binding.blend != ParticleBlend::Smoke)
+                continue;
+            if(layer == ParticleDrawLayer::Geometry && binding.blend == ParticleBlend::Smoke)
+                continue;
+            ParticleDrawStream stream = binding.batch.deref().drawStream();
+            if(binding.mesh.valid())
+                stream.mesh = Optional<mut ParticleMesh>(binding.mesh.deref());
+            if(stream.trailSegments != binding.plan.trailSegments)
+                stream.trailSegments = 0u;
+            stream.trailStepLimit = binding.plan.trailStepLimit;
+            stream.blend = binding.blend;
+            stream.smokeDensity = binding.smokeDensity;
+            streams.push_back(stream);
         }
     }
 

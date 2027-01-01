@@ -47,9 +47,9 @@ class ParticleSmokeShadows : IRendererFeature{
         const ParticleSmokeField field = this.m_system.smokeField();
         frame.phaseFrequency = field.phaseFrequency;
         frame.turbulence = field.strength;
-        Vector<ParticleDrawStream> streams;
-        this.m_system.collectDrawStreams(streams);
-        const auto built = BuildParticleSmoke(Span<ParticleDrawStream>(streams), dependency, resources, frame, graph, graphics, this.m_kernels);
+        this.m_system.collectDrawStreams(this.m_streams, ParticleDrawLayer::Smoke);
+        const auto built = BuildParticleSmoke(Span<ParticleDrawStream>(this.m_streams), dependency, resources, frame, graph, graphics, this.m_kernels);
+        this.m_streams.clear();
         if(!built.has_value())
             return MakeUnexpected(Failure());
         const auto shadows = CastParticleSmoke(built.value(), resources, frame, graph, graphics, this.m_kernels);
@@ -68,6 +68,7 @@ class ParticleSmokeShadows : IRendererFeature{
 
     private mut ParticleSystem m_system;
     private mut GpuKernelPipelineCache m_kernels;
+    private Vector<ParticleDrawStream> m_streams;
     private Array<UniquePtr<ParticleSmokeFrame>, 2u> m_frames;
 }
 
@@ -112,22 +113,29 @@ class ParticleRenderer : IRendererFeature{
     }
 
     public Expected<Optional<GpuTaskId>> declarePasses(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, const GpuTaskId dependency, const RendererFeatureFrameResources resources)override{
-        Vector<ParticleDrawStream> streams;
-        this.m_system.collectDrawStreams(streams);
-        if(streams.empty())
+        this.m_system.collectDrawStreams(this.m_streams, ParticleDrawLayer::Geometry);
+        const auto result = this.declareStreams(Span<ParticleDrawStream>(this.m_streams), graph, graphics, dependency, resources);
+        this.m_streams.clear();
+        return result;
+    }
+
+
+    public ParticleSmokeShadows smoke;
+
+
+    private Expected<Optional<GpuTaskId>> declareStreams(const Span<ParticleDrawStream> streams, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, const GpuTaskId dependency, const RendererFeatureFrameResources resources){
+        const b8 hasSmoke = this.m_system.hasActiveSmoke();
+        if(streams.empty() && !hasSmoke)
             return Optional<GpuTaskId>();
         if(!resources.compositeDepthFramebuffer.valid() || !resources.compositeColor.valid() || !resources.depth.valid())
             return MakeUnexpected(Failure());
         const FramebufferInfo info = FramebufferInfo(resources.compositeDepthFramebuffer.deref().getFramebufferInfo());
-        b8 hasSmoke = false;
         b8 hasAlpha = false;
         b8 hasAdditive = false;
         b8 hasMesh = false;
         b8 hasTrail = false;
         for(const ParticleDrawStream stream : streams){
-            if(stream.blend == ParticleBlend::Smoke)
-                hasSmoke = true;
-            else if(stream.blend == ParticleBlend::Alpha)
+            if(stream.blend == ParticleBlend::Alpha)
                 hasAlpha = true;
             else if(stream.trailSegments != 0u)
                 hasTrail = true;
@@ -153,7 +161,7 @@ class ParticleRenderer : IRendererFeature{
             if(!this.m_alpha[slot].valid())
                 return MakeUnexpected(Failure());
             mut ParticleAlphaFrame frame = this.m_alpha[slot].deref();
-            const auto draw = DeclareAlphaParticles(Span<ParticleDrawStream>(streams), last, resources, frame, graph, graphics, this.m_cache, this.m_kernels);
+            const auto draw = DeclareAlphaParticles(streams, last, resources, frame, graph, graphics, this.m_cache, this.m_kernels);
             if(!draw.has_value())
                 return MakeUnexpected(Failure());
             last = draw.value();
@@ -165,17 +173,13 @@ class ParticleRenderer : IRendererFeature{
         if(hasTrail && !this.pipeline(GpuShaderId(NwbParticleTrailPipeline, "vertex"), GpuShaderId(NwbParticleTrailPipeline, "fragment"), GpuPipelineStateKey(NwbParticleTrailPipeline), GpuBuildPipelineDesc(NwbParticleTrailPipeline), info))
             return MakeUnexpected(Failure());
         if(hasAdditive || hasMesh || hasTrail){
-            const auto draw = DeclareAdditiveParticles(Span<ParticleDrawStream>(streams), last, resources, graph, graphics, this.m_cache);
+            const auto draw = DeclareAdditiveParticles(streams, last, resources, graph, graphics, this.m_cache);
             if(!draw.has_value())
                 return MakeUnexpected(Failure());
             last = draw.value();
         }
         return Optional<GpuTaskId>(last);
     }
-
-
-    public ParticleSmokeShadows smoke;
-
 
     private b8 pipeline(const Name vertexShader, const Name pixelShader, const u64 key, const GraphicsPipelineDesc desc, const FramebufferInfo info){
         return this.m_cache.acquireDeclaredGraphics<ShaderArchivePathResolver>(vertexShader, pixelShader, s_ShaderArchiveDefaultVariant, key, desc, info, this.m_assets, this.m_resolver).has_value();
@@ -184,6 +188,7 @@ class ParticleRenderer : IRendererFeature{
 
     private mut ParticleSystem m_system;
     private mut GpuKernelPipelineCache m_kernels;
+    private Vector<ParticleDrawStream> m_streams;
     private GpuGraphicsPipelineCache m_cache;
     private mut AssetManager m_assets;
     private ShaderArchivePathResolver m_resolver;

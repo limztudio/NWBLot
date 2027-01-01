@@ -898,6 +898,12 @@ void VerifyReactivatedProgramsKeepRegistrationOrder(){
     EXPECT_EQ(streams[0u].host[0u].position.y, 1.0f);
     EXPECT_EQ(streams[1u].host[0u].position.y, 2.0f);
     EXPECT_EQ(streams[1u].blend, ParticleBlend::Smoke);
+    particles.collectDrawStreams(streams, ParticleDrawLayer::Smoke);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 2.0f);
+    particles.collectDrawStreams(streams, ParticleDrawLayer::Geometry);
+    ASSERT_EQ(streams.size(), 1u);
+    EXPECT_EQ(streams[0u].host[0u].position.y, 1.0f);
     streams.clear();
 
     ASSERT_TRUE(test.world.tick(0.125f).has_value());
@@ -920,7 +926,8 @@ void VerifyReactivatedProgramsKeepRegistrationOrder(){
     particles.collectDrawStreams(streams);
     ASSERT_EQ(streams.size(), 1u);
     EXPECT_EQ(streams[0u].host[0u].position.y, 7.0f);
-    streams.clear();
+    particles.collectDrawStreams(streams, ParticleDrawLayer::Geometry);
+    EXPECT_TRUE(streams.empty());
     test.world.destroyEntity(emitters[1u].entity);
     ASSERT_TRUE(test.world.tick(0.125f).has_value());
     EXPECT_FALSE(particles.hasActiveSmoke());

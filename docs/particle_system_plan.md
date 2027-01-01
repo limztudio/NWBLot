@@ -187,7 +187,7 @@ The CPU keeps fewer than 2,048 particles on one thread. From that minimum upward
 | Direct readback with events up to 8 bytes and no live CPU particles | 56,000 | 8,192 |
 | Other event programs | 64,000 | 8,192 |
 
-Reaching either threshold makes a fresh batch eligible for automatic dispatch. Batches with live CPU particles use the higher event threshold to account for uploading their state and trails. The scheduler counts one extra update per five trail points and one extra sprite per four trail points. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
+Reaching either threshold makes a fresh batch eligible for automatic dispatch. Batches with live CPU particles use the higher event threshold to account for uploading their state and trails. For a batch that starts or keeps circular rows, the scheduler adds one update per seven surviving trails. If it must shift or rebuild history it adds one update per five surviving trail points. Each four surviving points add one sprite to the draw estimate. For example, 3,072 motion particles with four segments each reach the draw threshold. Expiring particles still update but contribute no trail points.
 
 The subsystem detects the renderer. In a manually managed world, collecting draw streams signals demand for the next positive step. A custom renderer can call `expectDraw()` before a tick to include the first frame. These signals let the system account for the cost of uploading CPU sprites. A burst attachment alone adds no readback cost.
 

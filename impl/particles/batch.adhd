@@ -22,6 +22,7 @@ const u32 s_ParticleEventDispatchWork = 64000u;
 const u32 s_ParticleDirectEventDispatchWork = 56000u;
 const usize s_ParticleDirectEventBytes = 8u;
 const u32 s_ParticleTrailPointsPerUpdate = 5u;
+const u32 s_ParticleRollingTrailsPerUpdate = 7u;
 const u32 s_ParticleTrailPointsPerSprite = 4u;
 const u32 s_ParticleMaxBatchWork = 65535u * 64u;
 const u32 s_ParticleMaxTrailSegments = 32u;
@@ -41,6 +42,10 @@ u32 CountRetiredParticlesBefore(const Span<ParticleRetirementBlock> blocks, cons
 }
 
 class ParticleBatchPlan{
+    public b8 startsTrailRows()const{
+        return this.trailSegments >= s_ParticleTrailRowSegments && this.survivors * this.trailSegments >= s_ParticleTrailRowPoints && this.groups.size() == 1u && this.groups[0u].source == u32.max;
+    }
+
     public b8 keepsSlots()const{
         return this.work == this.survivors && this.groups.size() == 1u && this.groups[0u].source == 0u && this.groups[0u].destination == 0u;
     }
@@ -112,6 +117,10 @@ class ParticleTravel{
 }
 
 class ParticleCpuBuffers<S, E>{
+    public b8 keepsTrailRows(const ParticleBatchPlan plan)const{
+        return this.trailStride > 1u && this.trailSegments == plan.trailSegments && this.current.size() == plan.work && plan.keepsSlots();
+    }
+
     public void prepare(const ParticleBatchPlan plan, const u32 eventSlots, const b8 interactive){
         this.inPlace = !interactive && plan.work == this.current.size() && plan.keepsSlots();
         if(!this.inPlace){
@@ -136,7 +145,7 @@ class ParticleCpuBuffers<S, E>{
         else{
             this.nextTrailStride = 1u;
             const usize points = cast<usize>(plan.trailSegments) * plan.survivors;
-            if(!interactive && plan.trailSegments >= s_ParticleTrailRowSegments && points >= s_ParticleTrailRowPoints && plan.groups.size() == 1u && plan.groups[0u].source == u32.max)
+            if(!interactive && plan.startsTrailRows())
                 this.nextTrailStride = plan.survivors;
             this.nextTrail.resize(points);
         }

@@ -657,6 +657,37 @@ void VerifyDrawDemandChangesDispatchEligibility(){
     EXPECT_TRUE(impacts.wantsDevice(plan, false));
 }
 
+void VerifyRollingTrailDispatchUsesSurvivors(){
+    EcsTestWorld test;
+    ParticleBatch<f32, NoParticleEvent, ParticleMotionDriver<f32, Drift>> batch;
+    ParticleBatchPlan plan;
+    plan.trailSegments = s_ParticleMaxTrailSegments;
+    plan.groups.resize(1u);
+    plan.work = s_ParticleDispatchWork * s_ParticleRollingTrailsPerUpdate / (s_ParticleRollingTrailsPerUpdate + 1u) - 1u;
+    plan.survivors = plan.work;
+    EXPECT_FALSE(batch.wantsDevice(plan, false));
+    EXPECT_TRUE(batch.wantsDevice(plan, true));
+    ++plan.work;
+    ++plan.survivors;
+    EXPECT_TRUE(batch.wantsDevice(plan, false));
+
+    plan.work = 8192u;
+    plan.survivors = plan.work;
+    Optional<mut ParticleCompute> compute;
+    ParticleStatistics stats;
+    ASSERT_TRUE(batch.advance(test.world, plan, 0.125f, compute, stats));
+    plan.groups[0u].source = 0u;
+    EXPECT_FALSE(batch.wantsDevice(plan, false));
+    EXPECT_TRUE(batch.wantsDevice(plan, true));
+    --plan.trailSegments;
+    EXPECT_TRUE(batch.wantsDevice(plan, false));
+    ++plan.trailSegments;
+    plan.groups[0u].source = 1u;
+    plan.work -= 1u;
+    plan.survivors = plan.work;
+    EXPECT_TRUE(batch.wantsDevice(plan, false));
+}
+
 void VerifyParallelCpuBatchesPreserveResidentTails(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -988,6 +1019,7 @@ NWB_ADHD_GTEST(ParticleDispatch, PositionedGpuBurstsRetainCommittedEvents, Verif
 NWB_ADHD_GTEST(ParticleDispatch, WaveTailEventsMatchHostAfterLateReadback, VerifyWaveTailEventsMatchHostAfterLateReadback)
 NWB_ADHD_GTEST(ParticleDispatch, SparseReadbackSurvivesResizeAndExplicitSnapshot, VerifySparseReadbackSurvivesResizeAndExplicitSnapshot)
 NWB_ADHD_GTEST(ParticleDispatch, DrawDemandChangesDispatchEligibility, VerifyDrawDemandChangesDispatchEligibility)
+NWB_ADHD_GTEST(ParticleDispatch, RollingTrailDispatchUsesSurvivors, VerifyRollingTrailDispatchUsesSurvivors)
 NWB_ADHD_GTEST(ParticleDispatch, ParallelCpuBatchesPreserveResidentTails, VerifyParallelCpuBatchesPreserveResidentTails)
 NWB_ADHD_GTEST(ParticleDispatch, ResidentStateMigratesWithoutDuplicatingBurst, VerifyResidentStateMigratesWithoutDuplicatingBurst)
 NWB_ADHD_GTEST(ParticleDispatch, SharedProgramsPreserveSnapshotsAndEvents, VerifySharedProgramsPreserveSnapshotsAndEvents)

@@ -141,7 +141,10 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         u32 sprites = plan.survivors;
         if(plan.trailSegments != 0u){
             const u32 points = plan.survivors * plan.trailSegments;
-            updates += points / s_ParticleTrailPointsPerUpdate;
+            if(plan.startsTrailRows() || this.m_cpu.keepsTrailRows(plan))
+                updates += plan.survivors / s_ParticleRollingTrailsPerUpdate;
+            else
+                updates += points / s_ParticleTrailPointsPerUpdate;
             sprites += points / s_ParticleTrailPointsPerSprite;
         }
         if(this.m_driver.writesEvents()){

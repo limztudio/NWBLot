@@ -184,6 +184,19 @@ void VerifyDirectReadbackThresholdForCameraShake(){
     ++plan.work;
     EXPECT_TRUE(sparks.wantsDevice(plan, false));
 
+    ParticleBatchPlan rows;
+    rows.groups.resize(1u);
+    rows.trailSegments = s_ParticleTrailRowSegments;
+    rows.directReadback = true;
+    rows.work = s_ParticleDirectEventDispatchWork * s_ParticleRollingTrailsPerUpdate / (s_ParticleRollingTrailsPerUpdate + 1u) - 1u;
+    rows.survivors = rows.work;
+    EXPECT_FALSE(sparks.wantsDevice(rows, false));
+    ++rows.work;
+    ++rows.survivors;
+    EXPECT_TRUE(sparks.wantsDevice(rows, false));
+    rows.directReadback = false;
+    EXPECT_FALSE(sparks.wantsDevice(rows, false));
+
     ParticleBatchPlan start;
     start.groups.push_back(NwbParticleGroup());
     start.work = 1u;

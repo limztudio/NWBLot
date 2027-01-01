@@ -23,6 +23,8 @@ const u32 s_SmokeTilesPerAxis = s_SmokeWidth / s_SmokeTile;
 const u32 s_SmokeTileLayer = s_SmokeTilesPerAxis * s_SmokeTilesPerAxis;
 const u32 s_SmokeTiles = s_SmokeTileLayer * s_SmokeTilesPerAxis;
 const u32 s_SmokeMaskWidth = 32u;
+const u32 s_SmokeBoundsGroupSize = 32u;
+const u32 s_SmokeMasksPerGroup = 16u * s_SmokeBoundsGroupSize;
 const f32 s_SmokeMinCell = 0.0001f;
 const f32 s_SmokeMaxOpticalDepth = 10.0f;
 const f32 s_SmokeMinTransmission = 0.002f;
@@ -174,40 +176,70 @@ void NwbSmokeGather(const u32 offset, const f32 density, const GpuSpan<Particle>
     puffs[offset + i] = puff;
 }
 
-[gpu_kernel]
+u32 NwbSmokeBoundsLanes(){
+    return Select(WaveActiveCountBits(true) == s_SmokeBoundsGroupSize, s_SmokeBoundsGroupSize, 1u);
+}
+
+void NwbSmokeReduceBounds(const u32 lanes, mut VectorSingle low, mut VectorSingle high){
+    if(lanes == 1u)
+        return;
+    low = VectorSingle(WaveActiveMin(low.x), WaveActiveMin(low.y), WaveActiveMin(low.z), 0.0f);
+    high = VectorSingle(WaveActiveMax(high.x), WaveActiveMax(high.y), WaveActiveMax(high.z), 0.0f);
+}
+
+[gpu_kernel(s_SmokeBoundsGroupSize)]
 void NwbSmokePrepare(const u32 firstPuff, const GpuSpan<NwbSmokePuff> puffs, out GpuSpan<NwbSmokeBounds> ranges, out GpuSpan<u32> masks, out GpuSpan<u32> blockers){
-    const u32 block = GpuIndex();
-    if(block < cast<u32>(masks.size()))
-        masks[block] = 0u;
-    if(block < s_SmokeColumns)
-        blockers[block] = bit_cast<u32>(cast<f32>(s_SmokeWidth));
-    if(firstPuff != 0u || block >= cast<u32>(ranges.size()))
+    const u32 index = GpuIndex();
+    const u32 group = index / s_SmokeBoundsGroupSize;
+    const u32 lane = GpuGroupIndex();
+    const u32 start = group * s_SmokeMasksPerGroup;
+    const u32 limit = Min(start + s_SmokeMasksPerGroup, cast<u32>(masks.size()));
+    for(u32 mask = start + lane; mask < limit; mask += s_SmokeBoundsGroupSize)
+        masks[mask] = 0u;
+    if(firstPuff != 0u)
+        return;
+    if(index < s_SmokeColumns)
+        blockers[index] = bit_cast<u32>(cast<f32>(s_SmokeWidth));
+    if(group >= cast<u32>(ranges.size()))
+        return;
+    const u32 lanes = NwbSmokeBoundsLanes();
+    if(lane >= lanes)
         return;
     const u32 end = cast<u32>(puffs.size());
-    const u32 stride = cast<u32>(ranges.size());
+    const u32 stride = cast<u32>(ranges.size()) * lanes;
     VectorSingle low(1.0e30f);
     VectorSingle high(-1.0e30f);
-    for(u32 i = block; i < end; i += stride){
+    for(u32 i = group * lanes + lane; i < end; i += stride){
         const VectorSingle sphere(puffs[i].sphere);
         if(sphere.w > 0.0f){
             low = Min(low, sphere - VectorSingle(sphere.w));
             high = Max(high, sphere + VectorSingle(sphere.w));
         }
     }
+    NwbSmokeReduceBounds(lanes, low, high);
+    if(lane != 0u)
+        return;
     NwbSmokeBounds bounds;
     bounds.low = f32x4(low);
     bounds.high = f32x4(high);
-    ranges[block] = bounds;
+    ranges[group] = bounds;
 }
 
-[gpu_kernel(1)]
+[gpu_kernel(s_SmokeBoundsGroupSize)]
 void NwbSmokeSetup(const MatrixSingle worldToClip, const u32 width, const u32 height, const GpuSpan<NwbSmokeBounds> ranges, const GpuConstant<NwbSceneShadingBuffer> scene, const GpuBuffer<NwbSceneLight> lights, out GpuSpan<NwbSmokeDomain> domains){
     VectorSingle low(1.0e30f);
     VectorSingle high(-1.0e30f);
-    for(u32 i = 0u; i < cast<u32>(ranges.size()); ++i){
+    const u32 lane = GpuGroupIndex();
+    const u32 lanes = NwbSmokeBoundsLanes();
+    if(lane >= lanes)
+        return;
+    for(u32 i = lane; i < cast<u32>(ranges.size()); i += lanes){
         low = Min(low, VectorSingle(ranges[i].low));
         high = Max(high, VectorSingle(ranges[i].high));
     }
+    NwbSmokeReduceBounds(lanes, low, high);
+    if(lane != 0u)
+        return;
     if(high.x < low.x){
         domains[0u] = NwbSmokeDomain();
         return;

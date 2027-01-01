@@ -11,8 +11,8 @@
 
 const u32 s_SmokePuffsPerBatch = 65536u;
 const u32 s_SmokeMaxScreenExtent = 65535u * s_SmokePixelGroupSize;
-static_assert(s_SmokePuffsPerBatch % s_SmokeMaskWidth == 0u && (s_SmokePuffsPerBatch / s_SmokeMaskWidth) * s_SmokeTiles < s_ParticleMaxBatchWork, "Smoke masks must fit in a single clear dispatch");
-static_assert(s_ParticleMaxBatchWork <= s_SmokeColumns * s_SmokeColumns, "The smoke preparation dispatch must cover all bounds");
+static_assert(s_SmokePuffsPerBatch % s_SmokeMaskWidth == 0u && (s_SmokePuffsPerBatch / s_SmokeMaskWidth) * s_SmokeTiles < 65535u * s_SmokeMasksPerGroup, "Smoke masks must fit in a single clear dispatch");
+static_assert(s_ParticleMaxBatchWork <= s_SmokeColumns * s_SmokeColumns && s_SmokeColumns <= 65535u, "The smoke preparation dispatch must cover all bounds");
 
 const Name s_SmokePuffs = "particles.smoke.puffs";
 const Name s_SmokeBounds = "particles.smoke.bounds";
@@ -96,6 +96,14 @@ class ParticleSmokeFrame : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+u32 ParticleSmokePrepareWork(const u32 first, const u32 blocks, const u32 ranges){
+    const u32 words = blocks * s_SmokeTiles + cast<u32>(first != 0u);
+    const u32 groups = DivideUp(words, s_SmokeMasksPerGroup);
+    if(first != 0u)
+        return groups * s_SmokeBoundsGroupSize;
+    return Max(s_SmokeColumns, Max(groups, ranges) * s_SmokeBoundsGroupSize);
+}
+
 Expected<GpuTaskId> BuildParticleSmoke(
     const Span<ParticleDrawStream> streams,
     const GpuTaskId dependency,
@@ -149,19 +157,17 @@ Expected<GpuTaskId> BuildParticleSmoke(
             return MakeUnexpected(Failure());
         offset += length;
     }
+    const GpuSpan<NwbSmokeBounds> bounds = frame.bounds.span();
     for(u32 first = 0u; first < count; first += s_SmokePuffsPerBatch){
         const u32 work = Min(count - first, s_SmokePuffsPerBatch);
         const u32 blocks = DivideUp(work, s_SmokeMaskWidth);
         f32 strength = 0.0f;
         if(first + work == count)
             strength = frame.turbulence;
-        u32 maskWords = blocks * s_SmokeTiles;
-        if(first != 0u)
-            ++maskWords;
-        const u32 jobs = Max(maskWords, s_SmokeColumns);
-        if(!GpuGraphDispatch(batch, NwbSmokePrepare, jobs, first, frame.puffs.span(), frame.bounds.span(), frame.masks.span(), frame.blockers.span()))
+        const u32 jobs = ParticleSmokePrepareWork(first, blocks, cast<u32>(bounds.size()));
+        if(!GpuGraphDispatch(batch, NwbSmokePrepare, jobs, first, frame.puffs.span(), bounds, frame.masks.span(), frame.blockers.span()))
             return MakeUnexpected(Failure());
-        if(first == 0u && !GpuGraphDispatch(batch, NwbSmokeSetup, 1u, MatrixSingle(resources.viewState.worldToClip), resources.width, resources.height, frame.bounds.span(), resources.sceneShadingConstant, resources.lightList, frame.volume.span()))
+        if(first == 0u && !GpuGraphDispatch(batch, NwbSmokeSetup, s_SmokeBoundsGroupSize, MatrixSingle(resources.viewState.worldToClip), resources.width, resources.height, bounds, resources.sceneShadingConstant, resources.lightList, frame.volume.span()))
             return MakeUnexpected(Failure());
         if(!GpuGraphDispatch(batch, NwbSmokeBin, work, first, blocks, frame.volume.span(), frame.puffs.span(), frame.masks.span()))
             return MakeUnexpected(Failure());

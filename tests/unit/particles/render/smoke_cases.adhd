@@ -327,7 +327,7 @@ void VerifySmokeBinsRetainPartialMasks(){
     masks.resize(s_SmokeTiles * 3u, u32.max);
     Vector<u32> blockers;
     blockers.resize(s_SmokeColumns);
-    GpuRunCpuParallel(NwbSmokePrepare, s_SmokeTiles * 3u, 0u, puffs, ranges, masks, blockers);
+    GpuRunCpuParallel(NwbSmokePrepare, ParticleSmokePrepareWork(0u, 3u, 2u), 0u, puffs, ranges, masks, blockers);
     EXPECT_EQ(blockers[0u], bit_cast<u32>(cast<f32>(s_SmokeWidth)));
     EXPECT_EQ(blockers[s_SmokeColumns - 1u], blockers[0u]);
     EXPECT_EQ(masks[0u], 0u);
@@ -359,9 +359,11 @@ void VerifySmokeBinsRetainPartialMasks(){
     const Array<u32, 9u> ids(0u, 31u, 32u, 33u, 64u, 97u, 1021u, 1023u, 1024u);
     for(const u32 id : ids)
         mixed[id] = example;
-    masks.resize(s_SmokeTiles * 33u);
+    masks.resize(s_SmokeTiles * 33u, u32.max);
     Array<NwbSmokeBounds, 17u> mixedBounds;
-    GpuRunCpuParallel(NwbSmokePrepare, s_SmokeTiles * 33u, 0u, mixed, mixedBounds, masks, blockers);
+    const u32 jobs = ParticleSmokePrepareWork(0u, 33u, 17u);
+    GpuRunCpuParallel(NwbSmokePrepare, jobs, 0u, mixed, mixedBounds, masks, blockers);
+    EXPECT_EQ(masks[s_SmokeTiles * 33u - 1u], 0u);
     GpuRunCpuParallel(NwbSmokeBin, 1025u, 0u, 33u, volumes, mixed, masks);
     EXPECT_EQ(masks[tile * 33u], 0x80000003u);
     EXPECT_EQ(masks[tile * 33u + 1u], 0x80000000u);
@@ -409,7 +411,10 @@ void VerifySmokeTilesMatchDirectDensityAcrossBatches(){
     Vector<f32x4> cells;
     cells.resize(s_SmokeCells, f32x4(1.0f));
     for(u32 first = 0u; first < 7u; first += 4u){
-        GpuRunCpuParallel(NwbSmokePrepare, Max(s_SmokeTiles + 1u, s_SmokeColumns), first, puffs, ranges, masks, blockers);
+        masks[s_SmokeTiles] = u32.max;
+        GpuRunCpuParallel(NwbSmokePrepare, ParticleSmokePrepareWork(first, 1u, 1u), first, puffs, ranges, masks, blockers);
+        if(first != 0u)
+            EXPECT_EQ(masks[s_SmokeTiles], 0u);
         GpuRunCpuParallel(NwbSmokeBin, Min(4u, 7u - first), first, 1u, volumes, puffs, masks);
         if(first == 0u)
             GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 1u, VectorSingle(0.0f), 0.0f, volumes, puffs, masks, cells);

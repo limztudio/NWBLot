@@ -180,7 +180,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
                     return false;
                 this.m_cpu.payloads.resize(eventSlots);
                 this.m_cpu.counts.resize(eventSlots);
-                if(gpu.begin(plan.survivors, Span<Particle>(this.m_cpu.current), Span<S>(this.m_cpu.states)) && gpu.prepareTrail(plan.trailSegments, this.m_cpu.trailSegments, this.m_cpu.trailStride, Span<f32x3u>(this.m_cpu.trail))){
+                if(gpu.begin(plan.survivors, this.m_cpu.current, this.m_cpu.states) && gpu.prepareTrail(plan.trailSegments, this.m_cpu.trailSegments, this.m_cpu.trailStride, this.m_cpu.trail)){
                     u64 upload = gpu.current().particles.pendingUploadBytes() + gpu.current().states.pendingUploadBytes() + cast<u64>(plan.groups.size()) * size_of<NwbParticleGroup>();
                     if(gpu.target().trailSegments != 0u)
                         upload += gpu.current().trail.pendingUploadBytes();
@@ -303,16 +303,22 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
             return false;
         mut ParticleGpuFrame<S> input = gpu.current();
         if(input.count > 0u && input.particles.valid() && input.states.valid()){
-            if(!input.readers.retire() || !input.particles.syncFromGpu() || !input.states.syncFromGpu())
+            if(!input.readers.retire())
+                return false;
+            auto particles = input.particles.tryWriteCpu();
+            auto states = input.states.tryWriteCpu();
+            if(!particles.has_value() || !states.has_value())
                 return false;
             if(input.trailSegments != 0u){
-                if(!input.trail.syncFromGpu() || !TryCopyVector<f32x3u>(this.m_cpu.trail, Span<f32x3u>(input.trail.readCpu())))
+                auto trail = input.trail.tryWriteCpu();
+                if(!trail.has_value())
                     return false;
+                TransferVector<f32x3u>(this.m_cpu.trail, trail.value());
                 this.m_cpu.trailSegments = input.trailSegments;
                 this.m_cpu.trailStride = input.trailStride;
             }
-            if(!TryCopyVector<Particle>(this.m_cpu.current, Span<Particle>(input.particles.readCpu())) || !TryCopyVector<S>(this.m_cpu.states, Span<S>(input.states.readCpu())))
-                return false;
+            TransferVector<Particle>(this.m_cpu.current, particles.value());
+            TransferVector<S>(this.m_cpu.states, states.value());
         }
         this.m_gpu.reset();
         return true;

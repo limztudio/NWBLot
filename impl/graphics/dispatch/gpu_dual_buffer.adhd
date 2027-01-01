@@ -182,6 +182,20 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         return true;
     }
 
+    public b8 adoptCpuData(mut Vector<T> values){
+        if(!this.valid() || !this.m_syncState.valid() || values.size() != this.hostSize())
+            return false;
+        mut GpuDualBufferSyncState<T> sync = this.m_syncState.deref();
+        const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.graphAccess.pending())
+            return false;
+        TransferVector<T>(this.m_cpuData, values);
+        this.m_deferredCpuCount = 0u;
+        sync.bumpCpuRevisionLocked();
+        sync.state.markCpuDirty(this.m_cpuData.size());
+        return true;
+    }
+
     public b8 setCpuData(const Span<T> values){
         this.ensureCpuStorage();
         if(values.size() < this.m_cpuData.size() && !this.syncFromGpu())

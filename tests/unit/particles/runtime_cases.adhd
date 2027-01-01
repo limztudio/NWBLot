@@ -137,6 +137,22 @@ void VerifyTrailHistorySurvivesDeviceChangesAndRetirement(){
         EXPECT_EQ(streams[0u].hostTrailPoint(0u, 2u).y, 100.0f);
 
         streams.clear();
+        ASSERT_TRUE(system.attachGraphics(fixture.graphics(), cache));
+        ASSERT_TRUE(system.prepareTick());
+        ASSERT_TRUE(test.world.tick(0.25f).has_value());
+        ASSERT_EQ(system.statistics().gpuParticles, s_WaveTail);
+        EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+        ASSERT_TRUE(system.detachGraphics());
+        system.collectDrawStreams(streams);
+        ASSERT_EQ(streams.size(), 1u);
+        ASSERT_EQ(streams[0u].host.size(), s_WaveTail);
+        ASSERT_EQ(streams[0u].hostTrail.size(), s_WaveTail * 3u);
+        EXPECT_EQ(streams[0u].host[0u].id, 1u);
+        EXPECT_EQ(streams[0u].host[0u].position.y, 104.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(0u, 0u).y, 103.0f);
+        EXPECT_EQ(streams[0u].hostTrailPoint(s_WaveTail - 1u, 2u).y, 101.0f);
+
+        streams.clear();
         test.world.destroyEntity(emitter.entity);
         ASSERT_TRUE(system.registerMotion<f32, Drift>(s_GpuDrift));
         ASSERT_TRUE(system.setTrail(s_GpuDrift, 2u));

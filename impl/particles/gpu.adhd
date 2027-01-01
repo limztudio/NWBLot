@@ -332,7 +332,7 @@ class ParticleGpuBuffers<S> : NoCopy{
         return this.m_b;
     }
 
-    public b8 begin(const u32 count, const Span<Particle> particles, const Span<S> states){
+    public b8 begin(const u32 count, mut Vector<Particle> particles, mut Vector<S> states){
         this.m_inFlight = false;
         this.m_grouped = this.m_compute.grouped;
         if(!this.m_grouped && !this.m_own.valid()){
@@ -343,16 +343,16 @@ class ParticleGpuBuffers<S> : NoCopy{
         mut Device device = this.m_compute.graphics().getDevice();
         mut ParticleGpuFrame<S> input = this.current();
         if(!input.particles.valid()){
-            if(!input.prepare(device, cast<u32>(particles.size())))
+            if(particles.size() != states.size() || !input.prepare(device, cast<u32>(particles.size())))
                 return false;
-            if(!particles.empty() && (!input.particles.setCpuData(particles) || !input.states.setCpuData(states)))
+            if(!particles.empty() && (!input.particles.adoptCpuData(particles) || !input.states.adoptCpuData(states)))
                 return false;
         }
         mut ParticleGpuFrame<S> output = this.target();
         return output.prepare(device, count);
     }
 
-    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, const Span<f32x3u> previous){
+    public b8 prepareTrail(const u32 segments, const u32 previousSegments, const u32 previousStride, mut Vector<f32x3u> previous){
         mut Device device = this.m_compute.graphics().getDevice();
         mut ParticleGpuFrame<S> output = this.target();
         output.trailSegments = 0u;
@@ -366,7 +366,7 @@ class ParticleGpuBuffers<S> : NoCopy{
         if(!input.trail.valid()){
             if(!input.trail.resizeForOverwrite(device, Max<usize>(1u, previous.size()), s_ParticleTrailBuffer))
                 return false;
-            if(!previous.empty() && !input.trail.setCpuData(previous))
+            if(!previous.empty() && !input.trail.adoptCpuData(previous))
                 return false;
             input.trailSegments = previousSegments;
             input.trailStride = previousStride;

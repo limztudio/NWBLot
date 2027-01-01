@@ -540,6 +540,8 @@ void VerifyOwnedOutputDefersCpuStorage(){
             ASSERT_TRUE(GpuGraphDispatch(abandoned, CopyDualValues, 65u, input, output));
             EXPECT_TRUE(output.isGraphPending());
             EXPECT_FALSE(output.resizeForOverwrite(device, 67u, label));
+            EXPECT_FALSE(output.adoptCpuData(input));
+            ASSERT_EQ(input.size(), 65u);
         }
         EXPECT_FALSE(output.isGraphPending());
         EXPECT_TRUE(output.allocatedCpuStorage().empty());
@@ -555,8 +557,18 @@ void VerifyOwnedOutputDefersCpuStorage(){
         ASSERT_EQ(output.readCpu().size(), 67u);
         for(u32 i = 0u; i < 65u; ++i)
             EXPECT_EQ(output.readCpu()[i], input[i]);
+        EXPECT_FALSE(output.adoptCpuData(input));
+        ASSERT_EQ(input.size(), 65u);
         output.release(device.getDescriptorHeap());
         EXPECT_TRUE(output.empty());
+        ASSERT_TRUE(output.resizeForOverwrite(device, 65u, label));
+        const u64 original = GpuSpanDataAddress<u32>(Span<u32>(input));
+        ASSERT_TRUE(output.adoptCpuData(input));
+        EXPECT_TRUE(input.empty());
+        EXPECT_TRUE(output.isCpuDirty());
+        EXPECT_EQ(GpuSpanDataAddress<u32>(Span<u32>(output.readCpu())), original);
+        EXPECT_EQ(output.readCpu()[64u], 83u);
+        output.release(device.getDescriptorHeap());
 
         GpuOwnedDualBuffer<u32> small;
         ASSERT_TRUE(small.resizeForOverwrite(device, 4u, label));

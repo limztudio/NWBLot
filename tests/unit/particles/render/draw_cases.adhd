@@ -263,6 +263,64 @@ void VerifyIndexedMeshesShareGeometryAndRespectDepth(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
+void VerifyHostAlphaOrderingMatchesDepthComparator(){
+    ParticleAlphaFrame frame;
+    Vector<Particle> particles;
+    Vector<NwbParticleDepth> reference;
+    const Array<u32, 6u> counts(1u, 65u, 127u, 128u, 513u, 8193u);
+    for(const u32 count : counts){
+        particles.resize(count);
+        for(u32 i = 0u; i < count; ++i){
+            const f32 depth = cast<f32>((31u * i) % 139u) / 128.0f;
+            particles[i].position = f32x3u(0.0f, 0.0f, depth);
+            particles[i].id = count - i;
+        }
+        if(count > 3u){
+            particles[1u].position.z = bit_cast<f32>(0x80000000u);
+            particles[2u].position.z = bit_cast<f32>(0x7fc00000u);
+            particles[3u].position.z = -1.0f;
+        }
+        const Span<Particle> all(particles);
+        Array<ParticleDrawStream, 3u> streams;
+        streams[0u].blend = ParticleBlend::Alpha;
+        streams[1u].blend = ParticleBlend::Additive;
+        streams[1u].count = count;
+        streams[1u].host = all;
+        streams[2u].blend = ParticleBlend::Alpha;
+        for(u32 pass = 0u; pass < 2u; ++pass){
+            u32 split = count;
+            MatrixSingle projection = MatrixIdentity();
+            if(pass != 0u && count > 1u){
+                split = count / 2u;
+                projection = MatrixPerspectiveFovLH(s_HalfPi, 1.0f, 0.1f, 100.0f);
+            }
+            streams[0u].count = split;
+            streams[0u].host = all.subspan(0u, split);
+            streams[2u].count = count - split;
+            streams[2u].host = all.subspan(split, count - split);
+            usize active = streams.size();
+            if(split == count)
+                active = 2u;
+            const Span<Particle> source = SortParticleBillboards(Span<ParticleDrawStream>(streams.data(), active), projection, count, frame);
+            ASSERT_EQ(source.size(), count);
+            ASSERT_EQ(frame.order.size(), count);
+            if(split == count){
+                EXPECT_TRUE(SameAddress(source[0u], all[0u]));
+            }
+            reference.clear();
+            for(u32 i = 0u; i < count; ++i)
+                reference.push_back(NwbParticleDepthKey(VectorSingle(all[i].position, 1.0f), projection, i));
+            SortSequence<NwbParticleDepth>(reference, lambda[](const NwbParticleDepth left, const NwbParticleDepth right) -> b8{ return NwbParticleBefore(left, right); });
+            for(u32 i = 0u; i < count; ++i){
+                ASSERT_EQ(frame.order[i].index, reference[i].index);
+                ASSERT_EQ(frame.order[i].depth, reference[i].depth);
+                ASSERT_EQ(source[i].id, count - i);
+                ASSERT_EQ(all[i].id, count - i);
+            }
+        }
+    }
+}
+
 void VerifyAlphaUsesOneStableOrderAcrossStreams(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -327,6 +385,7 @@ void VerifyMissingDepthCannotProduceCompositeFramebuffer(){
 NWB_ADHD_GTEST(ParticleDraw, OpaqueDepthHidesResidentAndUploadedSpritesAfterResize, VerifyOpaqueDepthHidesResidentAndUploadedSpritesAfterResize)
 NWB_ADHD_GTEST(ParticleDraw, TrailsTaperAndRespectDepth, VerifyTrailsTaperAndRespectDepth)
 NWB_ADHD_GTEST(ParticleDraw, IndexedMeshesShareGeometryAndRespectDepth, VerifyIndexedMeshesShareGeometryAndRespectDepth)
+NWB_ADHD_GTEST(ParticleDraw, HostAlphaOrderingMatchesDepthComparator, VerifyHostAlphaOrderingMatchesDepthComparator)
 NWB_ADHD_GTEST(ParticleDraw, AlphaUsesOneStableOrderAcrossStreams, VerifyAlphaUsesOneStableOrderAcrossStreams)
 NWB_ADHD_GTEST(ParticleDraw, MissingDepthCannotProduceCompositeFramebuffer, VerifyMissingDepthCannotProduceCompositeFramebuffer)
 

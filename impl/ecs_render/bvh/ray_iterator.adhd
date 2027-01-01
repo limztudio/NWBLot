@@ -352,6 +352,56 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative, const b8 fixedIn
     return found;
 }
 
+b8 NwbBvhPickNearChildFmaEncodeLeaf(
+    const VectorSingle invDir,
+    const VectorSingle negOriginInvDir,
+    const f32 tMin,
+    const f32 tMax,
+    const NwbBvhNode node,
+    const NwbBvhNode leftNode,
+    const u32 rightChildIndex,
+    const NwbBvhNode rightNode,
+    mut NwbBvhNode descendNode,
+    mut u32 farChildOrLeaf,
+    mut f32 farEntryT,
+    mut b8 bothHit
+){
+    f32 tLeft = 0.0f;
+    const b8 hitLeft = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, tMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), tLeft);
+    f32 tRight = 0.0f;
+    const b8 hitRight = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, tMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), tRight);
+    bothHit = hitLeft && hitRight;
+    farChildOrLeaf = 0u;
+    farEntryT = 0.0f;
+    if(bothHit){
+        if(tLeft <= tRight){
+            descendNode = leftNode;
+            farChildOrLeaf = rightChildIndex;
+            if(NwbBvhNodeIsLeaf(rightNode))
+                farChildOrLeaf = rightNode.leftChild;
+            farEntryT = tRight;
+        }
+        else{
+            descendNode = rightNode;
+            farChildOrLeaf = node.leftChild;
+            if(NwbBvhNodeIsLeaf(leftNode))
+                farChildOrLeaf = leftNode.leftChild;
+            farEntryT = tLeft;
+        }
+        return true;
+    }
+    if(hitLeft){
+        descendNode = leftNode;
+        return true;
+    }
+    if(hitRight){
+        descendNode = rightNode;
+        return true;
+    }
+    descendNode = NwbBvhNode();
+    return false;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

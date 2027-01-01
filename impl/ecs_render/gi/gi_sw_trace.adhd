@@ -613,35 +613,109 @@ void NwbGiSwInstanceClosest(
     const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
     const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
     const VectorSingle meshMinBias = -localOrigin * meshInvDir;
-    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
-    if(!woopRay.valid)
-        return;
     const Ptr<f32x4u> meshNodes = materialPtrs.nodesVecPtr;
     const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
-#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+#if NWB_GI_CSG_FAST
+    const NwbBvhNode rootNode = NwbBvhLoadNodeVec(meshNodes, 0u);
+    f32 rootEntry = 0.0f;
+    if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), rootEntry))
+        return;
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return;
+    NwbBvhNode meshNode = rootNode;
+    u32 meshSp = 0u;
+    u32 tos = 0u;
+    b8 hasTos = false;
+    [loop] while(true){
+        if(NwbBvhNodeIsLeaf(meshNode)){
+            const u32 primitive = NwbBvhLeafPrimitive(meshNode);
+            const NwbRayTriangleHit triangle = NwbGiSwTriangleHitPtr(indicesPtr, positionsPtr, primitive, woopRay, minimum, closest.distance);
+            if(triangle.hit){
+                closest.hit = true;
+                closest.instance = instanceIndex;
+                closest.primitive = primitive;
+                closest.cutter = s_ShaderCsgRayInvalidIndex;
+                closest.distance = triangle.t;
+                closest.barycentrics = f32x2u(triangle.u, triangle.v);
+            }
+        }
+        else{
+            const NwbBvhNode leftNode = NwbBvhLoadNodeVec(meshNodes, meshNode.leftChild);
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = NwbBvhLoadNodeVec(meshNodes, right);
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(NwbBvhPickNearChildFmaEncodeLeaf(meshInvDir, meshMinBias, minimum, closest.distance, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit)){
+                meshNode = descendNode;
+                if(!bothHit)
+                    continue;
+                if(!hasTos){
+                    tos = farChild;
+                    hasTos = true;
+                    continue;
+                }
+                if(meshSp == s_GiSwActiveMeshStackSize){
+                    outOverflow = true;
+                    return;
+                }
+                const u32 pushSlot = meshSp * s_GiSwSharedGroupSize + lane;
+                NwbGiSwMeshStackWrite(pushSlot, tos);
+                ++meshSp;
+                tos = farChild;
+                continue;
+            }
+        }
+        b8 foundPop = false;
+        [loop] while(true){
+            u32 nodeIndex = 0u;
+            if(hasTos){
+                hasTos = false;
+                nodeIndex = tos;
+            }
+            else if(meshSp == 0u){
+                break;
+            }
+            else{
+                --meshSp;
+                const u32 popSlot = meshSp * s_GiSwSharedGroupSize + lane;
+                nodeIndex = NwbGiSwMeshStackRead(popSlot);
+            }
+            if((nodeIndex & s_BvhLeafFlag) != 0u){
+                meshNode.leftChild = nodeIndex;
+                foundPop = true;
+                break;
+            }
+            meshNode = NwbBvhLoadNodeVec(meshNodes, nodeIndex);
+            f32 nodeEntry = 0.0f;
+            if(NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry)){
+                foundPop = true;
+                break;
+            }
+        }
+        if(!foundPop)
+            break;
+    }
+#elif NWB_GI_CSG_STREAM
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return;
     NwbGiSwMeshStackWrite(lane, 0u);
-#if NWB_GI_CSG_STREAM
     g_NwbCsgSwStreamMeshEntryT[lane] = minimum;
-#endif
     u32 meshSp = 1u;
     [loop] while(meshSp > 0u){
         --meshSp;
         const u32 popSlot = meshSp * s_GiSwSharedGroupSize + lane;
         const u32 nodeIndex = NwbGiSwMeshStackRead(popSlot);
-#if NWB_GI_CSG_STREAM
         if(nodeIndex != 0u && g_NwbCsgSwStreamMeshEntryT[popSlot] > closest.distance)
             continue;
         NwbBvhNode meshNode = NwbBvhLoadNodeVec(meshNodes, nodeIndex);
         f32 nodeEntry = 0.0f;
         if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry))
             continue;
-#else
-        NwbBvhNode meshNode = NwbBvhLoadNodeVec(meshNodes, nodeIndex);
-        f32 nodeEntry = 0.0f;
-        if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry))
-            continue;
-#endif
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
                 const u32 primitive = NwbBvhLeafPrimitive(meshNode);
@@ -672,15 +746,16 @@ void NwbGiSwInstanceClosest(
                 }
                 const u32 pushSlot = meshSp * s_GiSwSharedGroupSize + lane;
                 NwbGiSwMeshStackWrite(pushSlot, farChild);
-#if NWB_GI_CSG_STREAM
                 g_NwbCsgSwStreamMeshEntryT[pushSlot] = farEntryT;
-#endif
                 ++meshSp;
             }
             meshNode = descendNode;
         }
     }
 #else
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    if(!woopRay.valid)
+        return;
     meshStack[0u] = 0u;
     meshEntryT[0u] = minimum;
     u32 meshSp = 1u;
@@ -1274,19 +1349,17 @@ b8 NwbGiSwInstanceOccludedFast(
         }
     }
 #else
-    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
-    if(!woopRay.valid)
-        return false;
-    NwbGiSwMeshStackWrite(lane, 0u);
-    u32 meshSp = 1u;
+    const NwbBvhNode rootNode = NwbBvhLoadNodeVec(meshNodes, 0u);
+    f32 rootEntry = 0.0f;
     b8 sawUncertifiedCut = false;
-    [loop] while(meshSp > 0u){
-        --meshSp;
-        const u32 nodeIndex = NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane);
-        NwbBvhNode meshNode = NwbBvhLoadNodeVec(meshNodes, nodeIndex);
-        f32 rootEntry = 0.0f;
-        if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, effMin, maximum, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), rootEntry))
-            continue;
+    if(NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, effMin, maximum, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), rootEntry)){
+        const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+        if(!woopRay.valid)
+            return false;
+        NwbBvhNode meshNode = rootNode;
+        u32 meshSp = 0u;
+        u32 tos = 0u;
+        b8 hasTos = false;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
                 const u32 primitive = NwbBvhLeafPrimitive(meshNode);
@@ -1294,7 +1367,6 @@ b8 NwbGiSwInstanceOccludedFast(
                 const VectorSingle v0 = VectorSingle(positionsPtr[tri.x], 0.0f);
                 const VectorSingle v1 = VectorSingle(positionsPtr[tri.y], 0.0f);
                 const VectorSingle v2 = VectorSingle(positionsPtr[tri.z], 0.0f);
-#if NWB_GI_CSG_FAST
                 f32 triT = 0.0f;
                 if(NwbSwShadowRayTriangleWoopHitT(woopRay, effMin, maximum, v0, v1, v2, triT)){
                     if(!instOverlapsCuts)
@@ -1310,30 +1382,50 @@ b8 NwbGiSwInstanceOccludedFast(
                         sawUncertifiedCut = true;
                     }
                 }
-#else
-                if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effMin, maximum, v0, v1, v2))
-                    return true;
-#endif
-                break;
             }
-            const NwbBvhNode leftNode = NwbBvhLoadNodeVec(meshNodes, meshNode.leftChild);
-            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
-            const NwbBvhNode rightNode = NwbBvhLoadNodeVec(meshNodes, right);
-            NwbBvhNode descendNode;
-            u32 farChild = 0u;
-            f32 farEntryT = 0.0f;
-            b8 bothHit = false;
-            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, effMin, maximum, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
-                break;
-            if(bothHit){
-                if(meshSp == s_GiSwActiveMeshStackSize){
-                    outOverflow = true;
-                    return false;
+            else{
+                const NwbBvhNode leftNode = NwbBvhLoadNodeVec(meshNodes, meshNode.leftChild);
+                const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+                const NwbBvhNode rightNode = NwbBvhLoadNodeVec(meshNodes, right);
+                NwbBvhNode descendNode;
+                u32 farChild = 0u;
+                f32 farEntryT = 0.0f;
+                b8 bothHit = false;
+                if(NwbBvhPickNearChildFmaEncodeLeaf(meshInvDir, meshMinBias, effMin, maximum, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit)){
+                    meshNode = descendNode;
+                    if(!bothHit)
+                        continue;
+                    if(!hasTos){
+                        tos = farChild;
+                        hasTos = true;
+                        continue;
+                    }
+                    if(meshSp == s_GiSwActiveMeshStackSize){
+                        outOverflow = true;
+                        return false;
+                    }
+                    NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, tos);
+                    ++meshSp;
+                    tos = farChild;
+                    continue;
                 }
-                NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, farChild);
-                ++meshSp;
             }
-            meshNode = descendNode;
+            u32 popped = 0u;
+            if(hasTos){
+                hasTos = false;
+                popped = tos;
+            }
+            else if(meshSp == 0u){
+                break;
+            }
+            else{
+                --meshSp;
+                popped = NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane);
+            }
+            if((popped & s_BvhLeafFlag) != 0u)
+                meshNode.leftChild = popped;
+            else
+                meshNode = NwbBvhLoadNodeVec(meshNodes, popped);
         }
     }
 #endif

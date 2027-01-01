@@ -23,7 +23,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
+VectorHalf NwbRefractionResolveFastCsgBackground(
     const GpuAccelStruct tlas,
     const u32 instanceMaterialHeapSlot,
     const u32 csgContextSlot,
@@ -35,6 +35,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
     const u32 nextQueryStep,
     const u32 exitBounce,
     const VectorHalf contAtten,
+    mut RayQuery<RAY_FLAG_FORCE_OPAQUE> sharedQuery,
     out NwbRefractionOutputWords outWords,
     out u32 outOutcome
 ){
@@ -42,7 +43,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
     outOutcome = s_ShaderRefractionOutcomeResolved;
     const VectorSingle bgOrigin = exitPos + outgoing * rayBias;
     const u32 bgMask = NwbCsgRayPruneHwClassTraceMask(g_NwbCsgRayLdsHeader, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance, true, true);
-    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, bgMask, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance);
+    const NwbRayTraceGeometryHit bgGeom = NwbRayTraceClosestGeometryHitWithQuery<false, RAY_FLAG_FORCE_OPAQUE>(tlas, bgMask, bgOrigin, outgoing, rayBias, s_RefractionMaxDistance, sharedQuery);
     b8 bgCertified = false;
     u32 hitMatFlags = 0u;
     if(bgGeom.hit)
@@ -57,10 +58,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
         else{
             const b8 hitIsCsg = (hitMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (hitMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            if(extendedCert)
-                bgCertified = NwbCsgRayCertifyExteriorHit(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, bgGeom.frontFace, hitIsCsg, hitIsTrans, false, true, bgExcludeInst);
-            else
-                bgCertified = NwbCsgRayHitCertifiedExclude<true>(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, hitIsCsg, hitIsTrans, bgExcludeInst);
+            bgCertified = NwbCsgRayCertifyExteriorHit(csgContextSlot, csgH, bgOrigin, outgoing, rayBias, bgGeom.distance, 0.0f, bgGeom.instance, bgGeom.frontFace, hitIsCsg, hitIsTrans, false, true, bgExcludeInst);
         }
     }
     const b8 isNonOpaque = bgGeom.hit && (hitMatFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u;
@@ -69,10 +67,7 @@ VectorHalf NwbRefractionResolveFastCsgBackground<const b8 extendedCert>(
         NwbRefractionStreamState st;
         NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, nextQueryStep, exitBounce, true, primaryInstance, true, false, exitPos, outgoing, streamEntryBias, streamEntryBias, 0u, contAtten, bgGeom, st);
         NwbRefractionPackStreamStateWords(st, outWords);
-        if(!bgCertified && !extendedCert && bgGeom.hit)
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-        else
-            outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
+        outOutcome = s_ShaderRefractionOutcomeDeferDirectStream;
         return VectorHalf(0.0h);
     }
     if(!bgGeom.hit || isRefractive){
@@ -285,41 +280,33 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     u32 exitMask = s_ShaderRayTracingAllInstanceMask;
     if(skipOpqByCrossClass || !exitHitsOpaque)
         exitMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
-    NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax);
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> sharedQuery;
+    NwbRayTraceGeometryHit exitGeom = NwbRayTraceClosestGeometryHitWithQuery<false, RAY_FLAG_FORCE_OPAQUE>(tlas, exitMask, exitOrigin, dir0, entryBias, exitMax, sharedQuery);
     b8 exitCertified = false;
     {
         const NwbCsgRayContextHeader csgH = g_NwbCsgRayLdsHeader;
-        if(!exitGeom.hit){
-            f32 segCutEntry = entryBias;
-            b8 insideCutsPossible = false;
-            if(exitHitsOpaque)
-                insideCutsPossible = NwbCsgRayGlobalCutterEntryT(csgH, exitOrigin, dir0, entryBias, exitMax, segCutEntry);
-            else
-                insideCutsPossible = NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir0, entryBias, exitMax, segCutEntry);
-            if(!insideCutsPossible)
-                exitCertified = true;
+        const b8 validPrimaryExit = exitGeom.hit && exitGeom.instance == primaryInstance && !exitGeom.frontFace;
+        f32 checkT = exitMax;
+        if(exitGeom.hit)
+            checkT = exitGeom.distance + entryBias;
+        b8 opqCutsPossible = false;
+        f32 opqEntry = entryBias;
+        f32 opqExit = checkT;
+        if(!(validPrimaryExit && skipOpqByCrossClass) && exitHitsOpaque && NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
+            f32 opqCutEntry = opqEntry;
+            if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, exitGeom.hit, checkT))
+                opqCutsPossible = true;
         }
-        else{
-            const b8 validPrimaryExit = exitGeom.instance == primaryInstance && !exitGeom.frontFace;
-            const f32 checkT = exitGeom.distance + entryBias;
-            b8 opqCutsPossible = false;
-            f32 opqEntry = entryBias;
-            f32 opqExit = checkT;
-            if(!(validPrimaryExit && skipOpqByCrossClass) && exitHitsOpaque && NwbCsgRayHitsOpaqueReceiversSegment(csgH, exitOrigin, dir0, entryBias, checkT, opqEntry, opqExit)){
-                f32 opqCutEntry = opqEntry;
-                if(NwbCsgRayOpaqueCutterEntryT(csgH, exitOrigin, dir0, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, opqCutEntry, true, checkT))
-                    opqCutsPossible = true;
-            }
-            b8 transCutsPossible = false;
-            if(!opqCutsPossible){
-                f32 transCutEntry = entryBias;
-                if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir0, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, true, checkT))
-                    transCutsPossible = true;
-            }
-            if(!opqCutsPossible && !transCutsPossible){
-                exitCertified = true;
-            }
-            else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
+        b8 transCutsPossible = false;
+        if(!opqCutsPossible){
+            f32 transCutEntry = entryBias;
+            if(NwbCsgRayTransparentCutterEntryT(csgH, exitOrigin, dir0, entryBias, checkT, transCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(entryBias, true, transCutEntry, exitGeom.hit, checkT))
+                transCutsPossible = true;
+        }
+        if(!opqCutsPossible && !transCutsPossible){
+            exitCertified = true;
+        }
+        else if(exitGeom.hit && exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                 const u32x4u pRange = primaryRange;
                 const b8 sharedClosedTransExit = validPrimaryExit && NwbCsgRayHasSharedClosedTransparentSlice(csgH);
                 const b8 canCheckOwnCutters =
@@ -355,7 +342,6 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                         exitCertified = true;
                 }
             }
-        }
     }
     if(!exitCertified){
         const VectorSingle entryPos = exitOrigin - dir0 * entryBias;
@@ -407,7 +393,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     }
     const f16 exitCosine = cast<f16>(Saturate(Abs(exitDot)));
     const VectorHalf contAtten = NwbRefractionAttenuation(entryTint, pathLength, entryIor, entryCosine, exitCosine);
-    return NwbRefractionResolveFastCsgBackground<true>(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, entryBias, 1u, 0u, contAtten, outWords, outOutcome);
+    return NwbRefractionResolveFastCsgBackground(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, entryBias, 1u, 0u, contAtten, sharedQuery, outWords, outOutcome);
 }
 
 [shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]
@@ -800,7 +786,8 @@ VectorHalf NwbRefractionResolveFastTir(
     }
     if(!exited)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-    return NwbRefractionResolveFastCsgBackground<true>(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, rec.entryBias, exitBounce + 1u + queryOffset, exitBounce, contAtten, outWords, outOutcome);
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> bgQuery;
+    return NwbRefractionResolveFastCsgBackground(tlas, instanceMaterialHeapSlot, csgContextSlot, primaryInstance, exitPos, outgoing, entryBias, rec.entryBias, exitBounce + 1u + queryOffset, exitBounce, contAtten, bgQuery, outWords, outOutcome);
 }
 
 [shader_define("NWB_CSG_SINGLE_CUTTER", "0", "1")]

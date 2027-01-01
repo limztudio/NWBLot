@@ -170,13 +170,18 @@ void VerifyBatchedParticleContactsMatchScalarQueries(){
             paths[i].end = paths[i].start;
     }
     Vector<ParticleContact> contacts;
-    for(u32 pass = 0u; pass < 3u; ++pass){
+    for(u32 pass = 0u; pass < 4u; ++pass){
         if(pass == 1u){
             test.world.destroyEntity(target);
             ASSERT_TRUE(test.world.tick(0.016f).has_value());
         }
         if(pass == 2u){
-            for(usize i = 0u; i <= s_ParticleBoundLimit; ++i)
+            CreateParticleObstacle(test.world, false);
+            CreateParticleObstacle(test.world, false);
+            ASSERT_TRUE(test.world.tick(0.016f).has_value());
+        }
+        if(pass == 3u){
+            for(usize i = 2u; i <= s_ParticleBoundLimit; ++i)
                 CreateParticleObstacle(test.world, false);
             ASSERT_TRUE(test.world.tick(0.016f).has_value());
         }

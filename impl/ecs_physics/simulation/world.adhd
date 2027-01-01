@@ -8,6 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const usize s_CastParallelWork = 128u;
+const usize s_CandidateRayParallelWork = 256u;
+const usize s_CandidateSweepParallelWork = 192u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void InitOverlapQueryFastPath(const ShapeProxyView queryView, mut SphereShape outSphere, mut CapsuleShape outCapsule, mut u8 outQueryKind){
     outQueryKind = 0u;
     if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
@@ -1991,9 +1999,9 @@ class PhysicsWorld{
         return this.m_customFilterCallback.has_value() || this.m_triangleFilterCallback.has_value() || this.m_subShapeFilterCallback.has_value();
     }
 
-    private void executeCastBatch<THit, CastFn>(const usize count, const CastFn castAt, mut Vector<THit> outHits)const{
+    private void executeCastBatch<THit, CastFn>(const usize count, const usize parallelWork, const CastFn castAt, mut Vector<THit> outHits)const{
         outHits.resize(count);
-        if(count >= 128u && this.m_enableParallelCpu && !this.hasCastFilterCallbacks() && SharedCpuTaskScheduler().isParallelEnabled()){
+        if(count >= parallelWork && this.m_enableParallelCpu && !this.hasCastFilterCallbacks() && SharedCpuTaskScheduler().isParallelEnabled()){
             mut Span<THit> hits(outHits);
             const usize grain = ComputePhysicsGrain(count, 16u);
             parallel_for(usize i = 0u; i < count; i += grain){
@@ -2006,7 +2014,13 @@ class PhysicsWorld{
     }
 
     public void rayCastBatch(const Span<RayCastInput> inputs, mut Vector<RayCastHit> outHits)const{
-        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastHit{ return this.rayCastClosest(inputs[i]); }, outHits);
+        this.executeCastBatch(inputs.size(), s_CastParallelWork, lambda[const this, const inputs](const usize i) -> RayCastHit{ return this.rayCastClosest(inputs[i]); }, outHits);
+    }
+
+    public void rayCastBatchInCandidates(const Span<RayCastInput> inputs, const Span<u32> shapeIndices, mut Vector<RayCastHit> outHits)const{
+        this.executeCastBatch(inputs.size(), s_CandidateRayParallelWork, lambda[const this, const inputs, const shapeIndices](const usize i) -> RayCastHit{
+            return this.rayCastClosestInCandidates(inputs[i], shapeIndices);
+        }, outHits);
     }
 
     private f32 evalRayCastCollectShape(
@@ -2297,15 +2311,25 @@ class PhysicsWorld{
             });
     }
 
-    public Optional<usize> tryGatherCastBounds(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, mut Span<Aabb3D> bounds)const{
+    public Optional<usize> tryGatherCastCandidates(
+        const VectorSingle queryMin,
+        const VectorSingle queryMax,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        mut Span<Aabb3D> bounds,
+        mut Span<u32> shapeIndices
+    )const{
         if(this.hasCastFilterCallbacks())
             return Optional<usize>();
         usize count = 0u;
         const b8 complete = this.visitCandidateShapesAabb(queryMin, queryMax, filter, hitSensors, ignoreBodyId, ignoreShapeId,
-            lambda[const this, mut bounds, mut count](const u32 shapeIdx) -> b8{
-                if(count == bounds.size())
+            lambda[const this, mut bounds, mut shapeIndices, mut count](const u32 shapeIdx) -> b8{
+                if(count == bounds.size() || count == shapeIndices.size())
                     return false;
                 bounds[count] = this.m_shapes[shapeIdx].aabb;
+                shapeIndices[count] = shapeIdx;
                 ++count;
                 return true;
             });
@@ -2395,11 +2419,17 @@ class PhysicsWorld{
     }
 
     public void shapeCastBatch(const ShapeProxyView queryView, const Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
-        this.executeCastBatch(inputs.size(), lambda[const this, const queryView, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosestView(queryView, inputs[i]); }, outHits);
+        this.executeCastBatch(inputs.size(), s_CastParallelWork, lambda[const this, const queryView, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosestView(queryView, inputs[i]); }, outHits);
+    }
+
+    public void shapeCastBatchInCandidates(const ShapeProxyView queryView, const Span<ShapeCastInput> inputs, const Span<u32> shapeIndices, mut Vector<ShapeCastHit> outHits)const{
+        this.executeCastBatch(inputs.size(), s_CandidateSweepParallelWork, lambda[const this, const queryView, const inputs, const shapeIndices](const usize i) -> ShapeCastHit{
+            return this.shapeCastClosestInCandidates(queryView, inputs[i], shapeIndices, Span<u32>());
+        }, outHits);
     }
 
     public void shapeCastBatch(const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
-        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosest(queryProxies[i], inputs[i]); }, outHits);
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), s_CastParallelWork, lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosest(queryProxies[i], inputs[i]); }, outHits);
     }
 
     private b8 evalShapeCastCollectCandidate(
@@ -3786,7 +3816,7 @@ class PhysicsWorld{
     }
 
     public void rayCastBatchDouble(const Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits)const{
-        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastDoubleHit{ return this.rayCastClosestDouble(inputs[i]); }, outHits);
+        this.executeCastBatch(inputs.size(), s_CastParallelWork, lambda[const this, const inputs](const usize i) -> RayCastDoubleHit{ return this.rayCastClosestDouble(inputs[i]); }, outHits);
     }
 
     public b8 rayCastAnyDouble(const RayCastDoubleInput input)const{
@@ -3820,7 +3850,7 @@ class PhysicsWorld{
     }
 
     public void shapeCastBatchDouble(const Span<ShapeProxy> queryProxies, const Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits)const{
-        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastDoubleHit{ return this.shapeCastClosestDouble(queryProxies[i], inputs[i]); }, outHits);
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), s_CastParallelWork, lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastDoubleHit{ return this.shapeCastClosestDouble(queryProxies[i], inputs[i]); }, outHits);
     }
 
     public b8 shapeCastAnyDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input)const{

@@ -83,13 +83,23 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
             }
             if(this.m_lanes.empty())
                 continue;
+            const Span<u32> candidates(this.m_shapeIndices.data(), boxCount);
             if(sweep){
-                simulation.shapeCastBatch(MakeShapeProxyView(this.m_sphere), Span<ShapeCastInput>(this.m_casts.data(), this.m_lanes.size()), this.m_sweepHits);
+                const Span<ShapeCastInput> inputs(this.m_casts.data(), this.m_lanes.size());
+                const ShapeProxyView probe = MakeShapeProxyView(this.m_sphere);
+                if(boxCount == 1u)
+                    simulation.shapeCastBatchInCandidates(probe, inputs, candidates, this.m_sweepHits);
+                else
+                    simulation.shapeCastBatch(probe, inputs, this.m_sweepHits);
                 if(!this.record<ShapeCastHit>(world, physics.value(), Span<ShapeCastHit>(this.m_sweepHits), contacts))
                     return false;
             }
             else{
-                simulation.rayCastBatch(Span<RayCastInput>(this.m_rays.data(), this.m_lanes.size()), this.m_rayHits);
+                const Span<RayCastInput> inputs(this.m_rays.data(), this.m_lanes.size());
+                if(boxCount == 1u)
+                    simulation.rayCastBatchInCandidates(inputs, candidates, this.m_rayHits);
+                else
+                    simulation.rayCastBatch(inputs, this.m_rayHits);
                 if(!this.record<RayCastHit>(world, physics.value(), Span<RayCastHit>(this.m_rayHits), contacts))
                     return false;
             }
@@ -123,7 +133,8 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
         }
         const VectorSingle margin(this.m_margin, this.m_margin, this.m_margin, 0.0f);
         mut Span<Aabb3D> bounds(this.m_boxes);
-        const auto count = simulation.tryGatherCastBounds(low - margin, high + margin, this.m_settings.filter, this.m_settings.hitSensors, this.m_settings.ignoreBodyId, this.m_settings.ignoreShapeId, bounds);
+        mut Span<u32> shapeIndices(this.m_shapeIndices);
+        const auto count = simulation.tryGatherCastCandidates(low - margin, high + margin, this.m_settings.filter, this.m_settings.hitSensors, this.m_settings.ignoreBodyId, this.m_settings.ignoreShapeId, bounds, shapeIndices);
         if(count.has_value()){
             for(usize j = 0u; j < count.value(); ++j)
                 this.m_boxes[j] = Aabb3D(VectorSingle(this.m_boxes[j].lowerBound) - margin, VectorSingle(this.m_boxes[j].upperBound) + margin);
@@ -144,6 +155,8 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
     private b8 record<Hit>(const World world, const PhysicsSystem physics, const Span<Hit> results, mut Span<ParticleContact> contacts)const{
         if(results.size() != this.m_lanes.size())
             return false;
+        ShapeId previous;
+        EntityID owner = s_InvalidEntityId;
         for(usize i = 0u; i < results.size(); ++i){
             const borrow Hit result = results[i];
             if(!result.hit)
@@ -161,9 +174,14 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
             contact.point = f32x3u(point);
             contact.normal = f32x3u(normal * Rsqrt(squared));
             contact.fraction = fraction;
-            const EntityID entity = physics.entityForShape(result.shapeId);
-            if(entity.valid() && world.alive(entity))
-                contact.entity = entity;
+            if(!(previous == result.shapeId)){
+                previous = result.shapeId;
+                owner = physics.entityForShape(previous);
+                if(owner.valid() && !world.alive(owner))
+                    owner = s_InvalidEntityId;
+            }
+            if(owner.valid())
+                contact.entity = owner;
         }
         return true;
     }
@@ -174,6 +192,7 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
     private Vector<usize> m_lanes;
     private f32 m_margin;
     private Array<Aabb3D, s_ParticleBoundLimit> m_boxes;
+    private Array<u32, s_ParticleBoundLimit> m_shapeIndices;
     private Vector<RayCastInput> m_rays;
     private Vector<RayCastHit> m_rayHits;
     private Vector<ShapeCastInput> m_casts;

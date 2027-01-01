@@ -404,21 +404,36 @@ VectorSingle NwbSmokePuffValue(const NwbSmokePuff puff, const VectorSingle cente
     return VectorSingle(puff.color) * (falloff * falloff);
 }
 
+NwbSmokePuff NwbNextSmokePuff(mut u32 mask, const u32 first, const u32 stride, const GpuSpan<NwbSmokePuff> puffs){
+    const u32 bit = cast<u32>(CountTrailingZeros(mask));
+    mask &= mask - 1u;
+    return puffs[first + bit * stride];
+}
+
 void NwbSmokeSumMask(const u32 bits, const u32 first, const u32 stride, const VectorSingle center, const GpuSpan<NwbSmokePuff> puffs, mut VectorSingle sum){
     u32 mask = bits;
     while(mask != 0u){
-        const u32 bit = cast<u32>(CountTrailingZeros(mask));
-        mask &= mask - 1u;
-        const NwbSmokePuff puff = puffs[first + bit * stride];
+        const NwbSmokePuff puff0 = NwbNextSmokePuff(mask, first, stride, puffs);
         if(mask == 0u){
-            sum += NwbSmokePuffValue(puff, center);
+            sum += NwbSmokePuffValue(puff0, center);
             break;
         }
-        const u32 next = cast<u32>(CountTrailingZeros(mask));
-        mask &= mask - 1u;
-        const NwbSmokePuff other = puffs[first + next * stride];
-        sum += NwbSmokePuffValue(puff, center);
-        sum += NwbSmokePuffValue(other, center);
+        const NwbSmokePuff puff1 = NwbNextSmokePuff(mask, first, stride, puffs);
+        if(mask == 0u){
+            sum += NwbSmokePuffValue(puff0, center);
+            sum += NwbSmokePuffValue(puff1, center);
+            break;
+        }
+        const NwbSmokePuff puff2 = NwbNextSmokePuff(mask, first, stride, puffs);
+        const b8 hasFourth = mask != 0u;
+        NwbSmokePuff puff3;
+        if(hasFourth)
+            puff3 = NwbNextSmokePuff(mask, first, stride, puffs);
+        sum += NwbSmokePuffValue(puff0, center);
+        sum += NwbSmokePuffValue(puff1, center);
+        sum += NwbSmokePuffValue(puff2, center);
+        if(hasFourth)
+            sum += NwbSmokePuffValue(puff3, center);
     }
 }
 
@@ -608,10 +623,24 @@ VectorSingle NwbSmokeSampleMedium(const GpuTexture3D<f32x4> medium, const GpuSam
     return VectorSingle(medium.sampleLevel(linearSampler, f32x3u(uvw), 0.0f));
 }
 
+VectorSingle NwbSmokeNextSample(const GpuTexture3D<f32x4> medium, const GpuSampler linearSampler, const VectorSingle delta, mut VectorSingle position){
+    const VectorSingle value = NwbSmokeSampleMedium(medium, linearSampler, position);
+    position += delta;
+    return value;
+}
+
 void NwbSmokeIntegrateSample(const VectorSingle scatter, const f32 step, mut VectorSingle sum, mut f32 transmission){
     const f32 next = transmission * Exp(-scatter.w * step);
     sum += scatter * (transmission - next);
     transmission = next;
+}
+
+b8 NwbSmokeIntegratePair(const VectorSingle nearSample, const VectorSingle farSample, const f32 step, mut VectorSingle sum, mut f32 transmission){
+    NwbSmokeIntegrateSample(nearSample, step, sum, transmission);
+    if(transmission < s_SmokeMinTransmission)
+        return false;
+    NwbSmokeIntegrateSample(farSample, step, sum, transmission);
+    return transmission >= s_SmokeMinTransmission;
 }
 
 void NwbApplySmokeShadow(const u32x3u address, const f32 transmitted, mut GpuRWTexture2DArray<f32x4> shadows){
@@ -736,10 +765,8 @@ void NwbSmokeCast(
         f32 extinction = 0.0f;
         u32 sample = 0u;
         while(sample + 1u < samples){
-            const f32 nearSample = NwbSmokeSampleMedium(medium, linearSampler, samplePoint).w;
-            samplePoint += delta;
-            const f32 farSample = NwbSmokeSampleMedium(medium, linearSampler, samplePoint).w;
-            samplePoint += delta;
+            const f32 nearSample = NwbSmokeNextSample(medium, linearSampler, delta, samplePoint).w;
+            const f32 farSample = NwbSmokeNextSample(medium, linearSampler, delta, samplePoint).w;
             extinction += nearSample * step;
             if(extinction > s_SmokeMaxOpticalDepth)
                 break;
@@ -808,21 +835,21 @@ void NwbSmokeComposite(
     VectorSingle sum(0.0f);
     f32 transmission = 1.0f;
     u32 sample = 0u;
-    while(sample + 1u < samples){
-        const VectorSingle nearSample = NwbSmokeSampleMedium(medium, linearSampler, position);
-        position += delta;
-        const VectorSingle farSample = NwbSmokeSampleMedium(medium, linearSampler, position);
-        position += delta;
-        NwbSmokeIntegrateSample(nearSample, step, sum, transmission);
-        if(transmission < s_SmokeMinTransmission)
+    while(sample + 3u < samples){
+        const VectorSingle sample0 = NwbSmokeNextSample(medium, linearSampler, delta, position);
+        const VectorSingle sample1 = NwbSmokeNextSample(medium, linearSampler, delta, position);
+        const VectorSingle sample2 = NwbSmokeNextSample(medium, linearSampler, delta, position);
+        const VectorSingle sample3 = NwbSmokeNextSample(medium, linearSampler, delta, position);
+        if(!NwbSmokeIntegratePair(sample0, sample1, step, sum, transmission))
             break;
-        NwbSmokeIntegrateSample(farSample, step, sum, transmission);
-        if(transmission < s_SmokeMinTransmission)
+        if(!NwbSmokeIntegratePair(sample2, sample3, step, sum, transmission))
             break;
-        sample += 2u;
+        sample += 4u;
     }
-    if(sample < samples && transmission >= s_SmokeMinTransmission)
-        NwbSmokeIntegrateSample(NwbSmokeSampleMedium(medium, linearSampler, position), step, sum, transmission);
+    while(sample < samples && transmission >= s_SmokeMinTransmission){
+        NwbSmokeIntegrateSample(NwbSmokeNextSample(medium, linearSampler, delta, position), step, sum, transmission);
+        ++sample;
+    }
     if(transmission >= 1.0f)
         return;
     const VectorSingle background(composite.load(pixel));

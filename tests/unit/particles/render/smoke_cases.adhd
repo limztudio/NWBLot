@@ -356,7 +356,7 @@ void VerifySmokeBinsRetainPartialMasks(){
 
     Vector<NwbSmokePuff> mixed;
     mixed.resize(1025u);
-    const Array<u32, 9u> ids(0u, 31u, 32u, 33u, 64u, 97u, 1021u, 1023u, 1024u);
+    const Array<u32, 12u> ids(0u, 31u, 32u, 33u, 64u, 97u, 130u, 163u, 196u, 1021u, 1023u, 1024u);
     for(const u32 id : ids)
         mixed[id] = example;
     masks.resize(s_SmokeTiles * 33u, u32.max);
@@ -367,11 +367,11 @@ void VerifySmokeBinsRetainPartialMasks(){
     GpuRunCpuParallel(NwbSmokeBin, 1025u, 0u, 33u, volumes, mixed, masks);
     EXPECT_EQ(masks[tile * 33u], 0x80000003u);
     EXPECT_EQ(masks[tile * 33u + 1u], 0x80000000u);
-    EXPECT_EQ(masks[tile * 33u + 31u], 0x40000007u);
+    EXPECT_EQ(masks[tile * 33u + 31u], 0x4000003fu);
     EXPECT_EQ(masks[tile * 33u + 32u], 1u);
     GpuRunCpuParallel(NwbSmokeDensity, s_SmokeCells, 33u, VectorSingle(0.0f), 0.0f, volumes, mixed, masks, cells);
-    EXPECT_NEAR(cells[center].w, 4.21875f, 0.0001f);
-    EXPECT_NEAR(cells[center].z, 3.375f, 0.0001f);
+    EXPECT_NEAR(cells[center].w, 5.625f, 0.0001f);
+    EXPECT_NEAR(cells[center].z, 4.5f, 0.0001f);
     EXPECT_EQ(cells[center - 1u].w, 0.0f);
 
     const Array<u32, 3u> corner(31u, 97u, 32u);

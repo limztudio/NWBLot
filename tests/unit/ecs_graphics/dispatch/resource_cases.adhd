@@ -125,7 +125,7 @@ void VerifyMappedBufferUploadRanges(){
         ASSERT_TRUE(session.initialized());
         mut Device device = session.device();
         const u32 stride = 65536u + 512u;
-        const u32 capacity = 16u * stride;
+        const u32 capacity = 4u * 1024u * 1024u;
         BufferDesc desc;
         desc.setByteSize(capacity).setCpuAccess(CpuAccessMode::Write).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(Name("unit/mapped/upload")).enableAutomaticStateTracking(ResourceStates::CopySource);
         const auto created = device.createBuffer(desc);
@@ -161,9 +161,7 @@ void VerifyMappedBufferUploadRanges(){
         readback.attachToken(receipt.value().token);
         Vector<u8> result;
         ASSERT_TRUE(readback.waitAndRead(device, result));
-        ASSERT_EQ(result.size(), expected.size());
-        for(usize i = 0u; i < result.size(); ++i)
-            ASSERT_EQ(result[i], expected[i]);
+        ASSERT_EQ(result, expected);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }

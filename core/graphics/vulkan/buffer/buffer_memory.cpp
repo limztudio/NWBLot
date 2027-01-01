@@ -281,9 +281,10 @@ b8 Device::writeMappedBufferBytes(Buffer& buffer, const void* const data, const 
         constexpr usize s_PageOffsetMask = 4096u - 1u;
         constexpr usize s_AliasWindowBytes = 256u;
         constexpr usize s_UploadChunkBytes = 32u * 1024u;
+        constexpr usize s_MaxChunkedUploadBytes = 3u * 1024u * 1024u;
 
         const usize separation = reinterpret_cast<usize>(destination.get()) - reinterpret_cast<usize>(source.get());
-        if((separation & s_PageOffsetMask) < s_AliasWindowBytes){
+        if(byteSize <= s_MaxChunkedUploadBytes && (separation & s_PageOffsetMask) < s_AliasWindowBytes){
             while(byteSize - offset > s_UploadChunkBytes){
                 FOUNDATION_MEMCPY(destination.get() + offset, s_UploadChunkBytes, source.get() + offset, s_UploadChunkBytes);
                 offset += s_UploadChunkBytes;

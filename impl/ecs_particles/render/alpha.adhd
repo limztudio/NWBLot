@@ -8,7 +8,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_ParticleRadixThreshold = 128u;
+const usize s_ParticleSinglePassThreshold = 128u;
+const usize s_ParticleRadixThreshold = 384u;
+const u32 s_ParticleRadixBins = 1024u;
 const u32 s_ParticleAlphaDeviceThreshold = 16384u;
 const u32 s_ParticleSortBatch = 65535u * s_ParticleSortTile;
 const Name s_ParticleAlphaInstances = "particles.alpha.instances";
@@ -72,27 +74,36 @@ class ParticleAlphaFrame : NoCopy{
 
 
 void SortParticleDepths(const u32 differences, mut Vector<NwbParticleDepth> order, mut Vector<NwbParticleDepth> scratch){
-    if(order.size() < s_ParticleRadixThreshold){
-        SortSequence<NwbParticleDepth>(order, NwbParticleBefore);
+    if(differences == 0u)
+        return;
+    const u32 firstBit = cast<u32>(CountTrailingZeros(differences));
+    if(order.size() < s_ParticleRadixThreshold && (order.size() < s_ParticleSinglePassThreshold || (differences >> firstBit) >= s_ParticleRadixBins)){
+        SortSequence<NwbParticleDepth>(order, lambda[](const NwbParticleDepth a, const NwbParticleDepth b) -> b8{
+            const u64 left = (cast<u64>(NwbParticleDepthBits(a)) << 32u) | ~a.index;
+            const u64 right = (cast<u64>(NwbParticleDepthBits(b)) << 32u) | ~b.index;
+            return left > right;
+        });
         return;
     }
     scratch.resize(order.size());
-    for(u32 shift = 0u; shift < 32u; shift += 8u){
-        if(((differences >> shift) & 255u) == 0u)
-            continue;
-        Array<u32, 256u> offsets;
-        for(usize i = 0u; i < offsets.size(); ++i)
+    u32 remaining = differences;
+    while(remaining != 0u){
+        const u32 shift = cast<u32>(CountTrailingZeros(remaining));
+        const u32 mask = (remaining >> shift) & (s_ParticleRadixBins - 1u);
+        remaining &= ~(mask << shift);
+        Array<u32, s_ParticleRadixBins> offsets;
+        for(u32 i = 0u; i <= mask; ++i)
             offsets[i] = 0u;
         for(const NwbParticleDepth key : order)
-            ++offsets[(NwbParticleDepthBits(key) >> shift) & 255u];
+            ++offsets[(NwbParticleDepthBits(key) >> shift) & mask];
         u32 offset = 0u;
-        for(u32 i = 256u; i > 0u; --i){
+        for(u32 i = mask + 1u; i > 0u; --i){
             const u32 count = offsets[i - 1u];
             offsets[i - 1u] = offset;
             offset += count;
         }
         for(const NwbParticleDepth key : order){
-            const u32 bucket = (NwbParticleDepthBits(key) >> shift) & 255u;
+            const u32 bucket = (NwbParticleDepthBits(key) >> shift) & mask;
             scratch[offsets[bucket]] = key;
             ++offsets[bucket];
         }
@@ -107,8 +118,8 @@ Span<Particle> GatherHostBillboards(const Span<ParticleDrawStream> streams, cons
             continue;
         if(stream.count == count)
             return stream.host;
-        if(scratch.empty())
-            scratch.reserve(count);
+        if(scratch.empty() && scratch.capacity() < count)
+            scratch.reserve(NextGrowingCapacity(scratch.capacity(), cast<usize>(count)));
         scratch.insert(scratch.end(), stream.host.begin(), stream.host.end());
     }
     return Span<Particle>(scratch);
@@ -116,24 +127,25 @@ Span<Particle> GatherHostBillboards(const Span<ParticleDrawStream> streams, cons
 
 Span<Particle> SortParticleBillboards(const Span<ParticleDrawStream> streams, const MatrixSingle worldToClip, const u32 count, mut ParticleAlphaFrame frame){
     const Span<Particle> instances = GatherHostBillboards(streams, count, frame.host);
-    frame.order.clear();
-    frame.order.reserve(count);
-    u32 differences = 0u;
-    u32 previous = 0u;
+    frame.order.resize(count);
+    u32 index = 0u;
+    u32 common = u32.max;
+    u32 combined = 0u;
+    u32 previous = u32.max;
     b8 sorted = true;
     for(const Particle p : instances){
-        const NwbParticleDepth key = NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, cast<u32>(frame.order.size()));
+        const NwbParticleDepth key = NwbParticleDepthKey(VectorSingle(p.position, 1.0f), worldToClip, index);
         const u32 bits = NwbParticleDepthBits(key);
-        if(!frame.order.empty()){
-            differences |= bits ^ previous;
-            if(bits > previous)
-                sorted = false;
-        }
+        common &= bits;
+        combined |= bits;
+        if(bits > previous)
+            sorted = false;
         previous = bits;
-        frame.order.push_back(key);
+        frame.order[index] = key;
+        ++index;
     }
     if(!sorted)
-        SortParticleDepths(differences, frame.order, frame.scratch);
+        SortParticleDepths(combined ^ common, frame.order, frame.scratch);
     return instances;
 }
 

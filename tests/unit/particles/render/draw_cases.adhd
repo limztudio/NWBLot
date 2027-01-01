@@ -275,7 +275,7 @@ void VerifyHostAlphaOrderingMatchesDepthComparator(){
     ParticleAlphaFrame frame;
     Vector<Particle> particles;
     Vector<NwbParticleDepth> reference;
-    const Array<u32, 6u> counts(1u, 65u, 127u, 128u, 513u, 8193u);
+    const Array<u32, 10u> counts(1u, 65u, 127u, 128u, 256u, 383u, 384u, 385u, 513u, 8193u);
     for(const u32 count : counts){
         particles.resize(count);
         for(u32 i = 0u; i < count; ++i){
@@ -295,12 +295,20 @@ void VerifyHostAlphaOrderingMatchesDepthComparator(){
         streams[1u].count = count;
         streams[1u].host = all;
         streams[2u].blend = ParticleBlend::Alpha;
-        for(u32 pass = 0u; pass < 2u; ++pass){
+        for(u32 pass = 0u; pass < 4u; ++pass){
             u32 split = count;
             MatrixSingle projection = MatrixIdentity();
-            if(pass != 0u && count > 1u){
+            if(pass != 0u && count > 1u)
                 split = count / 2u;
+            if(pass == 1u)
                 projection = MatrixPerspectiveFovLH(s_HalfPi, 1.0f, 0.1f, 100.0f);
+            if(pass == 2u){
+                for(u32 i = 0u; i < count; ++i)
+                    particles[i].position.z = bit_cast<f32>(0x3f000000u | (((i * 61u) % 139u) << 9u));
+            }
+            if(pass == 3u){
+                for(u32 i = 0u; i < count; ++i)
+                    particles[i].position.z = bit_cast<f32>(0x3f000000u | ((i * 0x9e3779b9u) & 0x00500481u));
             }
             streams[0u].count = split;
             streams[0u].host = all.subspan(0u, split);

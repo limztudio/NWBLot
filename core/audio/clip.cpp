@@ -3,6 +3,7 @@
 
 
 #include "clip.h"
+#include "samples.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -44,7 +45,9 @@ AudioClip::Data::Data(const u32 rate, const u32 channelCount, const u32 frameCou
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AudioClip::ValidSamples(const Span<const u8> interleaved)noexcept{
+b8 ValidAudioSamples(const Span<const u8> interleaved)noexcept{
+    if(interleaved.size() % sizeof(f32) != 0u)
+        return false;
     constexpr usize s_Bytes = sizeof(SIMDVectorSingle);
     const auto valid = [interleaved](const usize offset, const usize bytes = sizeof(SIMDVectorSingle))noexcept{
         SIMDVectorSingle values = VectorZero();
@@ -81,7 +84,7 @@ Expected<AudioClip, AudioError::Enum> AudioClip::FromFloatBytes(const Span<const
     if(interleaved.size() % stride != 0u || interleaved.size() / stride > Limit<u32>::s_Max)
         return MakeUnexpected(AudioError::InvalidClip);
 
-    if(!ValidSamples(interleaved))
+    if(!ValidAudioSamples(interleaved))
         return MakeUnexpected(AudioError::InvalidClip);
 
     auto result = Allocate(sampleRate, channels, static_cast<u32>(interleaved.size() / stride));

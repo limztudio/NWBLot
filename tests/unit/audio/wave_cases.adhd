@@ -185,6 +185,36 @@ void VerifyAudioWave_FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndAT
     }
 }
 
+void VerifyAudioWave_PackedTwentyFourBitFramesKeepLaneOrderAndOddTails(){
+    const Array<i32, 7u> values = Array<i32, 7u>(-8388608, 8388607, -257, 1193046, -2, 65537, -1);
+    Vector<u8> payload;
+    for(const i32 value : values){
+        const u32 bits = cast<u32>(value);
+        payload.push_back(cast<u8>(bits & 255u));
+        payload.push_back(cast<u8>((bits >> 8u) & 255u));
+        payload.push_back(cast<u8>((bits >> 16u) & 255u));
+    }
+    const Span<u8> input = Span<u8>(payload);
+    for(usize count = 4u; count <= values.size(); ++count){
+        const auto clip = DecodeWaveClip(WaveBytes(1u, 1u, 24u, input.subspan(0u, count * 3u), false));
+        ASSERT_TRUE(clip.has_value());
+        ASSERT_EQ(clip.value().frameCount(), count);
+        for(usize i = 0u; i < count; ++i)
+            EXPECT_EQ(clip.value().samples()[i], cast<f32>(values[i]) / 8388608.0f);
+    }
+    for(usize i = 0u; i < payload.size(); i += 3u)
+        payload[i] = cast<u8>(payload[i] & 240u);
+    Vector<u8> padded = WaveBytes(1u, 1u, 24u, payload, true);
+    padded[48u] = 20u;
+    ASSERT_TRUE(DecodeWaveClip(padded).has_value());
+    const usize first = padded.size() - payload.size() - 1u;
+    for(usize i = 0u; i < payload.size(); i += 3u){
+        padded[first + i] = cast<u8>(payload[i] | 1u);
+        EXPECT_FALSE(DecodeWaveClip(padded).has_value());
+        padded[first + i] = payload[i];
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -195,6 +225,7 @@ NWB_ADHD_GTEST(AudioWave, FinalOddChunkUsesOnlyDeclaredSamples, VerifyAudioWave_
 NWB_ADHD_GTEST(AudioWave, RejectsTruncationFormatMismatchAndUnalignedFrames, VerifyAudioWave_RejectsTruncationFormatMismatchAndUnalignedFrames)
 NWB_ADHD_GTEST(AudioWave, ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample, VerifyAudioWave_ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample)
 NWB_ADHD_GTEST(AudioWave, FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndATail, VerifyAudioWave_FloatValidationRejectsEveryInvalidLaneAcrossFullGroupsAndATail)
+NWB_ADHD_GTEST(AudioWave, PackedTwentyFourBitFramesKeepLaneOrderAndOddTails, VerifyAudioWave_PackedTwentyFourBitFramesKeepLaneOrderAndOddTails)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

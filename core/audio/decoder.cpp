@@ -79,6 +79,8 @@ Expected<usize, AudioError::Enum> AudioDecoderInput::readPcm(const u32 firstFram
 
 
 b8 IAudioDecoder::Normalize(const Span<f32> samples)noexcept{
+    if(ValidAudioSamples(PodArrayBytes(Span<const f32>(samples))))
+        return true;
     return DecodeAudioSamples(samples, [samples](const usize offset, const usize count, SIMDVectorSingle& values)noexcept{
         values = VectorZero();
         FOUNDATION_MEMCPY(&values, sizeof(values), samples.data() + offset, count * sizeof(f32));
@@ -119,7 +121,7 @@ Expected<void, AudioError::Enum> AudioDecoderSlot::readFrames(const u32 firstFra
         return MakeUnexpected(read.error());
     if(*read != frames)
         return MakeUnexpected(AudioError::StreamReadFailed);
-    if(!AudioClip::ValidSamples(PodArrayBytes(Span<const f32>(destination))))
+    if(!ValidAudioSamples(PodArrayBytes(Span<const f32>(destination))))
         return MakeUnexpected(AudioError::InvalidClip);
     return {};
 }

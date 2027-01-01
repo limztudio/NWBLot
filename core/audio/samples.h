@@ -40,6 +40,8 @@ FOUNDATION_INLINE void StoreAudioSamples(const Span<f32> samples, const SIMDVect
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 ValidAudioSamples(Span<const u8> interleaved)noexcept;
+
 template<typename Decode>
 [[nodiscard]] FOUNDATION_INLINE b8 DecodeAudioSamples(const Span<f32> output, const Decode& decode)noexcept{
     usize offset = 0u;

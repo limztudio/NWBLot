@@ -137,26 +137,42 @@ template<usize Width>
         return Read32(bytes, offset);
 }
 
-template<usize Width>
-[[nodiscard]] b8 ConvertInteger(const WaveData& source, const Span<f32> destination)noexcept{
+template<usize Width, b8 Padded>
+[[nodiscard]] b8 DecodeInteger(const WaveData& source, const Span<f32> destination)noexcept{
     constexpr u32 s_Shift = 32u - Width * 8u;
     constexpr u32 s_Bias = Width == 1u ? 0x80u : 0u;
     const u32 paddingMask = (1u << source.format.paddingBits) - 1u;
     const SIMDVectorSingle scale = VectorReplicate(0x1p-31f);
     return DecodeAudioSamples(destination, [&](const usize index, const usize count, SIMDVectorSingle& decoded)noexcept{
         Array<i32, 4u> lanes{};
-        u32 bits = 0u;
-        for(usize lane = 0u; lane < count; ++lane){
-            const u32 raw = SampleBits<Width>(source.samples, (index + lane) * Width);
-            bits |= raw;
-            lanes[lane] = BitCast<i32>((raw ^ s_Bias) << s_Shift);
+        if(Width == 3u && !Padded && count == 4u){
+            const usize start = index * Width;
+            lanes[0u] = BitCast<i32>(Read32(source.samples, start) << 8u);
+            lanes[1u] = BitCast<i32>(Read32(source.samples, start + 3u) << 8u);
+            lanes[2u] = BitCast<i32>(Read32(source.samples, start + 6u) << 8u);
+            lanes[3u] = BitCast<i32>(Read32(source.samples, start + 8u) & 0xffffff00u);
         }
-        if((bits & paddingMask) != 0u)
-            return false;
+        else{
+            u32 bits = 0u;
+            for(usize lane = 0u; lane < count; ++lane){
+                const u32 raw = SampleBits<Width>(source.samples, (index + lane) * Width);
+                bits |= raw;
+                lanes[lane] = BitCast<i32>((raw ^ s_Bias) << s_Shift);
+            }
+            if(Padded && (bits & paddingMask) != 0u)
+                return false;
+        }
         const SIMDVectorSingle values = VectorSet(static_cast<f32>(lanes[0]), static_cast<f32>(lanes[1]), static_cast<f32>(lanes[2]), static_cast<f32>(lanes[3]));
         decoded = VectorMultiply(values, scale);
         return true;
     });
+}
+
+template<usize Width>
+[[nodiscard]] b8 ConvertInteger(const WaveData& source, const Span<f32> destination)noexcept{
+    if(source.format.paddingBits)
+        return DecodeInteger<Width, true>(source, destination);
+    return DecodeInteger<Width, false>(source, destination);
 }
 
 

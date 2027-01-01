@@ -135,16 +135,18 @@ Expected<GpuTaskId> BuildParticleSmoke(
     }
     GpuGraphComputeBatch batch(pass);
     u32 offset = 0u;
-    for(const ParticleDrawStream stream : streams){
-        if(stream.blend != ParticleBlend::Smoke)
+    usize i = 0u;
+    while(i < streams.size()){
+        if(streams[i].blend != ParticleBlend::Smoke){
+            ++i;
             continue;
-        if(stream.buffer.valid()){
-            if(!GpuGraphDispatch(batch, NwbSmokeGather, stream.count, offset, stream.smokeDensity, stream.instances, frame.puffs.span()))
-                return MakeUnexpected(Failure());
         }
-        else if(!GpuGraphDispatch(batch, NwbSmokeGather, stream.count, offset, stream.smokeDensity, stream.host, frame.puffs.span()))
+        const f32 density = streams[i].smokeDensity;
+        const GpuSpan<Particle> input = NextParticleInput(streams, i, pass);
+        const u32 length = cast<u32>(input.size());
+        if(!input.valid() || !GpuGraphDispatch(batch, NwbSmokeGather, length, offset, density, input, frame.puffs.span()))
             return MakeUnexpected(Failure());
-        offset += stream.count;
+        offset += length;
     }
     for(u32 first = 0u; first < count; first += s_SmokePuffsPerBatch){
         const u32 work = Min(count - first, s_SmokePuffsPerBatch);

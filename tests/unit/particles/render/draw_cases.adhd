@@ -287,27 +287,35 @@ void VerifyIndexedMeshesShareGeometryAndRespectDepth(){
 void VerifyBillboardGroupsRespectDrawBoundaries(){
     ParticleMesh mesh;
     Array<Particle, 2u> sprites;
-    Array<ParticleDrawStream, s_ParticleDrawStreamLimit + 1u> streams;
+    Array<ParticleDrawStream, s_ParticleUploadStreamLimit + 1u> streams;
     for(mut ParticleDrawStream stream : streams){
         stream.count = 2u;
         stream.host = Span<Particle>(sprites);
     }
     const Span<ParticleDrawStream> source(streams);
-    Array<Span<Particle>, s_ParticleDrawStreamLimit> parts;
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), s_ParticleDrawStreamLimit);
+    Array<Span<Particle>, s_ParticleUploadStreamLimit> parts;
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), s_ParticleUploadStreamLimit);
     streams[3u].blend = ParticleBlend::Alpha;
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 3u);
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 3u);
     streams[2u].blend = ParticleBlend::Smoke;
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 2u);
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 2u);
     streams[1u].trailSegments = 1u;
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 0u);
     streams[1u].trailSegments = 0u;
     streams[1u].mesh = Optional<mut ParticleMesh>(mesh);
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 0u);
     streams[1u].mesh.reset();
     streams[1u].count = 3u;
-    EXPECT_EQ(GatherParticleBillboardSpans(source, parts), 0u);
-    EXPECT_EQ(GatherParticleBillboardSpans(source.subspan(0u, 1u), parts), 0u);
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 0u);
+    EXPECT_EQ(GatherParticleHostSpans(source.subspan(0u, 1u), parts), 0u);
+    streams[1u].count = 2u;
+    streams[0u].blend = ParticleBlend::Smoke;
+    streams[1u].blend = ParticleBlend::Smoke;
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 3u);
+    streams[2u].smokeDensity = 0.25f;
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 2u);
+    streams[0u].smokeDensity = 0.5f;
+    EXPECT_EQ(GatherParticleHostSpans(source, parts), 0u);
 }
 
 void VerifyHostAlphaOrderingMatchesDepthComparator(){
@@ -356,12 +364,9 @@ void VerifyHostAlphaOrderingMatchesDepthComparator(){
             usize active = streams.size();
             if(split == count)
                 active = 2u;
-            const Span<Particle> source = SortParticleBillboards(Span<ParticleDrawStream>(streams.data(), active), projection, count, frame);
-            ASSERT_EQ(source.size(), count);
+            SortParticleBillboards(Span<ParticleDrawStream>(streams.data(), active), projection, count, frame);
             ASSERT_EQ(frame.order.size(), count);
-            if(split == count){
-                EXPECT_TRUE(SameAddress(source[0u], all[0u]));
-            }
+            EXPECT_TRUE(frame.host.empty());
             reference.clear();
             for(u32 i = 0u; i < count; ++i)
                 reference.push_back(NwbParticleDepthKey(VectorSingle(all[i].position, 1.0f), projection, i));
@@ -369,7 +374,12 @@ void VerifyHostAlphaOrderingMatchesDepthComparator(){
             for(u32 i = 0u; i < count; ++i){
                 ASSERT_EQ(frame.order[i].index, reference[i].index);
                 ASSERT_EQ(frame.order[i].depth, reference[i].depth);
-                ASSERT_EQ(source[i].id, count - i);
+                if(i < split){
+                    ASSERT_EQ(streams[0u].host[i].id, count - i);
+                }
+                else{
+                    ASSERT_EQ(streams[2u].host[i - split].id, count - i);
+                }
                 ASSERT_EQ(all[i].id, count - i);
             }
         }
@@ -427,11 +437,13 @@ void VerifyAlphaUsesOneStableOrderAcrossStreams(){
         GpuKernelPipelineCache kernels(fixture.graphics());
         ASSERT_TRUE(PrepareTestKernelCache(kernels, device, shaders));
         ParticleAlphaFrame alpha;
+        CheckSortedBillboards(false, 17u, 2u, fixture.graphics(), cache, kernels, alpha);
         CheckSortedBillboards(false, 67u, 2u, fixture.graphics(), cache, kernels, alpha);
         CheckSortedBillboards(true, 67u, 2u, fixture.graphics(), cache, kernels, alpha);
         CheckSortedBillboards(true, 2u * s_ParticleSortTile + 1u, 0u, fixture.graphics(), cache, kernels, alpha);
         CheckSortedBillboards(true, 4u * s_ParticleSortTile + 13u, 17u, fixture.graphics(), cache, kernels, alpha);
         CheckSortedBillboards(false, s_ParticleAlphaDeviceThreshold, 0u, fixture.graphics(), cache, kernels, alpha);
+        CheckSortedBillboards(false, s_ParticleAlphaDeviceThreshold, 123u, fixture.graphics(), cache, kernels, alpha);
     }
     EXPECT_EQ(logger.errorCount(), 0u);
 }

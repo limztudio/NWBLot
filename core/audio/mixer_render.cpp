@@ -44,7 +44,6 @@ void AudioMixer::apply(const Command& command)noexcept{
     if(command.operation != AudioMixerOperation::Play && voice.generation != command.generation)
         return;
 
-    m_selectedCount = s_NoSlot;
     switch(command.operation){
     case AudioMixerOperation::Play:{
         const u16 victim = m_slots[index].replaces;
@@ -60,24 +59,34 @@ void AudioMixer::apply(const Command& command)noexcept{
             lane.set(command.acoustics ? lane.initial : AudioAcousticMix{}, true);
         }
         const AudioClip& clip = m_slots[index].clip;
+        const SIMDVectorSingle gains = AudioVoice::ChannelGains(command.volume, command.pan, command.spatial);
+        const u32 rate = clip.sampleRate();
         voice = {
             .samples = clip.samples(),
             .generation = command.generation,
             .position = command.argument * AudioVoice::s_FrameUnits,
+            .step = AudioVoice::PlaybackStep(rate, command.pitch),
             .length = clip.frameCount() * AudioVoice::s_FrameUnits,
-            .sampleRate = clip.sampleRate(),
+            .sampleRate = rate,
             .channels = static_cast<u8>(clip.channels()),
             .bus = command.bus,
             .priority = command.priority,
+            .spatial = command.spatial,
             .looping = command.looping,
             .paused = command.paused,
+            .pitch = command.pitch,
+            .left = VectorGetX(gains),
+            .right = VectorGetY(gains),
         };
-        [[fallthrough]];
+        break;
     }
     case AudioMixerOperation::Mix:
-    case AudioMixerOperation::Automate:
-        voice.setMix(command.volume, command.pan, command.pitch, command.spatial, command.operation == AudioMixerOperation::Automate, command.argument, m_slots[index].scheduled);
+    case AudioMixerOperation::Automate:{
+        const b8 gainsChanged = voice.setMix(command.volume, command.pan, command.pitch, command.spatial, command.operation == AudioMixerOperation::Automate, command.argument, m_slots[index].scheduled);
+        if(!gainsChanged)
+            return;
         break;
+    }
     case AudioMixerOperation::Start: m_slots[index].scheduled = false; break;
     case AudioMixerOperation::Stop: retire(index); break;
     case AudioMixerOperation::Pause: voice.paused = true; break;
@@ -85,19 +94,20 @@ void AudioMixer::apply(const Command& command)noexcept{
     case AudioMixerOperation::Acoustics:
         m_acousticsActive = true;
         m_acoustics.voices[index].set({ command.volume, command.pan }, m_slots[index].scheduled || voice.paused);
-        break;
+        return;
     case AudioMixerOperation::Seek:
         if(m_acousticsActive)
             m_acoustics.voices[index].filtering = false;
         voice.position = command.argument * AudioVoice::s_FrameUnits;
         if(m_slots[index].stream != s_NoStream)
             m_streams.m_lanes[m_slots[index].stream].seek(command.argument);
-        break;
-    case AudioMixerOperation::Looping: voice.looping = command.argument != 0u; break;
+        return;
+    case AudioMixerOperation::Looping: voice.looping = command.argument != 0u; return;
     case AudioMixerOperation::Priority: voice.priority = static_cast<u8>(command.argument); break;
-    case AudioMixerOperation::Route: voice.bus = static_cast<u8>(command.argument); break;
+    case AudioMixerOperation::Route: voice.bus = static_cast<u8>(command.argument); return;
     default: break;
     }
+    m_selectedCount = s_NoSlot;
 }
 
 void AudioMixer::receive(const Command& command, const u64 frame)noexcept{
@@ -239,15 +249,36 @@ b8 AudioMixer::outranks(const u16 a, const u16 b)const noexcept{
     return first.generation < second.generation;
 }
 
+b8 AudioMixer::refreshStream(const u16 index, const AudioStreamLane& lane)noexcept NWB_AUDIO_NONBLOCKING{
+    AudioVoice& voice = m_voices[index];
+    voice.streamFrames = m_slots[index].streamReady.load(MemoryOrder::acquire) ? lane.availableFrames() : AudioStreamLane::s_PendingBuffer;
+    if(voice.streamFrames == AudioStreamLane::s_PendingBuffer || !voice.streamFrames || lane.m_error.load(MemoryOrder::acquire) != AudioError::None)
+        return false;
+    if(voice.streamFrames < 2u && voice.position % AudioVoice::s_FrameUnits && (voice.looping || voice.length - voice.position > AudioVoice::s_FrameUnits))
+        return false;
+    return true;
+}
+
 void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
+    static_assert(AudioStreamingPool::s_MaxStreams <= sizeof(m_rankedStreams) * 8u);
     if(m_selectedCount != s_NoSlot){
         u32 i = 0u;
         while(i < m_selectedCount && !m_slots[m_selection[i]].cancelled.load(MemoryOrder::acquire))
             ++i;
-        if(i == m_selectedCount)
-            return;
+        if(i == m_selectedCount){
+            u64 pending = m_rankedStreams;
+            while(pending){
+                const AudioStreamLane& lane = m_streams.m_lanes[CountTrailingZeros(pending)];
+                if(refreshStream(lane.m_rankedVoice, lane) != lane.m_rankedReady)
+                    break;
+                pending &= pending - 1u;
+            }
+            if(!pending)
+                return;
+        }
     }
 
+    m_rankedStreams = 0u;
     b8 stable = true;
     u32 count = 0u;
     for(auto voices = m_live.cursor(); voices.advance();){
@@ -258,12 +289,14 @@ void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
         if(slot.scheduled || slot.cancelled.load(MemoryOrder::acquire))
             continue;
         if(slot.stream != s_NoStream){
-            stable = false;
-            const AudioStreamLane& stream = m_streams.m_lanes[slot.stream];
-            voice.streamFrames = slot.streamReady.load(MemoryOrder::acquire) ? stream.availableFrames() : AudioStreamLane::s_PendingBuffer;
-            if(voice.streamFrames == AudioStreamLane::s_PendingBuffer || !voice.streamFrames || stream.m_error.load(MemoryOrder::acquire) != AudioError::None)
-                continue;
-            if(voice.streamFrames < 2u && voice.position % AudioVoice::s_FrameUnits && (voice.looping || voice.length - voice.position > AudioVoice::s_FrameUnits))
+            const u64 bit = 1ull << slot.stream;
+            if(m_rankedStreams & bit)
+                stable = false;
+            m_rankedStreams |= bit;
+            AudioStreamLane& lane = m_streams.m_lanes[slot.stream];
+            lane.m_rankedVoice = i;
+            lane.m_rankedReady = refreshStream(i, lane);
+            if(!lane.m_rankedReady)
                 continue;
         }
         if(voice.paused || (voice.gain == 0.0f && slot.gainAction == s_NoAction))
@@ -380,7 +413,7 @@ void AudioMixer::mix(const Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING{
     if(m_diagnostics.m_active)
         m_diagnostics.m_active->peakTimeline = Max(m_diagnostics.m_active->peakTimeline, m_timeline.count);
     for(u64 i = begin; i != end; ++i)
-        receive(m_commands[i % m_commandCapacity], firstFrame);
+        receive(m_commands[commandIndex(i)], firstFrame);
     if(begin != end)
         m_consumed.store(end, MemoryOrder::release);
 

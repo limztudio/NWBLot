@@ -135,6 +135,8 @@ private:
     const IAudioStreamSource* m_source = nullptr;
     Name m_path;
     u16 m_owner = Limit<u16>::s_Max;
+    u16 m_rankedVoice = Limit<u16>::s_Max;
+    b8 m_rankedReady = false;
     Reservation m_waiting;
     u32 m_capacity = 0u;
     u32 m_prebuffer = 0u;
@@ -158,6 +160,10 @@ private:
 
 class AudioStreamingPool final : NoCopy{
     friend class AudioMixer;
+
+
+private:
+    static constexpr u32 s_MaxStreams = 64u;
 
 
 private:

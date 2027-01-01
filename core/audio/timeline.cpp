@@ -238,7 +238,7 @@ Expected<void, AudioError::Enum> AudioMixer::scheduleGains(const Span<const Audi
             .volume = change.gain,
         };
         action.order.store(AllocateServiceIdentity(), MemoryOrder::relaxed);
-        m_commands[(write + i) % m_commandCapacity] = { .argument = free[i], .operation = AudioMixerOperation::Schedule };
+        m_commands[commandIndex(write + i)] = { .argument = free[i], .operation = AudioMixerOperation::Schedule };
     }
     m_timeline.next = (free[count - 1u] + 1u) % m_timeline.capacity;
     m_published.store(write + count, MemoryOrder::release);

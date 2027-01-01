@@ -154,6 +154,10 @@ FOUNDATION_INLINE void MixSpan(AudioVoice& voice, const Span<const f32> source, 
             MixFour<Channels, Spatial>(source.subspan(i * Channels), output.subspan(i * s_AudioChannels, 8u), next.first, next.second);
         }
     }
+    for(; i + 7u < frames; i += 8u){
+        for(usize j = 0u; j < 8u; j += 4u)
+            MixFour<Channels, Spatial>(source.subspan((i + j) * Channels), output.subspan((i + j) * s_AudioChannels, 8u), scale, scale);
+    }
     for(; i + 3u < frames; i += 4u)
         MixFour<Channels, Spatial>(source.subspan(i * Channels), output.subspan(i * s_AudioChannels, 8u), scale, scale);
     if(i + 1u < frames){
@@ -394,14 +398,7 @@ b8 AudioResampleCache::match(const u64 increment, const u64 start, const u32 fra
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u64 AudioVoice::PlaybackStep(const u32 sampleRate, const f32 pitch)noexcept NWB_AUDIO_NONBLOCKING{
-    if(!IsFinite(pitch) || pitch <= 0.0f)
-        return 0u;
-    const f64 units = static_cast<f64>(sampleRate) * static_cast<f64>(pitch) * 0x1p16;
-    return units >= 1.0 && units < 0x1p64 ? static_cast<u64>(units + 0.5) : 0u;
-}
-
-void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, const b8 pointSource, const b8 automate, const u32 frames, const b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING{
+b8 AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, const b8 pointSource, const b8 automate, const u32 frames, const b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING{
     const b8 immediate = automate && frames == 0u;
     if(immediate || pitch != nextPitch){
         startPitch = currentPitch();
@@ -410,19 +407,12 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
         pitchRemaining = pitchFrames;
         step = PlaybackStep(sampleRate, pitch);
     }
-    else if(step == 0u && sampleRate)
-        step = PlaybackStep(sampleRate, pitch);
 
-    SIMDVectorSingle balance = VectorSubtract(s_SIMDOne, VectorSet(pan, -pan, pan, -pan));
-    if(pointSource)
-        balance = VectorSqrt(VectorMultiply(balance, VectorReplicate(0.5f)));
-    else
-        balance = VectorMin(s_SIMDOne, balance);
-    const SIMDVectorSingle gains = VectorMultiply(balance, VectorReplicate(volume));
+    const SIMDVectorSingle gains = ChannelGains(volume, pan, pointSource);
     const f32 nextLeft = VectorGetX(gains);
     const f32 nextRight = VectorGetY(gains);
     if(!immediate && spatial == pointSource && left == nextLeft && right == nextRight)
-        return;
+        return false;
     u32 duration = 0u;
     if(automate)
         duration = frames;
@@ -449,6 +439,7 @@ void AudioVoice::setMix(const f32 volume, const f32 pan, const f32 nextPitch, co
     left = nextLeft;
     right = nextRight;
     spatial = pointSource;
+    return true;
 }
 
 void AudioVoice::skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING{

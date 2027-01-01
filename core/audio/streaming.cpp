@@ -25,7 +25,6 @@ namespace __hidden_audio_streaming{
 
 
 inline constexpr Name s_Arena("core/audio/streaming");
-inline constexpr u32 s_MaxStreams = 64u;
 inline constexpr u32 s_MaxBufferFrames = 1u << 20u;
 
 
@@ -257,7 +256,7 @@ void AudioStreamLane::seek(const u32 frame)noexcept NWB_AUDIO_NONBLOCKING{
 
 
 usize AudioStreamingPool::RequiredBytes(const AudioStreamingConfig& config){
-    if(config.maxStreams == 0u || config.maxStreams > __hidden_audio_streaming::s_MaxStreams)
+    if(config.maxStreams == 0u || config.maxStreams > s_MaxStreams)
         return 0u;
     if(config.bufferFrames < 2u || config.bufferFrames > __hidden_audio_streaming::s_MaxBufferFrames || config.prebufferFrames > config.bufferFrames)
         return 0u;

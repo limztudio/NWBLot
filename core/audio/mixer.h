@@ -335,6 +335,10 @@ private:
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueMix(AudioVoiceHandle handle, const MixSettings& settings, AudioMixerOperation::Enum operation, u32 frames)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueue(AudioVoiceHandle handle, AudioMixerOperation::Enum operation, u32 argument = 0u, u64 time = 0u)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> enqueueBus(AudioMixerOperation::Enum operation, u32 bus, f32 gain, u64 time = 0u)noexcept;
+    [[nodiscard]] u32 commandIndex(const u64 position)const noexcept{
+        const u32 mask = m_commandCapacity - 1u;
+        return (m_commandCapacity & mask) == 0u ? static_cast<u32>(position) & mask : static_cast<u32>(position % m_commandCapacity);
+    }
     [[nodiscard]] b8 queueFull(u32 count = 1u)noexcept;
     [[nodiscard]] AudioVoiceHandle publishVoice(const Admission& admission, const AudioVoiceParams& params, Command command)noexcept;
     [[nodiscard]] Expected<void, AudioError::Enum> submit(const Command& command, u64 time)noexcept;
@@ -348,6 +352,7 @@ private:
     [[nodiscard]] b8 applyGain(u16 action, u64 frame)noexcept;
     void dispatch(u64 frame)noexcept;
     [[nodiscard]] b8 outranks(u16 a, u16 b)const noexcept;
+    [[nodiscard]] b8 refreshStream(u16 index, const AudioStreamLane& lane)noexcept NWB_AUDIO_NONBLOCKING;
     void selectVoices()noexcept NWB_AUDIO_NONBLOCKING;
     void mixRange(Span<f32> interleaved, u64 frame)noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> interleaved)noexcept NWB_AUDIO_NONBLOCKING;
@@ -379,6 +384,7 @@ private:
     alignas(64) Atomic<u64> m_renderHead{ 0u };
     Atomic<Retirements> m_retirements{ Retirements{} };
     VoiceSet m_live;
+    u64 m_rankedStreams = 0u;
     u16 m_selectedCount = s_NoSlot;
     alignas(64) Atomic<u64> m_published{ 0u };
     alignas(64) Atomic<u64> m_consumed{ 0u };

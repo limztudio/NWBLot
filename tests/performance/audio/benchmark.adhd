@@ -52,6 +52,7 @@ class Scenario{
     public u32 limit = 0u;
     public u32 clipFrames = s_SourceFrames;
     public u32 ringFrames = 4099u;
+    public u32 streams;
     public u32 pitchFrames = 0u;
 
 
@@ -61,6 +62,10 @@ class Scenario{
         this.voices = voices;
         this.channels = channels;
         this.sampleRate = rate;
+        u32 streamCount = 0u;
+        if(mode == Workload::Stream)
+            streamCount = voices;
+        this.streams = streamCount;
     }
 }
 
@@ -94,7 +99,7 @@ class AudioWorkload{
             return false;
         if(spec.mode == Workload::Stream){
             AudioStreamingConfig streaming;
-            streaming.maxStreams = spec.voices;
+            streaming.maxStreams = spec.streams;
             streaming.bufferFrames = spec.ringFrames;
             streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
             if(!mixer.prepareStreaming(streaming).has_value())
@@ -171,7 +176,7 @@ class AudioWorkload{
                 params.acoustics.occlusion = 0.65f;
                 params.acoustics.reverb = 0.25f;
             }
-            if(spec.mode == Workload::Stream){
+            if(i < spec.streams){
                 const auto started = mixer.playStream(source, Name("benchmark/loop"), params);
                 if(!started.has_value())
                     return false;
@@ -304,7 +309,7 @@ b8 Measure(const Scenario spec){
     }
 
     if(spec.mode == Workload::Stream){
-        for(u32 i = 0u; i < spec.voices; ++i){
+        for(u32 i = 0u; i < spec.streams; ++i){
             const auto state = bench.renderer.mixer().streamSnapshot(bench.voices[i]);
             if(!state.has_value() || !state.value().ready || state.value().starvedFrames != 0u || state.value().error != AudioError::None)
                 return false;
@@ -357,7 +362,12 @@ i32 RunConsole(const ConsoleArguments args){
     Scenario streamLong("streamLong", Workload::Stream, 8u, 2u, s_AudioSampleRate);
     streamLong.ringFrames = 2048u;
 
-    const Array<Scenario, 39u> cases = Array<Scenario, 39u>(
+    Scenario mixedStreams("mixedStreams", Workload::Stream, 512u, 2u, s_AudioSampleRate);
+    mixedStreams.capacity = mixedStreams.voices;
+    mixedStreams.streams = 8u;
+    mixedStreams.limit = 32u;
+
+    const Array<Scenario, 40u> cases = Array<Scenario, 40u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -382,7 +392,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("limiterQuiet", Workload::LimiterQuiet, 1u, 2u, s_AudioSampleRate),
         Scenario("snapshot", Workload::Snapshot, s_AudioMaxBuses, 2u, s_AudioSampleRate),
         Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
-        pitch, shortPitch, limitedPitch, streamPitch, streamLong,
+        pitch, shortPitch, limitedPitch, streamPitch, streamLong, mixedStreams,
         Scenario("streamMono", Workload::Stream, 8u, 1u, s_AudioSampleRate),
         sparse, limited, churn, burst, collect, fragmented, tiny, shortLoop, dense
     );

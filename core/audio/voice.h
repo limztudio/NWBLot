@@ -88,9 +88,26 @@ struct AudioVoice{
     u32 streamFrames = 0u;
 
 
-    [[nodiscard]] static u64 PlaybackStep(u32 sampleRate, f32 pitch)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] static u64 PlaybackStep(const u32 sampleRate, const f32 pitch)noexcept NWB_AUDIO_NONBLOCKING{
+        if(pitch == 1.0f)
+            return static_cast<u64>(sampleRate) << 16u;
+        if(!IsFinite(pitch) || pitch <= 0.0f)
+            return 0u;
+        const f64 units = static_cast<f64>(sampleRate) * static_cast<f64>(pitch) * 0x1p16;
+        return units >= 1.0 && units < 0x1p64 ? static_cast<u64>(units + 0.5) : 0u;
+    }
+
+    [[nodiscard]] static SIMDVectorSingle ChannelGains(const f32 volume, const f32 pan, const b8 pointSource)noexcept NWB_AUDIO_NONBLOCKING{
+        SIMDVectorSingle balance = VectorSubtract(s_SIMDOne, VectorSet(pan, -pan, pan, -pan));
+        if(pointSource)
+            balance = VectorSqrt(VectorMultiply(balance, VectorReplicate(0.5f)));
+        else
+            balance = VectorMin(s_SIMDOne, balance);
+        return VectorMultiply(balance, VectorReplicate(volume));
+    }
+
     [[nodiscard]] u32 sourceFrame()const noexcept{ return static_cast<u32>(position / s_FrameUnits); }
-    void setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] b8 setMix(f32 volume, f32 pan, f32 nextPitch, b8 pointSource, b8 automate, u32 frames, b8 scheduled)noexcept NWB_AUDIO_NONBLOCKING;
     void skip(u32 frames)noexcept NWB_AUDIO_NONBLOCKING;
     void mix(Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache)noexcept NWB_AUDIO_NONBLOCKING;
     [[nodiscard]] AudioVoiceState::Enum mix(AudioStreamLane& stream, Span<f32> output, AudioGainRamp envelope, AudioResampleCache& cache, AudioMixerReport* report)noexcept NWB_AUDIO_NONBLOCKING;

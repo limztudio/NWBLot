@@ -1431,6 +1431,66 @@ void VerifyAudioStreaming_CachedStereoLoopPreservesPhaseAcrossOverlappingRingCop
     EXPECT_EQ(mixer.streamSnapshot(voice.value()).value().starvedFrames, 0ul);
 }
 
+void VerifyAudioStreaming_FullLaneMaskYieldsAndRestoresTheRenderSlotOnFractionalStarvation(){
+    CpuTaskScheduler tasks(0u);
+    const Array<f32, 4u> pcm = Array<f32, 4u>(0.125f, 0.25f, 0.375f, 0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    StreamingFixture source(clip.value());
+    AudioRenderer renderer;
+    AudioMixerConfig config;
+    config.maxVoices = 65u;
+    config.commandCapacity = 65u;
+    config.maxRenderedVoices = 1u;
+    config.memoryBudgetBytes = AudioRendererRequiredMixerBytes(config);
+    ASSERT_TRUE(renderer.start(config).has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    AudioStreamingConfig streaming;
+    streaming.bufferFrames = 2u;
+    streaming.maxStreams = 64u;
+    streaming.memoryBudgetBytes = AudioMixerRequiredStreamingBytes(streaming);
+    ASSERT_TRUE(mixer.prepareStreaming(streaming).has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    params.pan = -1.0f;
+    params.priority = 100u;
+    const auto resident = mixer.play(clip.value(), params);
+    ASSERT_TRUE(resident.has_value());
+    params.pan = 1.0f;
+    params.pitch = 0.5f;
+    params.priority = 1u;
+    AudioVoiceHandle last;
+    for(u32 i = 0u; i < streaming.maxStreams; ++i){
+        if(i + 1u == streaming.maxStreams)
+            params.priority = 200u;
+        const auto stream = mixer.playStream(source, s_StreamPath, params);
+        ASSERT_TRUE(stream.has_value());
+        last = stream.value();
+    }
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 64u);
+    Array<f32, 2u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    for(u32 i = 0u; i < 3u; ++i){
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        EXPECT_EQ(output[0u], 0.0f);
+        EXPECT_EQ(output[1u], 0.125f + cast<f32>(i) * 0.0625f);
+    }
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.5f);
+    EXPECT_EQ(output[1u], 0.0f);
+    EXPECT_EQ(mixer.snapshot(last).value().state, AudioVoiceState::Virtual);
+    EXPECT_EQ(mixer.streamSnapshot(last).value().starvedFrames, 1ul);
+    ASSERT_TRUE(mixer.setBusGain(1u, 0.5f).has_value());
+    ASSERT_TRUE(mixer.setBus(last, 1u).has_value());
+    ASSERT_TRUE(mixer.setPitch(last, 1.0f).has_value());
+    ASSERT_EQ(mixer.serviceStreams(tasks).value(), 64u);
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[0u], 0.0f);
+    EXPECT_EQ(output[1u], 0.15625f);
+    EXPECT_EQ(mixer.snapshot(resident.value()).value().state, AudioVoiceState::Virtual);
+    EXPECT_EQ(mixer.snapshot(last).value().state, AudioVoiceState::Playing);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1463,6 +1523,7 @@ NWB_ADHD_GTEST(AudioStreaming, RecyclingAHighStreamSlotAsResidentNeverRefillsIts
 NWB_ADHD_GTEST(AudioStreaming, MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining, VerifyAudioStreaming_MutedStreamFinishesAnOddPitchRampAcrossTheRingSeamBeforeRejoining)
 NWB_ADHD_GTEST(AudioStreaming, FullyBufferedLoopSurvivesDrainedRefillsAndInvalidatesOnSeek, VerifyAudioStreaming_FullyBufferedLoopSurvivesDrainedRefillsAndInvalidatesOnSeek)
 NWB_ADHD_GTEST(AudioStreaming, CachedStereoLoopPreservesPhaseAcrossOverlappingRingCopies, VerifyAudioStreaming_CachedStereoLoopPreservesPhaseAcrossOverlappingRingCopies)
+NWB_ADHD_GTEST(AudioStreaming, FullLaneMaskYieldsAndRestoresTheRenderSlotOnFractionalStarvation, VerifyAudioStreaming_FullLaneMaskYieldsAndRestoresTheRenderSlotOnFractionalStarvation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -685,7 +685,7 @@ AudioVoiceHandle AudioMixer::publishVoice(const Admission& admission, const Audi
 
 void AudioMixer::publish(const Command& command)noexcept{
     const u64 write = m_published.load(MemoryOrder::relaxed);
-    m_commands[write % m_commandCapacity] = command;
+    m_commands[commandIndex(write)] = command;
     m_published.store(write + 1u, MemoryOrder::release);
 }
 

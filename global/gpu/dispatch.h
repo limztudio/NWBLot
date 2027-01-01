@@ -112,6 +112,11 @@ namespace GpuSpanDetail{
             }
             else if constexpr(requires{ resource.texels; })
                 return From(resource.texels);
+            else if constexpr(requires{ resource.gpuSpan(); resource.allocatedCpuStorage(); }){
+                LaunchStorage storage = From(resource.gpuSpan());
+                storage.host = From(resource.allocatedCpuStorage()).host;
+                return storage;
+            }
             else if constexpr(requires{ resource.readCpu(); }){
                 LaunchStorage storage = From(resource.readCpu());
                 if constexpr(requires{ resource.gpuSpan(); })

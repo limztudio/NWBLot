@@ -502,6 +502,84 @@ NWB_ADHD_GTEST(EcsGraphics, ForeignScopeCannotCommitPendingBatch, VerifyForeignS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void CheckDeferredSnapshot(const GpuOwnedDualBuffer<u32> buffer, const Span<u32> expected){
+    const borrow Vector<u32> data = buffer.acquireCpuRead();
+    ASSERT_EQ(data.size(), expected.size());
+    for(usize i = 0u; i < data.size(); ++i)
+        EXPECT_EQ(data[i], expected[i]);
+}
+
+void VerifyOwnedOutputDefersCpuStorage(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        GpuKernelPipelineCache cache(graphics);
+        CompiledTestShaderLibrary shaders("gpu_auto_dispatch_cases");
+        ASSERT_TRUE(PrepareTestKernelCache(cache, device, shaders));
+        GpuGraphComputeScope scope(graphics, cache, "unit.batch.deferred");
+        GpuOwnedDualBuffer<u32> output;
+        const Name label = "unit.deferred.output";
+        ASSERT_TRUE(output.resizeForOverwrite(device, 65u, label));
+        ASSERT_TRUE(output.valid());
+        EXPECT_FALSE(output.empty());
+        EXPECT_EQ(output.size(), 65u);
+        EXPECT_EQ(output.pendingUploadBytes(), 65u * size_of<u32>());
+        EXPECT_TRUE(output.allocatedCpuStorage().empty());
+        const GpuSpan<u32> alias = output.gpuSpan();
+        EXPECT_FALSE(GpuGraphDispatch(scope, CopyDualValues, 65u, alias, output).has_value());
+        EXPECT_FALSE(scope.applyPendingWriteBacks());
+        Vector<u32> input(65u, 0u);
+        for(u32 i = 0u; i < 65u; ++i)
+            input[i] = i + 19u;
+        {
+            GpuGraphComputeBatch abandoned(scope.prepareBatch());
+            ASSERT_TRUE(GpuGraphDispatch(abandoned, CopyDualValues, 65u, input, output));
+            EXPECT_TRUE(output.isGraphPending());
+            EXPECT_FALSE(output.resizeForOverwrite(device, 67u, label));
+        }
+        EXPECT_FALSE(output.isGraphPending());
+        EXPECT_TRUE(output.allocatedCpuStorage().empty());
+        ASSERT_TRUE(GpuGraphDispatch(scope, CopyDualValues, 65u, input, output).has_value());
+        EXPECT_TRUE(output.allocatedCpuStorage().empty());
+        ASSERT_TRUE(scope.flushAsync());
+        ASSERT_TRUE(scope.waitIdle());
+        EXPECT_TRUE(output.isGpuDirty());
+        EXPECT_EQ(output.pendingUploadBytes(), 0u);
+        EXPECT_TRUE(output.allocatedCpuStorage().empty());
+        CheckDeferredSnapshot(output, Span<u32>(input));
+        ASSERT_TRUE(output.resize(device, 67u, label));
+        ASSERT_EQ(output.readCpu().size(), 67u);
+        for(u32 i = 0u; i < 65u; ++i)
+            EXPECT_EQ(output.readCpu()[i], input[i]);
+        output.release(device.getDescriptorHeap());
+        EXPECT_TRUE(output.empty());
+
+        GpuOwnedDualBuffer<u32> small;
+        ASSERT_TRUE(small.resizeForOverwrite(device, 4u, label));
+        ASSERT_TRUE(small.canRunCpu());
+        EXPECT_TRUE(small.allocatedCpuStorage().empty());
+        ASSERT_TRUE(GpuDispatchAuto(scope, AutoDispatchAddKernel, 4u, small, 7u).has_value());
+        ASSERT_TRUE(scope.flushAsync());
+        ASSERT_TRUE(scope.waitIdle());
+        ASSERT_TRUE(small.syncFromGpu());
+        ASSERT_EQ(small.readCpu().size(), 4u);
+        for(const u32 value : small.readCpu())
+            EXPECT_EQ(value, 7u);
+        small.release(device.getDescriptorHeap());
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, OwnedOutputDefersCpuStorage, VerifyOwnedOutputDefersCpuStorage)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyDirectReadbackResetsAfterSubmission(){
     CapturingLogger logger;
     const LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);

@@ -36,6 +36,7 @@ enum<u8> Workload{
     Reverb,
     Filter,
     Limiter,
+    LimiterQuiet,
     Meters,
     Churn,
     Collect,
@@ -111,7 +112,7 @@ class AudioWorkload{
             if(!mixer.setGraph(graph).has_value())
                 return false;
         }
-        if(spec.mode == Workload::Delay || spec.mode == Workload::Reverb || spec.mode == Workload::Filter || spec.mode == Workload::Limiter){
+        if(spec.mode == Workload::Delay || spec.mode == Workload::Reverb || spec.mode == Workload::Filter || spec.mode == Workload::Limiter || spec.mode == Workload::LimiterQuiet){
             Array<AudioEffectDesc, 1u> effects;
             if(spec.mode == Workload::Delay)
                 effects[0u].set<AudioDelay>(AudioDelayParams());
@@ -121,7 +122,8 @@ class AudioWorkload{
                 effects[0u].set<AudioLowPass>(AudioFilterParams());
             else{
                 AudioLimiterParams limiter;
-                limiter.ceiling = 0.025f;
+                if(spec.mode == Workload::Limiter)
+                    limiter.ceiling = 0.025f;
                 effects[0u].set<AudioLimiter>(limiter);
             }
             AudioDspGraph graph;
@@ -355,7 +357,7 @@ i32 RunConsole(const ConsoleArguments args){
     Scenario streamLong("streamLong", Workload::Stream, 8u, 2u, s_AudioSampleRate);
     streamLong.ringFrames = 2048u;
 
-    const Array<Scenario, 37u> cases = Array<Scenario, 37u>(
+    const Array<Scenario, 38u> cases = Array<Scenario, 38u>(
         Scenario("idle", Workload::Resident, 0u, 1u, s_AudioSampleRate),
         Scenario("single", Workload::Resident, 1u, 2u, s_AudioSampleRate),
         Scenario("mono", Workload::Resident, 64u, 1u, s_AudioSampleRate),
@@ -376,6 +378,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("reverb", Workload::Reverb, 1u, 2u, s_AudioSampleRate),
         Scenario("filter", Workload::Filter, 1u, 2u, s_AudioSampleRate),
         Scenario("limiter", Workload::Limiter, 1u, 2u, s_AudioSampleRate),
+        Scenario("limiterQuiet", Workload::LimiterQuiet, 1u, 2u, s_AudioSampleRate),
         Scenario("snapshot", Workload::Snapshot, s_AudioMaxBuses, 2u, s_AudioSampleRate),
         Scenario("meters", Workload::Meters, 8u, 2u, s_AudioSampleRate),
         pitch, shortPitch, limitedPitch, streamPitch, streamLong,

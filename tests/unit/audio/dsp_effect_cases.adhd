@@ -322,6 +322,46 @@ void VerifyAudioDspEffects_DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames()
     }
 }
 
+void VerifyAudioDspEffects_ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseAndRingWraps(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    AudioReverbParams room;
+    room.wet = 0.25f;
+    room.feedback = 0.75f;
+    AudioLimiterParams limiter;
+    limiter.ceiling = 0.375f;
+    limiter.releaseMs = 8.0f;
+    Array<AudioEffectDesc, 2u> effects;
+    effects[0u].set<AudioReverb>(room);
+    effects[1u].set<AudioLimiter>(limiter);
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    Array<f32, 530u> pcm;
+    for(usize i = 0u; i < pcm.size(); ++i)
+        pcm[i] = cast<f32>(i % 13u) / 32.0f - 0.1875f;
+    pcm[73u] = -1.0f;
+    pcm[506u] = 0.875f;
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    ASSERT_TRUE(renderer.mixer().play(clip.value(), params).has_value());
+    Array<f32, 8194u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    ASSERT_TRUE(renderer.render(samples).has_value());
+    EXPECT_EQ(output[73u], -limiter.ceiling);
+    renderer.reset();
+    ASSERT_TRUE(renderer.mixer().play(clip.value(), params).has_value());
+    Array<f32, 2u> pair;
+    mut Span<f32> frame(pair.data(), pair.size());
+    for(usize i = 0u; i < output.size(); i += s_AudioChannels){
+        ASSERT_TRUE(renderer.render(frame).has_value());
+        ASSERT_EQ(output[i], pair[0u]);
+        ASSERT_EQ(output[i + 1u], pair[1u]);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -333,6 +373,7 @@ NWB_ADHD_GTEST(AudioDspEffects, ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlo
 NWB_ADHD_GTEST(AudioDspEffects, LimiterLinksChannelsAndReleasesAcrossRenderCalls, VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls)
 NWB_ADHD_GTEST(AudioDspEffects, IrregularPartitionsMatchOneRenderWithAFullHistoryPool, VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool)
 NWB_ADHD_GTEST(AudioDspEffects, DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames, VerifyAudioDspEffects_DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames)
+NWB_ADHD_GTEST(AudioDspEffects, ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseAndRingWraps, VerifyAudioDspEffects_ReverbAndLimiterMatchSingleFramesThroughPeaksReleaseAndRingWraps)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

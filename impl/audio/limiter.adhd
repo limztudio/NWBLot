@@ -33,7 +33,19 @@ class AudioLimiter : IAudioEffect{
         const VectorDouble release = VectorDouble(this.m_release);
         const VectorDouble unity = VectorDouble(1.0);
         VectorDouble gain = VectorDouble(this.m_gain);
-        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
+        usize first = 0u;
+        if(samples.size() >= 16u && this.m_gain == 1.0){
+            while(first + 8u <= samples.size()){
+                const VectorSingle a = VectorSingle(samples[first], samples[first + 1u], samples[first + 2u], samples[first + 3u]);
+                const VectorSingle b = VectorSingle(samples[first + 4u], samples[first + 5u], samples[first + 6u], samples[first + 7u]);
+                if(!Vector4LessOrEqual(Max(Abs(a), Abs(b)), ceiling))
+                    break;
+                first += 8u;
+            }
+            if(first == samples.size())
+                return;
+        }
+        for(usize i = first; i < samples.size(); i += s_AudioChannels){
             const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
             const VectorSingle levels = Abs(input);
             const f32 peak = Max(levels, VectorSingle(levels.yxwz)).x;

@@ -74,9 +74,9 @@ class Bounce : IParticleResponse<f32, Landing>{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EntityID CreateParticleObstacle(mut World world, const b8 sensor){
+EntityID CreateParticleObstacle(mut World world, const b8 sensor, const f32 x){
     Entity entity = world.createEntity();
-    entity.addComponent<TransformComponent>();
+    entity.addComponent<TransformComponent>().position = f32x4(x, 0.0f, 0.0f, 1.0f);
     entity.addComponent<RigidBodyComponent>().type = BodyType::Static;
     mut ColliderComponent collider = entity.addComponent<ColliderComponent>();
     collider.primaryShape.shapeType = ShapeType::Sphere;
@@ -107,7 +107,7 @@ void VerifyParticleCastsKeepHitOrderAcrossQueryBatches(){
     EcsTestWorld test;
     test.world.addSystem<PhysicsSystem>(test.world);
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
-    const EntityID sphere = CreateParticleObstacle(test.world, false);
+    const EntityID sphere = CreateParticleObstacle(test.world, false, 0.0f);
     ParticleCollisionSettings query;
     ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
     ASSERT_TRUE(test.world.tick(0.016f).has_value());
@@ -150,10 +150,24 @@ void VerifyParticleCastsKeepHitOrderAcrossQueryBatches(){
     EXPECT_EQ(live[5u].position.y, 2.0f);
 }
 
+void CheckParticleContact<Hit>(const ParticleContact contact, const Hit expected){
+    EXPECT_EQ(contact.hit, expected.hit.hit);
+    EXPECT_EQ(contact.entity, expected.entity);
+    EXPECT_FLOAT_EQ(contact.fraction, expected.hit.fraction);
+    if(!contact.hit || !expected.hit.hit)
+        return;
+    const f32x4 expectedPoint = expected.hit.point;
+    const f32x4 expectedNormal = expected.hit.normal;
+    const VectorSingle point = VectorSingle(contact.point, 0.0f) - VectorSingle(expectedPoint);
+    const VectorSingle normal = VectorSingle(contact.normal, 0.0f) - VectorSingle(expectedNormal);
+    EXPECT_LT(LengthSq(point.xyz), 1.0e-8f);
+    EXPECT_LT(LengthSq(normal.xyz), 1.0e-6f);
+}
+
 void VerifyBatchedParticleContactsMatchScalarQueries(){
     EcsTestWorld test;
     mut PhysicsSystem physics = test.world.addSystem<PhysicsSystem>(test.world);
-    const EntityID target = CreateParticleObstacle(test.world, false);
+    const EntityID target = CreateParticleObstacle(test.world, false, 0.0f);
     ASSERT_TRUE(test.world.tick(0.016f).has_value());
     ParticleCollisionSettings settings;
     ParticlePhysicsQuery rays(settings, ShapeProxy());
@@ -169,20 +183,30 @@ void VerifyBatchedParticleContactsMatchScalarQueries(){
         if(i % 17u == 0u)
             paths[i].end = paths[i].start;
     }
+    paths[1u].start = f32x3u(-2.0f, 0.0f, 0.0f);
+    paths[1u].end = f32x3u(5.0f, 0.0f, 0.0f);
+    paths[2u].start = paths[1u].end;
+    paths[2u].end = paths[1u].start;
+    paths[3u].start.x = 3.0f;
+    paths[3u].end.x = 3.0f;
     Vector<ParticleContact> contacts;
-    for(u32 pass = 0u; pass < 4u; ++pass){
+    for(u32 pass = 0u; pass < 5u; ++pass){
         if(pass == 1u){
             test.world.destroyEntity(target);
             ASSERT_TRUE(test.world.tick(0.016f).has_value());
         }
         if(pass == 2u){
-            CreateParticleObstacle(test.world, false);
-            CreateParticleObstacle(test.world, false);
+            CreateParticleObstacle(test.world, false, 0.0f);
+            CreateParticleObstacle(test.world, false, 3.0f);
             ASSERT_TRUE(test.world.tick(0.016f).has_value());
         }
         if(pass == 3u){
-            for(usize i = 2u; i <= s_ParticleBoundLimit; ++i)
-                CreateParticleObstacle(test.world, false);
+            CreateParticleObstacle(test.world, false, 0.0f);
+            ASSERT_TRUE(test.world.tick(0.016f).has_value());
+        }
+        if(pass == 4u){
+            for(usize i = 3u; i <= s_ParticleBoundLimit; ++i)
+                CreateParticleObstacle(test.world, false, 0.0f);
             ASSERT_TRUE(test.world.tick(0.016f).has_value());
         }
         for(u32 sweep = 0u; sweep < 2u; ++sweep){
@@ -195,6 +219,11 @@ void VerifyBatchedParticleContactsMatchScalarQueries(){
             else{
                 ASSERT_TRUE(sweeps.trace(test.world, Span<ParticleTravel>(paths), results));
             }
+            if(pass == 2u){
+                ASSERT_TRUE(contacts[1u].hit && contacts[2u].hit && contacts[3u].hit);
+                EXPECT_NE(contacts[1u].entity, contacts[2u].entity);
+                EXPECT_EQ(contacts[2u].entity, contacts[3u].entity);
+            }
             for(usize i = 0u; i < paths.size(); ++i){
                 if(i % 17u == 0u){
                     EXPECT_FALSE(contacts[i].hit);
@@ -206,19 +235,13 @@ void VerifyBatchedParticleContactsMatchScalarQueries(){
                     RayCastInput ray;
                     ray.origin = f32x4(start);
                     ray.translation = f32x4(delta);
-                    const EcsRayCastHit hit = physics.rayCastClosest(ray);
-                    EXPECT_EQ(contacts[i].hit, hit.hit.hit);
-                    EXPECT_EQ(contacts[i].entity, hit.entity);
-                    EXPECT_FLOAT_EQ(contacts[i].fraction, hit.hit.fraction);
+                    CheckParticleContact<EcsRayCastHit>(contacts[i], physics.rayCastClosest(ray));
                 }
                 else{
                     ShapeCastInput input;
                     input.originTransform.position = f32x4(start);
                     input.translation = f32x4(delta);
-                    const EcsShapeCastHit hit = physics.shapeCastClosest(probe, input);
-                    EXPECT_EQ(contacts[i].hit, hit.hit.hit);
-                    EXPECT_EQ(contacts[i].entity, hit.entity);
-                    EXPECT_FLOAT_EQ(contacts[i].fraction, hit.hit.fraction);
+                    CheckParticleContact<EcsShapeCastHit>(contacts[i], physics.shapeCastClosest(probe, input));
                 }
             }
         }
@@ -232,7 +255,7 @@ void VerifySweptSphereBouncesBeforeItsCenterReachesTheSurface(){
     EcsTestWorld test;
     test.world.addSystem<PhysicsSystem>(test.world);
     mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
-    const EntityID sphere = CreateParticleObstacle(test.world, false);
+    const EntityID sphere = CreateParticleObstacle(test.world, false, 0.0f);
     ParticleCollisionSettings settings;
     settings.radius = 0.25f;
     ASSERT_TRUE(RegisterPhysicsParticles<f32, Landing, Falling, Bounce>(s_Sweep, settings, test.world));
@@ -265,7 +288,7 @@ void VerifyFilteredSensorHitSurvivesFinalStep(){
     ParticleCollisionSettings query;
     EXPECT_FALSE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
     test.world.addSystem<PhysicsSystem>(test.world);
-    const EntityID sensor = CreateParticleObstacle(test.world, true);
+    const EntityID sensor = CreateParticleObstacle(test.world, true, 0.0f);
     query.radius = -0.1f;
     EXPECT_FALSE(RegisterPhysicsParticles<f32, Landing, Falling, StopOnHit>(s_Ray, query, test.world));
     query.radius = 0.0f;

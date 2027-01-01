@@ -83,11 +83,12 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
             }
             if(this.m_lanes.empty())
                 continue;
+            const b8 useCandidates = boxCount != 0u && this.hasDisjointBounds(boxCount);
             const Span<u32> candidates(this.m_shapeIndices.data(), boxCount);
             if(sweep){
                 const Span<ShapeCastInput> inputs(this.m_casts.data(), this.m_lanes.size());
                 const ShapeProxyView probe = MakeShapeProxyView(this.m_sphere);
-                if(boxCount == 1u)
+                if(useCandidates)
                     simulation.shapeCastBatchInCandidates(probe, inputs, candidates, this.m_sweepHits);
                 else
                     simulation.shapeCastBatch(probe, inputs, this.m_sweepHits);
@@ -96,7 +97,7 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
             }
             else{
                 const Span<RayCastInput> inputs(this.m_rays.data(), this.m_lanes.size());
-                if(boxCount == 1u)
+                if(useCandidates)
                     simulation.rayCastBatchInCandidates(inputs, candidates, this.m_rayHits);
                 else
                     simulation.rayCastBatch(inputs, this.m_rayHits);
@@ -142,6 +143,18 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
         return count;
     }
 
+    private b8 hasDisjointBounds(const usize count)const{
+        for(usize i = 1u; i < count; ++i){
+            const VectorSingle low(this.m_boxes[i].lowerBound);
+            const VectorSingle high(this.m_boxes[i].upperBound);
+            for(usize j = 0u; j < i; ++j){
+                if(AabbOverlapsValues(low, high, VectorSingle(this.m_boxes[j].lowerBound), VectorSingle(this.m_boxes[j].upperBound)))
+                    return false;
+            }
+        }
+        return true;
+    }
+
     private b8 intersects(const VectorSingle start, const VectorSingle finish, const usize count)const{
         const VectorSingle low = Min(start, finish);
         const VectorSingle high = Max(start, finish);
@@ -155,8 +168,8 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
     private b8 record<Hit>(const World world, const PhysicsSystem physics, const Span<Hit> results, mut Span<ParticleContact> contacts)const{
         if(results.size() != this.m_lanes.size())
             return false;
-        ShapeId previous;
-        EntityID owner = s_InvalidEntityId;
+        Array<ShapeId, s_ParticleBoundLimit> shapes;
+        Array<EntityID, s_ParticleBoundLimit> owners;
         for(usize i = 0u; i < results.size(); ++i){
             const borrow Hit result = results[i];
             if(!result.hit)
@@ -174,9 +187,11 @@ class ParticlePhysicsQuery : IParticleQuery, NoCopy{
             contact.point = f32x3u(point);
             contact.normal = f32x3u(normal * Rsqrt(squared));
             contact.fraction = fraction;
-            if(!(previous == result.shapeId)){
-                previous = result.shapeId;
-                owner = physics.entityForShape(previous);
+            const usize key = cast<usize>(result.shapeId.index) % s_ParticleBoundLimit;
+            mut EntityID owner = owners[key];
+            if(!(shapes[key] == result.shapeId)){
+                shapes[key] = result.shapeId;
+                owner = physics.entityForShape(result.shapeId);
                 if(owner.valid() && !world.alive(owner))
                     owner = s_InvalidEntityId;
             }

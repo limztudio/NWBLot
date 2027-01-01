@@ -177,7 +177,9 @@ The [component codec](../impl/assets_particles/runtime.adhd) stores only these s
 
 ## Automatic execution and event timing
 
-The [batch drivers](../impl/particles/batch.adhd) pass the same authored kernel to the generated CPU runner and `GpuDispatchAuto`. Fresh batches below 2,048 updates use the serial CPU runner. Larger batches use the parallel CPU runner until they qualify for automatic dispatch.
+The [batch drivers](../impl/particles/batch.adhd) use the same ADHD spawn and update functions on both processors. On the CPU, each worker locates its first group once and walks the following groups in order. A single contiguous group can update its particles and state in place when all slots survive unchanged. Births, compaction and interactive responses use separate output buffers. Trails always read the previous step.
+
+The CPU splits ordinary updates across workers from 8,192 particles. Straight births and trails can split from 4,096. Cone births, interactive programs and batches containing several groups can split from 2,048. The thresholds below determine when a fresh batch can enter `GpuDispatchAuto`.
 
 | Work in one program | Automatic dispatch starts at |
 | --- | --- |

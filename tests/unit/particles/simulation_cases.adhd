@@ -6,6 +6,8 @@
 
 #include <tests/common/gtest_macros.adhd>
 
+#include <impl/particles/batch.adhd>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -72,6 +74,85 @@ void VerifyMotionSurvivesSlotChangeWithoutRespawning(){
     EXPECT_EQ(nextStates[0u], 4.0f);
 }
 
+void VerifyHostParticleRangesMatchKernel(){
+    ParticleBatchPlan plan;
+    plan.work = s_ParticleParallelSpawnOrTrailWork + 1u;
+    plan.survivors = plan.work;
+    plan.trailSegments = 3u;
+    plan.groups.resize(1u);
+    plan.groups[0u].source = 0u;
+    ParticleCpuBuffers<ImpactState, Shake> buffers;
+    buffers.current.resize(plan.work);
+    buffers.states.resize(plan.work);
+    buffers.trailSegments = 2u;
+    buffers.trailStride = plan.work;
+    buffers.trail.resize(2u * plan.work);
+    for(u32 i = 0u; i < plan.work; ++i){
+        buffers.current[i].id = 17u + i;
+        buffers.current[i].position.y = cast<f32>(i);
+        buffers.states[i].velocity.y = cast<f32>(i % 9u);
+        buffers.trail[i].y = -cast<f32>(i);
+        buffers.trail[i + plan.work].y = -1.0f;
+    }
+    ParticleEventDriver<ImpactState, Shake, Impact> driver;
+    for(u32 pass = 0u; pass < 3u; ++pass){
+        if(pass == 1u){
+            --plan.work;
+            --plan.survivors;
+        }
+        if(pass == 2u){
+            plan.groups[0u].destination = u32.max;
+            NwbParticleGroup live;
+            live.first = 129u;
+            live.source = live.first;
+            plan.groups.push_back(live);
+            NwbParticleGroup birth;
+            birth.first = plan.work;
+            birth.firstId = 9000u;
+            birth.destination = plan.work - live.first;
+            birth.speed = 8.0f;
+            plan.groups.push_back(birth);
+            plan.work += 33u;
+            plan.survivors = plan.work - live.first;
+        }
+        const NwbParticleTrailLayout layout = MakeParticleTrailLayout(plan.trailSegments, buffers.trailSegments, 1u, buffers.trailStride);
+        Vector<Particle> expected;
+        Vector<ImpactState> states;
+        Vector<Shake> events;
+        Vector<u32> counts;
+        Vector<f32x3u> trail;
+        expected.resize(plan.survivors);
+        states.resize(plan.survivors);
+        events.resize(plan.work);
+        counts.resize(plan.work);
+        trail.resize(plan.survivors * plan.trailSegments);
+        GpuRunCpu(NwbParticleTrailStep<ImpactState, Shake, Impact>, plan.work, 0.125f, plan.groups, buffers.current, buffers.states, expected, states, events, counts, layout, buffers.trail, trail);
+        buffers.prepare(plan, plan.work, false);
+        EXPECT_EQ(buffers.inPlace, pass == 0u);
+        driver.runCpu(plan, 0.125f, buffers);
+        buffers.commit(plan.trailSegments);
+        ASSERT_EQ(buffers.current.size(), expected.size());
+        ASSERT_EQ(buffers.states.size(), states.size());
+        ASSERT_EQ(buffers.trail.size(), trail.size());
+        ASSERT_EQ(buffers.counts, counts);
+        for(u32 i = 0u; i < plan.work; ++i){
+            if(counts[i] != 0u){
+                ASSERT_EQ(buffers.payloads[i].id, events[i].id);
+                ASSERT_EQ(buffers.payloads[i].strength, events[i].strength);
+            }
+        }
+        for(u32 i = 0u; i < plan.survivors; ++i){
+            ASSERT_EQ(buffers.current[i].id, expected[i].id);
+            ASSERT_EQ(buffers.current[i].step, expected[i].step);
+            ASSERT_EQ(buffers.current[i].normalizedAge, expected[i].normalizedAge);
+            ASSERT_EQ(buffers.current[i].position.y, expected[i].position.y);
+            ASSERT_EQ(buffers.states[i].velocity.y, states[i].velocity.y);
+        }
+        for(usize i = 0u; i < trail.size(); ++i)
+            ASSERT_EQ(buffers.trail[i].y, trail[i].y);
+    }
+}
+
 void VerifySecondEmissionCannotOverwriteFirst(){
     Array<NwbParticleGroup, 1u> groups;
     groups[0u].firstId = 42u;
@@ -95,6 +176,7 @@ NWB_ADHD_GTEST(Particles, ParticleRandomKeepsStreamValues, VerifyParticleRandomK
 NWB_ADHD_GTEST(Particles, StraightBirthUsesRotatedEmitterAxis, VerifyStraightBirthUsesRotatedEmitterAxis)
 NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
 NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)
+NWB_ADHD_GTEST(Particles, HostParticleRangesMatchKernel, VerifyHostParticleRangesMatchKernel)
 NWB_ADHD_GTEST(Particles, SecondEmissionCannotOverwriteFirst, VerifySecondEmissionCannotOverwriteFirst)
 
 

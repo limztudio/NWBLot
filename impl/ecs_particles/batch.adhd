@@ -152,7 +152,7 @@ class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch, NoCo
         }
         if(!this.detach())
             return false;
-        this.m_cpu.prepare(plan, plan.survivors, eventSlots);
+        this.m_cpu.prepare(plan, eventSlots, false);
         this.m_driver.runCpu(plan, dt, this.m_cpu);
         this.m_cpu.commit(plan.trailSegments);
         stats.cpuParticles += plan.work;

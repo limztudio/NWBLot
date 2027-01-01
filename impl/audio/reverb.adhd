@@ -53,9 +53,9 @@ class AudioReverb : IAudioEffect{
         for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
             const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
             const VectorSingle delayed = this.readTaps(history);
-            state = StableReverbState(VectorMultiplyAdd(state, damping, delayed * direct));
+            state = StableAudioHistory(VectorMultiplyAdd(state, damping, delayed * direct));
             const VectorSingle injection = VectorSingle(input.xyyx) * halfGain;
-            this.writeTaps(StableReverbState(VectorMultiplyAdd(ReverbHadamard(state), gain, injection)), history);
+            this.writeTaps(StableAudioHistory(VectorMultiplyAdd(ReverbHadamard(state), gain, injection)), history);
 
             const VectorSingle reflected = (delayed + VectorSingle(delayed.zwxy)) * halfGain;
             const VectorSingle mixed = VectorMultiplyAdd(reflected, wet, input * dry);
@@ -92,11 +92,6 @@ class AudioReverb : IAudioEffect{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-VectorSingle StableReverbState(const VectorSingle values){
-    const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
-    return VectorSelect(VectorSingle(0.0f), Min(limit, Max(-limit, values)), VectorGreater(Abs(values), VectorSingle(s_AudioHistoryFloor)));
-}
 
 VectorSingle ReverbHadamard(const VectorSingle taps){
     const VectorSingle pairs = VectorMultiplyAdd(VectorSingle(taps.yyww), VectorSingle(1.0f, -1.0f, 1.0f, -1.0f), VectorSingle(taps.xxzz));

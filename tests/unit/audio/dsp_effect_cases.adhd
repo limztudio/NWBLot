@@ -283,6 +283,45 @@ void VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool
     }
 }
 
+void VerifyAudioDspEffects_DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames(){
+    const Array<f32, 2u> pcm = Array<f32, 2u>(0.75f, -0.5f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 2u);
+    ASSERT_TRUE(clip.has_value());
+    const Array<u32, 4u> lengths = Array<u32, 4u>(1u, 2u, 3u, 33u);
+    for(usize i = 0u; i < lengths.size(); ++i){
+        AudioRenderer renderer;
+        ASSERT_TRUE(renderer.start().has_value());
+        AudioDelayParams delay;
+        delay.delayFrames = lengths[i];
+        delay.feedback = 0.5f;
+        Array<AudioEffectDesc, 1u> effects;
+        effects[0u].set<AudioDelay>(delay);
+        AudioDspGraph graph;
+        graph.effects = Span<AudioEffectDesc>(effects);
+        ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+        ASSERT_TRUE(renderer.mixer().play(clip.value()).has_value());
+        Array<f32, 78u> output;
+        const usize frames = Min<usize>(39u, lengths[i] * 4u + 1u);
+        mut Span<f32> samples(output.data(), frames * s_AudioChannels);
+        f32 level = 1.0f;
+        for(u32 block = 0u; block < 4u; ++block){
+            ASSERT_TRUE(renderer.render(samples).has_value());
+            for(usize j = 0u; j < samples.size(); j += s_AudioChannels){
+                const usize frame = (samples.size() * block + j) / s_AudioChannels;
+                if(frame > 0u && frame % lengths[i] == 0u){
+                    ASSERT_EQ(output[j], pcm[0u] * level);
+                    ASSERT_EQ(output[j + 1u], pcm[1u] * level);
+                    level *= delay.feedback;
+                }
+                else{
+                    ASSERT_EQ(output[j], 0.0f);
+                    ASSERT_EQ(output[j + 1u], 0.0f);
+                }
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -293,6 +332,7 @@ NWB_ADHD_GTEST(AudioDspEffects, DelaySendAndFeedbackAdvanceThroughMuteWithoutAct
 NWB_ADHD_GTEST(AudioDspEffects, ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBoundaries, VerifyAudioDspEffects_ReverbUsesDampedFeedbackAndFreshHistoryAcrossBlockBoundaries)
 NWB_ADHD_GTEST(AudioDspEffects, LimiterLinksChannelsAndReleasesAcrossRenderCalls, VerifyAudioDspEffects_LimiterLinksChannelsAndReleasesAcrossRenderCalls)
 NWB_ADHD_GTEST(AudioDspEffects, IrregularPartitionsMatchOneRenderWithAFullHistoryPool, VerifyAudioDspEffects_IrregularPartitionsMatchOneRenderWithAFullHistoryPool)
+NWB_ADHD_GTEST(AudioDspEffects, DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames, VerifyAudioDspEffects_DelayFeedbackIsIdenticalAcrossPairedAndSingleFrames)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -25,6 +25,23 @@ class ProjectOffset : IAudioEffect{
     }
 }
 
+class ProjectHistoryBatch : IAudioEffect{
+    public Expected<u32, AudioError> prepare()override{ return 66u; }
+
+    public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
+        if(samples.size() != 4u)
+            return;
+        history.write(63u, 0.25f);
+        history.writeFour(63u, VectorSingle(0.75f));
+        const VectorSingle previous = history.readFour(62u) + history.readFour(u32.max);
+        history.writeFour(62u, VectorSingle(0.125f, 0.375f, -0.25f, -0.5f));
+        samples[0u] = previous.x;
+        samples[1u] = previous.y;
+        samples[2u] = previous.z;
+        samples[3u] = previous.w;
+    }
+}
+
 class NonFiniteProcessor : IAudioEffect{
     public void process(mut Span<f32> samples, mut AudioEffectHistory history)override{
         for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
@@ -173,6 +190,31 @@ void VerifyAudioProjectEffect_FailedPreparationAndAlternatingPlansNeverLeakShare
     EXPECT_EQ(output[1u], 0.75f);
 }
 
+void VerifyAudioProjectEffect_BatchHistoryHonorsValidityAcrossWordBoundariesAndReset(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    Array<AudioEffectDesc, 1u> effects;
+    effects[0u].set<ProjectHistoryBatch>();
+    AudioDspGraph graph;
+    graph.effects = Span<AudioEffectDesc>(effects);
+    ASSERT_TRUE(renderer.mixer().setGraph(graph).has_value());
+    Array<f32, 4u> output;
+    mut Span<f32> samples(output.data(), output.size());
+    for(u32 pass = 0u; pass < 2u; ++pass){
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        EXPECT_EQ(output[0u], 0.0f);
+        EXPECT_EQ(output[1u], 0.25f);
+        EXPECT_EQ(output[2u], 0.0f);
+        EXPECT_EQ(output[3u], 0.0f);
+        ASSERT_TRUE(renderer.render(samples).has_value());
+        EXPECT_EQ(output[0u], 0.125f);
+        EXPECT_EQ(output[1u], 0.25f);
+        EXPECT_EQ(output[2u], -0.25f);
+        EXPECT_EQ(output[3u], -0.5f);
+        renderer.reset();
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -181,6 +223,7 @@ NWB_ADHD_GTEST(AudioProjectEffect, InstancesOwnTheirSettingsAndSeparateUnaligned
 NWB_ADHD_GTEST(AudioProjectEffect, PostFaderProcessorsFollowTheGainEvenIfDeclaredFirst, VerifyAudioProjectEffect_PostFaderProcessorsFollowTheGainEvenIfDeclaredFirst)
 NWB_ADHD_GTEST(AudioProjectEffect, NonFiniteProcessorOutputCannotSilenceOtherBuses, VerifyAudioProjectEffect_NonFiniteProcessorOutputCannotSilenceOtherBuses)
 NWB_ADHD_GTEST(AudioProjectEffect, FailedPreparationAndAlternatingPlansNeverLeakSharedHistory, VerifyAudioProjectEffect_FailedPreparationAndAlternatingPlansNeverLeakSharedHistory)
+NWB_ADHD_GTEST(AudioProjectEffect, BatchHistoryHonorsValidityAcrossWordBoundariesAndReset, VerifyAudioProjectEffect_BatchHistoryHonorsValidityAcrossWordBoundariesAndReset)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

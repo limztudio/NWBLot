@@ -35,21 +35,55 @@ class AudioDelay : IAudioEffect{
         const VectorSingle gain = VectorSingle(this.m_params.feedback);
         const VectorSingle wet = VectorSingle(this.m_params.wet);
         const VectorSingle dry = VectorSingle(1.0f) - wet;
-        const VectorSingle limit = VectorSingle(s_AudioHistoryLimit);
-        for(usize i = 0u; i < samples.size(); i += s_AudioChannels){
-            const VectorSingle input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
-            const VectorSingle echo = VectorSingle(history.read(this.m_cursor), history.read(this.m_cursor + 1u), 0.0f, 0.0f);
-            const VectorSingle next = Min(limit, Max(-limit, VectorMultiplyAdd(echo, gain, input)));
-            const VectorSingle stored = VectorSelect(VectorSingle(0.0f), next, VectorGreater(Abs(next), VectorSingle(s_AudioHistoryFloor)));
-            history.write(this.m_cursor, stored.x);
-            history.write(this.m_cursor + 1u, stored.y);
+        if(history.size() == s_AudioChannels){
+            VectorSingle echo = VectorSingle(history.read(0u), history.read(1u), 0.0f, 0.0f);
+            for(usize frame = 0u; frame < samples.size(); frame += s_AudioChannels){
+                const VectorSingle input = VectorSingle(samples[frame], samples[frame + 1u], 0.0f, 0.0f);
+                const VectorSingle mixed = VectorMultiplyAdd(echo, wet, input * dry);
+                echo = StableAudioHistory(VectorMultiplyAdd(echo, gain, input));
+                samples[frame] = mixed.x;
+                samples[frame + 1u] = mixed.y;
+            }
+            history.write(0u, echo.x);
+            history.write(1u, echo.y);
+            return;
+        }
+
+        u32 cursor = this.m_cursor;
+        usize i = 0u;
+        while(i < samples.size()){
+            const b8 pair = history.size() - cursor >= 4u && i + 4u <= samples.size();
+            VectorSingle input = VectorSingle(0.0f);
+            VectorSingle echo = VectorSingle(0.0f);
+            if(pair){
+                input = VectorSingle(samples[i], samples[i + 1u], samples[i + 2u], samples[i + 3u]);
+                echo = history.readFour(cursor);
+            }
+            else{
+                input = VectorSingle(samples[i], samples[i + 1u], 0.0f, 0.0f);
+                echo = VectorSingle(history.read(cursor), history.read(cursor + 1u), 0.0f, 0.0f);
+            }
+            const VectorSingle stored = StableAudioHistory(VectorMultiplyAdd(echo, gain, input));
             const VectorSingle mixed = VectorMultiplyAdd(echo, wet, input * dry);
             samples[i] = mixed.x;
             samples[i + 1u] = mixed.y;
-            this.m_cursor += s_AudioChannels;
-            if(this.m_cursor == history.size())
-                this.m_cursor = 0u;
+            if(pair){
+                history.writeFour(cursor, stored);
+                samples[i + 2u] = mixed.z;
+                samples[i + 3u] = mixed.w;
+                i += 4u;
+                cursor += 4u;
+            }
+            else{
+                history.write(cursor, stored.x);
+                history.write(cursor + 1u, stored.y);
+                i += s_AudioChannels;
+                cursor += s_AudioChannels;
+            }
+            if(cursor == history.size())
+                cursor = 0u;
         }
+        this.m_cursor = cursor;
     }
 }
 

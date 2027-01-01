@@ -804,7 +804,7 @@ The same descriptor accepts `set<MyProcessor>()` for a default constructor or a 
 | `reset()` | Optional. Runs on the control thread after successful preparation and on offline reset. Rewind cursors and clear local state. History starts empty automatically. |
 | `process(samples, history)` | Required. Runs in place on the rendering thread with 1 to 256 interleaved stereo frames. Process the entire span, including short blocks. No allocation, locks, waits, task submission, logging or I/O. Clang checks the inherited nonblocking contract where supported. |
 
-Use `history.size()`, `history.read(index)` and `history.write(index, value)` for state larger than the processor slot. Indexing is local to the insert. Unwritten or out-of-range reads return zero and out-of-range writes are ignored. Processors on the same bus see the preceding processor's output with nonfinite samples silenced. The control thread destroys retired instances when it reuses their plan, resets the renderer or shuts down.
+Use `history.size()`, `history.read(index)` and `history.write(index, value)` for state larger than the processor slot. Indexing is local to the insert. Unwritten or out-of-range reads return zero and out-of-range writes are ignored. `readFour(index)` and `writeFour(index, values)` transfer four consecutive samples as a `VectorSingle`. The full group must fit in the history. An out-of-range group reads as four zeros or leaves the history untouched. Within a valid group each unwritten sample reads as zero. Processors on the same bus see the preceding processor's output with nonfinite samples silenced. The control thread destroys retired instances when it reuses their plan, resets the renderer or shuts down.
 
 ## Profiling and diagnostics
 

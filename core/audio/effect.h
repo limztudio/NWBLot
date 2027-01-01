@@ -5,7 +5,7 @@
 #pragma once
 
 
-#include "types.h"
+#include "samples.h"
 
 #include <global/inplace_function.h>
 #include <global/span.h>
@@ -48,6 +48,38 @@ public:
         const u32 bit = m_offset + index;
         m_samples[index] = value;
         m_written[bit / 64u] |= 1ull << (bit % 64u);
+    }
+
+    [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle readFour(const u32 index)const noexcept NWB_AUDIO_NONBLOCKING{
+        if(index >= m_samples.size() || m_samples.size() - index < 4u)
+            return VectorZero();
+        const u32 bit = m_offset + index;
+        const u32 shift = bit % 64u;
+        u64 mask = m_written[bit / 64u] >> shift;
+        if(shift > 60u)
+            mask |= m_written[bit / 64u + 1u] << (64u - shift);
+        mask &= 15u;
+        if(mask == 15u)
+            return LoadAudioSamples<4u>(m_samples.subspan(index, 4u));
+        if(!mask)
+            return VectorZero();
+        return VectorSet(
+            mask & 1u ? m_samples[index] : 0.0f,
+            mask & 2u ? m_samples[index + 1u] : 0.0f,
+            mask & 4u ? m_samples[index + 2u] : 0.0f,
+            mask & 8u ? m_samples[index + 3u] : 0.0f
+        );
+    }
+
+    void writeFour(const u32 index, const SIMDVectorSingle values)noexcept NWB_AUDIO_NONBLOCKING{
+        if(index >= m_samples.size() || m_samples.size() - index < 4u)
+            return;
+        StoreAudioSamples<4u>(m_samples.subspan(index, 4u), values);
+        const u32 bit = m_offset + index;
+        const u32 shift = bit % 64u;
+        m_written[bit / 64u] |= 15ull << shift;
+        if(shift > 60u)
+            m_written[bit / 64u + 1u] |= 15ull >> (64u - shift);
     }
 
 

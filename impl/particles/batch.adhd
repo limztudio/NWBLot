@@ -26,42 +26,57 @@ const u32 s_ParticleMaxTrailSegments = 32u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ParticleRetirementBlock{
+    public u32 mask = 0u;
+    public u32 before = 0u;
+}
+
+u32 CountRetiredParticlesBefore(const Span<ParticleRetirementBlock> blocks, const u32 slot){
+    const borrow ParticleRetirementBlock block = blocks[slot / 32u];
+    return block.before + CountSetBits(block.mask & ((1u << (slot % 32u)) - 1u));
+}
+
 class ParticleBatchPlan{
     public void beginStep(){
         this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
         this.budgetConfirmed = this.survivors == 0u;
         this.groups.clear();
-        this.retiredBeforeGroup.clear();
+        this.retired.clear();
         this.work = 0u;
         this.survivors = 0u;
     }
 
-    public void combineUpdates(){
-        if(this.groups.size() < 2u)
-            return;
-        usize write = 1u;
-        for(usize i = 1u; i < this.groups.size(); ++i){
-            const borrow NwbParticleGroup previous = this.groups[write - 1u];
-            const borrow NwbParticleGroup next = this.groups[i];
-            if(previous.source != u32.max && next.source != u32.max && previous.lifetime == next.lifetime){
-                const u32 offset = next.first - previous.first;
-                if(previous.source + offset == next.source){
-                    if(previous.destination == u32.max && next.destination == u32.max)
-                        continue;
-                    if(previous.destination != u32.max && previous.destination + offset == next.destination)
-                        continue;
-                }
+    public void appendGroup(const NwbParticleGroup group){
+        if(group.source != u32.max && !this.groups.empty()){
+            const borrow NwbParticleGroup previous = this.groups.back();
+            const u32 offset = group.first - previous.first;
+            if(previous.source != u32.max && previous.lifetime == group.lifetime && previous.source + offset == group.source){
+                if(previous.destination == u32.max && group.destination == u32.max)
+                    return;
+                if(previous.destination != u32.max && previous.destination + offset == group.destination)
+                    return;
             }
-            if(write != i)
-                this.groups[write] = next;
-            ++write;
         }
-        this.groups.resize(write);
+        this.groups.push_back(group);
+    }
+
+    public void retire(const u32 slot){
+        if(this.retired.empty())
+            this.retired.resize(this.survivors / 32u + 1u);
+        this.retired[slot / 32u].mask |= 1u << (slot % 32u);
+    }
+
+    public void finishRetirements(){
+        u32 count = 0u;
+        for(mut ParticleRetirementBlock block : this.retired){
+            block.before = count;
+            count += CountSetBits(block.mask);
+        }
     }
 
 
     public Vector<NwbParticleGroup> groups;
-    public Vector<u32> retiredBeforeGroup;
+    public Vector<ParticleRetirementBlock> retired;
     public u32 trailSegments = 0u;
     public u32 remainingBirths = 0u;
     public u32 work = 0u;

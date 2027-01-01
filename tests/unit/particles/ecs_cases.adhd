@@ -39,6 +39,14 @@ class CullEvenBirths : IParticleResponse<ImpactState, Shake>{
     }
 }
 
+class TrimOnSecondStep : IParticleResponse<f32, NoParticleEvent>{
+    public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut f32 state, mut ParticleEvents<NoParticleEvent> events)const override{
+        if(p.step == 1u && (p.id == 0u || p.id >= 30u))
+            return ParticleAction::Retire;
+        return ParticleAction::Keep;
+    }
+}
+
 class KeepEveryThird : IParticleResponse<f32, NoParticleEvent>{
     public ParticleAction afterStep(const ParticleTravel path, const ParticleContact contact, mut Particle p, mut f32 state, mut ParticleEvents<NoParticleEvent> events)const override{
         if(p.id % 3u != 1u)
@@ -70,9 +78,8 @@ void VerifyUpdateGroupsFollowContiguousRanges(){
             group.lifetime = 2.0f;
         if(i >= 9u)
             group.destination = i - 1u;
-        plan.groups.push_back(group);
+        plan.appendGroup(group);
     }
-    plan.combineUpdates();
     const Array<u32, 8u> expected(0u, 3u, 5u, 7u, 8u, 9u, 10u, 11u);
     ASSERT_EQ(plan.groups.size(), expected.size());
     for(usize i = 0u; i < expected.size(); ++i)
@@ -82,6 +89,58 @@ void VerifyUpdateGroupsFollowContiguousRanges(){
     EXPECT_EQ(plan.groups[3u].source, 10u);
     EXPECT_EQ(plan.groups[4u].lifetime, 2.0f);
     EXPECT_EQ(plan.groups[6u].source, u32.max);
+}
+
+void VerifyRetirementAcrossMergedEmitters(){
+    EcsTestWorld test;
+    mut ParticleSystem system = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(system.registerInteractive<f32, NoParticleEvent, Drift, TrimOnSecondStep>(s_Drift));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle first(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle second(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> a = entity.borrowComponentById<ParticleEmitterComponent>(first.instance);
+    const Optional<mut ParticleEmitterComponent> b = entity.borrowComponentById<ParticleEmitterComponent>(second.instance);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    a.value().program = s_Drift;
+    b.value().program = s_Drift;
+    a.value().capacity = 33u;
+    b.value().capacity = 31u;
+    ASSERT_TRUE(system.burstAt(first, 10u, VectorSingle(100.0f)));
+    ASSERT_TRUE(system.burstAt(first, 5u, VectorSingle(100.0f)));
+    ASSERT_TRUE(system.burstAt(first, 18u, VectorSingle(200.0f)));
+    ASSERT_TRUE(system.burstAt(second, 30u, VectorSingle(300.0f)));
+    Shake shake;
+    shake.id = 17u;
+    ASSERT_TRUE(system.burstAt(second, 1u, VectorSingle(300.0f), shake));
+    ASSERT_TRUE(system.burstAt(second, u32.max, VectorSingle(300.0f)));
+    ASSERT_TRUE(system.burstAt(second, 2u, VectorSingle(300.0f)));
+    shake.id = 42u;
+    ASSERT_TRUE(system.burstAt(second, 1u, VectorSingle(300.0f), shake));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(system.statistics().births, 64u);
+    EXPECT_EQ(system.statistics().rejected, cast<u64>(u32.max) + 3u);
+    EXPECT_EQ(system.statistics().burstMessages, 1u);
+    EXPECT_EQ(a.value().liveCount(), 33u);
+    EXPECT_EQ(b.value().liveCount(), 31u);
+
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(system.statistics().retiredEarly, 6u);
+    EXPECT_EQ(a.value().liveCount(), 29u);
+    EXPECT_EQ(b.value().liveCount(), 29u);
+    ASSERT_EQ(test.world.messageCount<Shake>(), 1u);
+    test.world.consumeMessages<Shake>(lambda[](const Shake event) -> void{ EXPECT_EQ(event.id, 17u); });
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(system.statistics().retiredEarly, 0u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(system.copyParticles(s_Drift, snapshot));
+    ASSERT_EQ(snapshot.size(), 58u);
+    for(u32 i = 0u; i < 29u; ++i){
+        EXPECT_EQ(snapshot[i].id, i + 1u);
+        EXPECT_EQ(snapshot[i].position.x, Select(i < 14u, 100.0f, 200.0f));
+        EXPECT_EQ(snapshot[i + 29u].id, i + 1u);
+        EXPECT_EQ(snapshot[i + 29u].position.x, 300.0f);
+        EXPECT_EQ(snapshot[i + 29u].step, 3u);
+    }
 }
 
 void VerifyInteractiveRetirementPreservesEventsAndNeighborState(){
@@ -724,6 +783,7 @@ void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
 
 
 NWB_ADHD_GTEST(Particles, UpdateGroupsFollowContiguousRanges, VerifyUpdateGroupsFollowContiguousRanges)
+NWB_ADHD_GTEST(Particles, RetirementAcrossMergedEmitters, VerifyRetirementAcrossMergedEmitters)
 NWB_ADHD_GTEST(Particles, InteractiveRetirementPreservesEventsAndNeighborState, VerifyInteractiveRetirementPreservesEventsAndNeighborState)
 NWB_ADHD_GTEST(Particles, InteractiveParallelMotionCompactsStableIds, VerifyInteractiveParallelMotionCompactsStableIds)
 NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)

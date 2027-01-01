@@ -98,7 +98,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     });
     Optional<mut ParticleCompute> compute;
     b8 prepareDevice = prepared;
-    for(mut ParticleBinding binding : this.m_bindings){
+    for(usize index = 0u; index < this.m_bindings.size(); ++index){
+        mut ParticleBinding binding = this.m_bindings[index];
         Optional<mut ParticleCompute> selected;
         if(prepared && binding.batch.deref().wantsDevice(binding.plan, drawRequested)){
             if(prepareDevice){
@@ -115,8 +116,8 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
             [essential] warning("Particle simulation failed to commit a batch for '{}'", binding.name.resolvedText());
             continue;
         }
-        if(!binding.plan.retiredBeforeGroup.empty())
-            this.compactCohorts(binding.name, Span<u32>(binding.plan.retiredBeforeGroup));
+        if(!binding.plan.retired.empty())
+            this.compactCohorts(index, Span<ParticleRetirementBlock>(binding.plan.retired));
         for(const UniquePtr<IParticleBurstMessage> message : binding.messages)
             message.deref().publish(world);
         this.m_statistics.burstMessages += binding.messages.size();
@@ -137,16 +138,16 @@ Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, co
     return Expected<void, CpuTaskAdmissionError>();
 }
 
-void ParticleSystem::compactCohorts(const Name program, const Span<u32> prefix){
-    this.m_world.view<ParticleEmitterComponent>().each(lambda[const program, const prefix](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
-        if(emitter.m_bound != program)
+void ParticleSystem::compactCohorts(const usize batch, const Span<ParticleRetirementBlock> retired){
+    this.m_world.view<ParticleEmitterComponent>().each(lambda[const batch, const retired](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
+        if(emitter.m_batch != batch)
             return;
         usize write = 0u;
         emitter.m_live = 0u;
         for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
             ParticleCohort cohort = emitter.m_cohorts[i];
-            const u32 before = prefix[cohort.group];
-            const u32 removed = prefix[cohort.group + 1u] - before;
+            const u32 before = CountRetiredParticlesBefore(retired, cohort.source);
+            const u32 removed = CountRetiredParticlesBefore(retired, cohort.source + cohort.count) - before;
             assert(before <= cohort.source && removed <= cohort.count);
             if(removed == cohort.count)
                 continue;
@@ -193,16 +194,38 @@ b8 ParticleSystem::enqueue(const ParticleEmitterHandle emitter, const Optional<u
     if((count.has_value() && count.value() == 0u) || (origin.has_value() && !IsFinite(VectorSingle(origin.value()))))
         return false;
     const Optional<mut ParticleEmitterComponent> found = this.resolve(emitter);
-    if(!found.has_value() || !found.value().enabled || !ValidParticleEmitter(found.value()) || !this.m_indices.contains(found.value().program))
+    if(!found.has_value())
         return false;
-    ParticleBurst request;
-    request.program = found.value().program;
-    request.count = found.value().burstCount;
+    mut ParticleEmitterComponent component = found.value();
+    if(!component.enabled || !ValidParticleEmitter(component))
+        return false;
+    usize batch = component.m_batch;
+    if(!component.m_bursts.empty())
+        batch = component.m_bursts.back().batch;
+    if(batch >= this.m_bindings.size() || this.m_bindings[batch].name != component.program){
+        const auto binding = this.m_indices.find(component.program);
+        if(binding == this.m_indices.end())
+            return false;
+        batch = binding.value();
+    }
+    u32 requested = component.burstCount;
     if(count.has_value())
-        request.count = count.value();
+        requested = count.value();
+    if(!message.valid() && !component.m_bursts.empty()){
+        mut ParticleBurst last = component.m_bursts.back();
+        if(last.batch == batch && !last.message.valid() && requested <= u32.max - last.count && last.origin.has_value() == origin.has_value()){
+            if(!origin.has_value() || !Any(VectorSingle(last.origin.value()) != VectorSingle(origin.value()))){
+                last.count += requested;
+                return true;
+            }
+        }
+    }
+    ParticleBurst request;
+    request.batch = batch;
+    request.count = requested;
     request.origin = origin;
     MoveInto<UniquePtr<IParticleBurstMessage>>(request.message, message);
-    AppendOwned<ParticleBurst>(found.value().m_bursts, request);
+    AppendOwned<ParticleBurst>(component.m_bursts, request);
     return true;
 }
 
@@ -280,13 +303,16 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     }
     group.lifetime = emitter.lifetime;
     group.speed = emitter.speed;
-    group.coneCos = Cos(emitter.coneAngle);
+    if(emitter.coneAngle != 0.0f)
+        group.coneCos = Cos(emitter.coneAngle);
     group.seed = emitter.seed;
     const f32x4 emitterOrigin = group.origin;
+    const u32 firstBirth = plan.survivors;
+    const u32 previousWork = plan.work;
     u32 queued = 0u;
     for(mut ParticleBurst request : emitter.m_bursts){
         u32 accepted = 0u;
-        if(request.program == emitter.program)
+        if(request.batch == emitter.m_batch)
             accepted = Min(request.count, available);
         this.m_statistics.rejected += request.count - accepted;
         if(accepted == 0u)
@@ -317,6 +343,25 @@ void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEm
     }
     if(queued != 0u)
         this.appendBirths(dt, queued, group, emitter, plan);
+    const u32 births = plan.work - previousWork;
+    this.m_statistics.births += births;
+    plan.remainingBirths -= births;
+    if(plan.survivors != firstBirth){
+        ParticleCohort cohort;
+        cohort.remaining = cast<f64>(emitter.lifetime) - cast<f64>(dt);
+        cohort.lifetime = emitter.lifetime;
+        cohort.source = firstBirth;
+        cohort.count = plan.survivors - firstBirth;
+        emitter.m_live += cohort.count;
+        if(!emitter.m_cohorts.empty()){
+            mut ParticleCohort previous = emitter.m_cohorts.back();
+            if(previous.source + previous.count == cohort.source && previous.remaining == cohort.remaining && previous.lifetime == cohort.lifetime){
+                previous.count += cohort.count;
+                return;
+            }
+        }
+        emitter.m_cohorts.push_back(cohort);
+    }
 }
 
 void ParticleSystem::confirmBirthBudget(const ParticleEmitterComponent emitter, const u64 automatic, mut ParticleBatchPlan plan){
@@ -324,7 +369,7 @@ void ParticleSystem::confirmBirthBudget(const ParticleEmitterComponent emitter, 
     for(const ParticleBurst burst : emitter.m_bursts){
         if(requested > plan.remainingBirths)
             break;
-        if(burst.program == emitter.program)
+        if(burst.batch == emitter.m_batch)
             requested += burst.count;
     }
     if(requested <= plan.remainingBirths)
@@ -348,34 +393,17 @@ void ParticleSystem::appendBirths(const f32 dt, const u32 born, mut NwbParticleG
     group.destination = u32.max;
     if(emitter.lifetime > dt){
         group.destination = plan.survivors;
-        ParticleCohort cohort;
-        cohort.remaining = cast<f64>(emitter.lifetime) - cast<f64>(dt);
-        cohort.lifetime = emitter.lifetime;
-        cohort.source = group.destination;
-        cohort.count = born;
-        cohort.group = cast<u32>(plan.groups.size());
-        emitter.m_cohorts.push_back(cohort);
-        emitter.m_live += born;
         plan.survivors += born;
     }
     emitter.m_nextId += born;
-    plan.remainingBirths -= born;
     plan.work += born;
     plan.groups.push_back(group);
-    this.m_statistics.births += born;
 }
 
 void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan){
     usize write = 0u;
     for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
         ParticleCohort cohort = emitter.m_cohorts[i];
-        while(i + 1u < emitter.m_cohorts.size()){
-            const borrow ParticleCohort next = emitter.m_cohorts[i + 1u];
-            if(next.source != cohort.source + cohort.count || next.lifetime != cohort.lifetime || next.remaining != cohort.remaining)
-                break;
-            cohort.count += next.count;
-            ++i;
-        }
         NwbParticleGroup group;
         group.first = plan.work;
         group.source = cohort.source;
@@ -388,13 +416,12 @@ void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent e
         else{
             group.destination = plan.survivors;
             cohort.source = group.destination;
-            cohort.group = cast<u32>(plan.groups.size());
             plan.survivors += cohort.count;
             emitter.m_cohorts[write] = cohort;
             ++write;
         }
         plan.work += cohort.count;
-        plan.groups.push_back(group);
+        plan.appendGroup(group);
     }
     emitter.m_cohorts.resize(write);
 }

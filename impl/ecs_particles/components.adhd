@@ -36,7 +36,7 @@ class ParticleBurstMessage<E> : IParticleBurstMessage{
 }
 
 class ParticleBurst : MoveOnly{
-    public Name program = s_NameNone;
+    public usize batch = usize.max;
     public u32 count = 0u;
     public Optional<f32x4> origin;
     public UniquePtr<IParticleBurstMessage> message;
@@ -47,7 +47,6 @@ class ParticleCohort{
     public f32 lifetime = 0.0f;
     public u32 source = 0u;
     public u32 count = 0u;
-    public u32 group = 0u;
 }
 
 [component("particle_emitter", multiple), friend(ParticleSystem)]

@@ -116,7 +116,6 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
         usize emitted = 0u;
         u64 excess = 0u;
         const Response response = Response();
-        usize group = 0u;
         u32 original = 0u;
         u32 kept = 0u;
         for(u32 i = 0u; i < plan.work; ++i){
@@ -151,18 +150,12 @@ class ParticleInteractionBatch<S, E, Program : IParticleProgram<S, E>, Response 
                 }
                 ++kept;
             }
-            else{
-                if(plan.retiredBeforeGroup.empty())
-                    plan.retiredBeforeGroup.resize(plan.groups.size() + 1u);
-                while(group + 1u < plan.groups.size() && plan.groups[group + 1u].first <= i)
-                    ++group;
-                ++plan.retiredBeforeGroup[group + 1u];
-            }
+            else
+                plan.retire(original);
             ++original;
         }
         assert(original == plan.survivors);
-        for(usize i = 1u; i < plan.retiredBeforeGroup.size(); ++i)
-            plan.retiredBeforeGroup[i] += plan.retiredBeforeGroup[i - 1u];
+        plan.finishRetirements();
         this.m_emitted = emitted;
         this.m_excess = excess;
         stats.retiredEarly += original - kept;

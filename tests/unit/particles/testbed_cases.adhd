@@ -145,6 +145,14 @@ void VerifyContinuousSmokeRestartsWithoutMovingEarlierPuffs(){
     Vector<Particle> puffs;
     ASSERT_TRUE(system.copyParticles(s_SmokePlumeProgram, puffs));
     ASSERT_EQ(puffs.size(), 84u);
+    for(const Particle p : puffs){
+        const f32 heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
+        const f32 roll = NwbParticleRandom(p.seed, p.id / 12u, 0u, 6u);
+        const f32 tone = 0.38f + 0.22f * roll + 0.14f * heat;
+        EXPECT_FLOAT_EQ(p.color.x, tone * 0.94f);
+        EXPECT_FLOAT_EQ(p.color.y, tone);
+        EXPECT_FLOAT_EQ(p.color.z, tone * 1.06f);
+    }
     EXPECT_LT(Abs(puffs[0u].position.x), 1.0f);
     EXPECT_GT(puffs[0u].position.y, 0.1f);
     EXPECT_GT(puffs[42u].position.x, 3.0f);

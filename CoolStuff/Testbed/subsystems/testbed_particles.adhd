@@ -74,6 +74,7 @@ class SmokeState{
     public f32 heat = 0.0f;
     public f32x3u surface = f32x3u(0.0f);
     public f32 phase = 0.0f;
+    public f32 groupRoll = 0.0f;
 }
 
 void SpawnSmokePuff(const Particle p, const ParticleSpawn birth, const f32 minimumSpeed, mut SmokeState state){
@@ -112,13 +113,15 @@ class ExplosionSmoke : IParticleProgram<SmokeState, NoParticleEvent>{
 class SmokePlume : IParticleProgram<SmokeState, NoParticleEvent>{
     public void spawn(mut Particle p, mut SmokeState state, const ParticleSpawn birth)const override{
         SpawnSmokePuff(p, birth, 0.55f, state);
+        const f32 roll = NwbParticleRandom(p.seed, p.id / 12u, 0u, 6u);
+        state.groupRoll = roll;
+        const f32 tone = 0.38f + 0.22f * roll + 0.14f * state.heat;
+        p.color = f32x4(tone * 0.94f, tone, tone * 1.06f, 0.0f);
     }
 
     public void update(mut Particle p, mut SmokeState state, const f32 dt, mut ParticleEvents<NoParticleEvent> events)const override{
         const f32 age = p.normalizedAge;
-        const u32 group = p.id / 12u;
-        const f32 roll = NwbParticleRandom(p.seed, group, 0u, 6u);
-        const f32 phase = roll * s_ShaderTwoPi + p.age * 1.8f;
+        const f32 phase = state.groupRoll * s_ShaderTwoPi + p.age * 1.8f;
         const f32 eddy = state.phase + p.age * (1.4f + state.heat);
         VectorSingle sine(0.0f);
         VectorSingle cosine(0.0f);
@@ -127,10 +130,9 @@ class SmokePlume : IParticleProgram<SmokeState, NoParticleEvent>{
         const f32 curl = 0.28f + 0.8f * age;
         const VectorSingle drift(0.35f * cosine.y + curl * sine.x - 0.18f, 0.87f + 0.52f * state.heat + 0.38f * pulse, 0.36f * sine.y + curl * cosine.x, 0.0f);
         AdvanceSmokePuff(drift, 1.94f, dt, p, state);
-        const f32 tone = 0.38f + 0.22f * roll + 0.14f * state.heat;
         const f32 opacity = (0.09f + 0.25f * pulse) * (1.0f - SmoothStep(0.34f, 1.0f, age));
         p.size = 0.19f + (0.24f + 0.3f * state.heat + 0.12f * pulse) * Sqrt(age);
-        p.color = f32x4(tone * 0.94f, tone, tone * 1.06f, opacity);
+        p.color.w = opacity;
     }
 }
 

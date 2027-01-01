@@ -908,7 +908,9 @@ The control thread creates one `Alloc::PersistentArena` named `core/audio/mixer`
 
 The command queue uses 32 bytes per entry. Up to eight additional slots, bounded by `commandCapacity`, keep displaced clips alive until the worker consumes the replacement command. These slots never raise `maxVoices`. A burst that exhausts the staging space returns `CommandQueueFull` and can retry after a block. A smaller render budget also reserves a fixed heap of 16-bit voice indices for selection. No ranking or replacement storage is allocated during mixing.
 
-The control thread tracks retained sources and the render thread tracks live voices with separate bitsets. Each uses one 64-bit word per group of up to 64 slots, including replacement slots. A retirement counter tells the control thread when to look for free slots again from the start of the pool. The worker mixes in ascending slot order even when slots are reused.
+The control thread tracks retained sources and stream slots in two bitsets. The render thread tracks live voices in a third. They share one arena reservation, with one 64-bit word per set for each group of up to 64 slots including replacements. Refills visit only stream slots. The worker mixes in ascending slot order even after reuse.
+
+The worker publishes the retirement count and the most recently stopped slot. With no retirements to collect, the control thread skips the scan. It can reclaim a single finished voice directly, and checks the retained slots when several voices finish, a retirement is in progress or a slot was reused.
 
 Each non-master bus needs 2 KiB of sample storage. The history pool costs eight bytes per stereo frame plus two validity bitmaps rounded up to whole 64-bit words. Each processor requests individual samples, so the total request must fit twice the frame capacity. A 250 ms delay and one reverb need `12000 + 1804` frames. Set `delayFrameCapacity` to at least that sum and recalculate the budget. For a master-only mixer without inserts, set `busCount` to 1 and the send, effect and delay capacities to zero.
 

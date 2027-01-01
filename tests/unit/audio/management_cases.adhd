@@ -524,6 +524,35 @@ void VerifyAudioVoiceManagement_CancellationAndFadeCompletionFreeTheRenderSlotOn
     EXPECT_EQ(mixer.snapshot(center.value()).value().state, AudioVoiceState::Playing);
 }
 
+void VerifyAudioVoiceManagement_ReusingTheLatestRetirementCannotHideAnOlderFinishedVoice(){
+    AudioRenderer renderer;
+    ASSERT_TRUE(renderer.start().has_value());
+    mut AudioMixer mixer = renderer.mixer();
+    const Array<f32, 1u> pcm = Array<f32, 1u>(0.25f);
+    const auto clip = CreateAudioClip(Span<f32>(pcm), s_AudioSampleRate, 1u);
+    ASSERT_TRUE(clip.has_value());
+    AudioVoiceParams params;
+    params.looping = true;
+    const auto first = mixer.play(clip.value(), params);
+    const auto second = mixer.play(clip.value(), params);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    ASSERT_TRUE(mixer.stop(second.value()).has_value());
+    ASSERT_TRUE(mixer.stop(first.value()).has_value());
+    Array<f32, 2u> frame;
+    mut Span<f32> output(frame.data(), frame.size());
+    ASSERT_TRUE(renderer.render(output).has_value());
+
+    const auto replacement = mixer.play(clip.value(), params);
+    ASSERT_TRUE(replacement.has_value());
+    ASSERT_EQ(replacement.value().index, first.value().index);
+    EXPECT_EQ(mixer.collectFinished().value(), 1u);
+    EXPECT_EQ(mixer.collectFinished().value(), 0u);
+    ASSERT_TRUE(renderer.render(output).has_value());
+    EXPECT_EQ(frame[0u], 0.25f);
+    EXPECT_EQ(mixer.snapshot(replacement.value()).value().state, AudioVoiceState::Playing);
+    EXPECT_EQ(mixer.play(clip.value()).value().index, second.value().index);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -539,6 +568,7 @@ NWB_ADHD_GTEST(AudioVoiceManagement, ReplacingLiveClipsKeepsOwnershipUntilTheWor
 NWB_ADHD_GTEST(AudioVoiceManagement, RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices, VerifyAudioVoiceManagement_RestartsUseRetiringSlotsBeforeDisplacingUnrelatedVoices)
 NWB_ADHD_GTEST(AudioVoiceManagement, SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfterCollection, VerifyAudioVoiceManagement_SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfterCollection)
 NWB_ADHD_GTEST(AudioVoiceManagement, CancellationAndFadeCompletionFreeTheRenderSlotOnTheNextRange, VerifyAudioVoiceManagement_CancellationAndFadeCompletionFreeTheRenderSlotOnTheNextRange)
+NWB_ADHD_GTEST(AudioVoiceManagement, ReusingTheLatestRetirementCannotHideAnOlderFinishedVoice, VerifyAudioVoiceManagement_ReusingTheLatestRetirementCannotHideAnOlderFinishedVoice)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

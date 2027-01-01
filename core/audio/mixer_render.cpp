@@ -22,8 +22,11 @@ void AudioMixer::retire(const u32 index)noexcept{
     m_selectedCount = s_NoSlot;
     m_slots[index].gainAction = s_NoAction;
     m_timeline.stale = true;
+    const Retirements previous = m_retirements.load(MemoryOrder::relaxed);
+    const u16 slot = static_cast<u16>(index);
+    m_retirements.store({ previous.count, previous.latest, slot }, MemoryOrder::relaxed);
     m_slots[index].snapshot.store({ AudioVoiceState::Stopped, frame }, MemoryOrder::release);
-    m_retirements.store(m_retirements.load(MemoryOrder::relaxed) + 1u, MemoryOrder::release);
+    m_retirements.store({ previous.count + 1u, slot }, MemoryOrder::release);
 }
 
 void AudioMixer::apply(const Command& command)noexcept{

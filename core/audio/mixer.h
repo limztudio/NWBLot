@@ -166,6 +166,14 @@ private:
         u16 action = s_NoAction;
     };
 
+    struct Retirements{
+        u32 count = 0u;
+        u16 latest = s_NoSlot;
+        u16 pending = s_NoSlot;
+    };
+
+    static_assert(Atomic<Retirements>::is_always_lock_free);
+
     struct VoiceSet{
         static constexpr u32 s_WordBits = sizeof(u64) * 8u;
 
@@ -189,13 +197,17 @@ private:
         };
 
 
-        PersistentUniquePtr<u64[]> words;
+        Span<u64> words;
         u32 used = 0u;
         u32 count = 0u;
 
 
         [[nodiscard]] static constexpr u32 WordCount(const u32 capacity)noexcept{ return (capacity + s_WordBits - 1u) / s_WordBits; }
-        [[nodiscard]] Cursor cursor()const noexcept{ return { { words.get(), used } }; }
+        [[nodiscard]] Cursor cursor()const noexcept{ return { words.first(used) }; }
+        [[nodiscard]] b8 contains(const u32 index)const noexcept{
+            const u32 word = index / s_WordBits;
+            return word < used && (words[word] & (1ull << (index % s_WordBits))) != 0u;
+        }
         void insert(const u32 index)noexcept{
             const u32 word = index / s_WordBits;
             const u64 mask = 1ull << (index % s_WordBits);
@@ -358,12 +370,14 @@ private:
     u32 m_renderLimit = 0u;
     u32 m_capacity = 0u;
     u32 m_commandCapacity = 0u;
+    PersistentUniquePtr<u64[]> m_masks;
     VoiceSet m_assigned;
+    VoiceSet m_streamed;
     u32 m_admissions = 0u;
     u32 m_observedRetirements = 0u;
     u16 m_firstCandidate = 0u;
     alignas(64) Atomic<u64> m_renderHead{ 0u };
-    Atomic<u32> m_retirements{ 0u };
+    Atomic<Retirements> m_retirements{ Retirements{} };
     VoiceSet m_live;
     u16 m_selectedCount = s_NoSlot;
     alignas(64) Atomic<u64> m_published{ 0u };

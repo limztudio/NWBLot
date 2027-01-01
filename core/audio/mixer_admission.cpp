@@ -26,6 +26,7 @@ void AudioMixer::releaseStream(const u32 index)noexcept{
     if(stream.m_waiting.index == index)
         stream.m_waiting = {};
     slot.stream = s_NoStream;
+    m_streamed.erase(index);
 }
 
 b8 AudioMixer::acquireStream(const u32 index)noexcept{
@@ -114,11 +115,12 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
     u16 global = s_NoSlot;
     u16 local = s_NoSlot;
 
-    const u32 retired = m_retirements.load(MemoryOrder::acquire);
-    if(retired != m_observedRetirements){
-        m_firstCandidate = 0u;
-        m_observedRetirements = retired;
+    const Retirements retired = m_retirements.load(MemoryOrder::acquire);
+    if(retired.count != m_observedRetirements){
+        m_firstCandidate = retired.count - m_observedRetirements == 1u ? Min(m_firstCandidate, retired.latest) : 0u;
+        m_observedRetirements = retired.count;
     }
+    m_firstCandidate = Min(m_firstCandidate, retired.pending);
     if(result.index == s_NoSlot){
         while(m_firstCandidate < m_capacity && m_slots[m_firstCandidate].snapshot.load(MemoryOrder::acquire).state != AudioVoiceState::Stopped)
             ++m_firstCandidate;
@@ -126,7 +128,7 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
             result.index = m_firstCandidate;
     }
 
-    const u32 outstanding = m_admissions - retired;
+    const u32 outstanding = m_admissions - retired.count;
     const b8 needsCounts = result.transfer || outstanding >= m_voiceLimit || (params.maxInstances && outstanding >= params.maxInstances);
     for(auto slots = m_assigned.cursor(); needsCounts && slots.advance();){
         const u16 i = slots.index;

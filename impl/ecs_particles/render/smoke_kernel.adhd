@@ -17,6 +17,7 @@ const u32 s_SmokeCells = s_SmokeColumns * s_SmokeWidth;
 const u32 s_SmokeSliceDepth = 2u;
 const u32 s_SmokeSliceJobs = s_SmokeCells / s_SmokeSliceDepth;
 const u32 s_SmokeTile = 4u;
+const u32 s_SmokeTileCells = s_SmokeTile * s_SmokeTile * s_SmokeTile;
 const u32 s_SmokeTilesPerAxis = s_SmokeWidth / s_SmokeTile;
 const u32 s_SmokeTileLayer = s_SmokeTilesPerAxis * s_SmokeTilesPerAxis;
 const u32 s_SmokeTiles = s_SmokeTileLayer * s_SmokeTilesPerAxis;
@@ -337,6 +338,31 @@ VectorSingle NwbSmokeTurbulence(const NwbSmokeDomain volume, const VectorSingle 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+VectorSingle NwbSmokePuffValue(const NwbSmokePuff puff, const VectorSingle center){
+    const VectorSingle sphere(puff.sphere);
+    const VectorSingle d = center - sphere;
+    const f32 falloff = Saturate(1.0f - Dot(d.xyz, d.xyz) * sphere.w);
+    return VectorSingle(puff.color) * (falloff * falloff);
+}
+
+void NwbSmokeSumMask(const u32 bits, const u32 first, const u32 stride, const VectorSingle center, const GpuSpan<NwbSmokePuff> puffs, mut VectorSingle sum){
+    u32 mask = bits;
+    while(mask != 0u){
+        const u32 bit = cast<u32>(CountTrailingZeros(mask));
+        mask &= mask - 1u;
+        const NwbSmokePuff puff = puffs[first + bit * stride];
+        if(mask == 0u){
+            sum += NwbSmokePuffValue(puff, center);
+            break;
+        }
+        const u32 next = cast<u32>(CountTrailingZeros(mask));
+        mask &= mask - 1u;
+        const NwbSmokePuff other = puffs[first + next * stride];
+        sum += NwbSmokePuffValue(puff, center);
+        sum += NwbSmokePuffValue(other, center);
+    }
+}
+
 void NwbSmokeDensityAt(
     const u32 lane,
     const u32 firstPuff,
@@ -352,7 +378,7 @@ void NwbSmokeDensityAt(
     const NwbSmokeDomain volume = domains[0u];
     if(volume.centerScale.w <= 0.0f)
         return;
-    const u32 tile = lane / (s_SmokeTile * s_SmokeTile * s_SmokeTile);
+    const u32 tile = lane / s_SmokeTileCells;
     const u32 x = (tile % s_SmokeTilesPerAxis) * s_SmokeTile + lane % s_SmokeTile;
     const u32 y = ((tile / s_SmokeTilesPerAxis) % s_SmokeTilesPerAxis) * s_SmokeTile + (lane / s_SmokeTile) % s_SmokeTile;
     const u32 z = (tile / s_SmokeTileLayer) * s_SmokeTile + (lane / (s_SmokeTile * s_SmokeTile)) % s_SmokeTile;
@@ -362,28 +388,38 @@ void NwbSmokeDensityAt(
     VectorSingle sum(0.0f);
     if(firstPuff != 0u)
         sum = VectorSingle(cells[index]);
-    for(u32 block = 0u; block < endBlock; ++block){
-        u32 mask = masks[tile * blocks + block];
-        while(mask != 0u){
-            const u32 bit = cast<u32>(CountTrailingZeros(mask));
-            mask &= mask - 1u;
-            const NwbSmokePuff puff = puffs[firstPuff + block * strides.block + bit * strides.lane];
-            const VectorSingle sphere(puff.sphere);
-            const VectorSingle d = center - sphere;
-            const f32 falloff = Saturate(1.0f - Dot(d.xyz, d.xyz) * sphere.w);
-            sum += VectorSingle(puff.color) * (falloff * falloff);
+    if(endBlock > 1u && WaveActiveBallot(true).x == u32.max){
+        const u32 local = WaveGetLaneIndex();
+        for(u32 base = 0u; base < endBlock; base += s_SmokeMaskWidth){
+            u32 word = 0u;
+            if(local < s_SmokeMaskWidth && base + local < endBlock)
+                word = masks[tile * blocks + base + local];
+            u32 present = WaveActiveBallot(word != 0u).x;
+            while(present != 0u){
+                const u32 source = cast<u32>(CountTrailingZeros(present));
+                present &= present - 1u;
+                const u32 block = base + source;
+                const u32 mask = WaveReadLaneAt(word, source);
+                NwbSmokeSumMask(mask, firstPuff + block * strides.block, strides.lane, center, puffs, sum);
+            }
+        }
+    }
+    else{
+        for(u32 block = 0u; block < endBlock; ++block){
+            const u32 mask = masks[tile * blocks + block];
+            NwbSmokeSumMask(mask, firstPuff + block * strides.block, strides.lane, center, puffs, sum);
         }
     }
     sum = NwbSmokeTurbulence(volume, center, sum, phaseFrequency, strength);
     cells[index] = f32x4(sum);
 }
 
-[gpu_kernel]
+[gpu_kernel(s_SmokeTileCells)]
 void NwbSmokeDensity(const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
     NwbSmokeDensityAt(GpuIndex(), 0u, blocks, blocks, phaseFrequency, strength, domains, puffs, masks, cells);
 }
 
-[gpu_kernel]
+[gpu_kernel(s_SmokeTileCells)]
 void NwbSmokeAccumulate(const u32 firstPuff, const u32 blocks, const VectorSingle phaseFrequency, const f32 strength, const GpuSpan<NwbSmokeDomain> domains, const GpuSpan<NwbSmokePuff> puffs, const GpuSpan<u32> masks, mut GpuSpan<f32x4> cells){
     const u32 endBlock = masks[blocks * s_SmokeTiles];
     if(endBlock == 0u && strength <= 0.0f)

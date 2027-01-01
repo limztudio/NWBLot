@@ -35,8 +35,9 @@ class ExplosionSparkState{
 
 class ExplosionSpark : IParticleProgram<ExplosionSparkState, CameraShake>{
     public void spawn(mut Particle p, mut ExplosionSparkState state, const ParticleSpawn birth)const override{
-        state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
-        const f32 speed = birth.speed * (0.15f + 0.85f * NwbParticleRandom(p.seed, p.id, 0u, 3u));
+        const ParticleRandom random(p.seed, p.id, 0u);
+        state.heat = random.sample(2u);
+        const f32 speed = birth.speed * (0.15f + 0.85f * random.sample(3u));
         state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
     }
 
@@ -76,9 +77,10 @@ class SmokeState{
 }
 
 void SpawnSmokePuff(const Particle p, const ParticleSpawn birth, const f32 minimumSpeed, mut SmokeState state){
-    state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
-    state.phase = NwbParticleRandom(p.seed, p.id, 0u, 4u) * s_ShaderTwoPi;
-    const f32 speed = birth.speed * Lerp(minimumSpeed, 1.0f, NwbParticleRandom(p.seed, p.id, 0u, 3u));
+    const ParticleRandom random(p.seed, p.id, 0u);
+    state.heat = random.sample(2u);
+    state.phase = random.sample(4u) * s_ShaderTwoPi;
+    const f32 speed = birth.speed * Lerp(minimumSpeed, 1.0f, random.sample(3u));
     state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
 }
 
@@ -151,8 +153,9 @@ class SmokeResponse : IParticleResponse<SmokeState, NoParticleEvent>{
 
 class ExplosionTrail : IParticleProgram<ExplosionSparkState, NoParticleEvent>{
     public void spawn(mut Particle p, mut ExplosionSparkState state, const ParticleSpawn birth)const override{
-        state.heat = NwbParticleRandom(p.seed, p.id, 0u, 2u);
-        const f32 speed = birth.speed * (0.3f + 0.7f * NwbParticleRandom(p.seed, p.id, 0u, 3u));
+        const ParticleRandom random(p.seed, p.id, 0u);
+        state.heat = random.sample(2u);
+        const f32 speed = birth.speed * (0.3f + 0.7f * random.sample(3u));
         state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
     }
 
@@ -188,11 +191,12 @@ class DebrisState{
 
 class ExplosionDebris : IParticleProgram<DebrisState, DebrisImpact>{
     public void spawn(mut Particle p, mut DebrisState state, const ParticleSpawn birth)const override{
-        const f32 speed = birth.speed * (0.4f + 0.6f * NwbParticleRandom(p.seed, p.id, 0u, 2u));
+        const ParticleRandom random(p.seed, p.id, 0u);
+        const f32 speed = birth.speed * (0.4f + 0.6f * random.sample(2u));
         state.velocity = f32x3u(VectorSingle(birth.direction) * speed);
-        state.spin = 36.0f * (NwbParticleRandom(p.seed, p.id, 0u, 3u) - 0.5f);
-        p.size = 0.026f + 0.035f * NwbParticleRandom(p.seed, p.id, 0u, 4u);
-        p.aspectRatio = 0.4f + 1.2f * NwbParticleRandom(p.seed, p.id, 0u, 5u);
+        state.spin = 36.0f * (random.sample(3u) - 0.5f);
+        p.size = 0.026f + 0.035f * random.sample(4u);
+        p.aspectRatio = 0.4f + 1.2f * random.sample(5u);
     }
 
     public void update(mut Particle p, mut DebrisState state, const f32 dt, mut ParticleEvents<DebrisImpact> events)const override{

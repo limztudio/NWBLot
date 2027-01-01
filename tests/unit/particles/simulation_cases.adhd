@@ -10,6 +10,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyParticleRandomKeepsStreamValues(){
+    const Array<u32, 9u> streams(6u, 0u, 5u, 2048u, 2u, 3u, u32.max, 4u, 1u);
+    const Array<u32, 9u> expected(3876231u, 9092439u, 11448856u, 11462042u, 1080640u, 14823190u, 7744023u, 12803779u, 2003989u);
+    const ParticleRandom random(17u, 42u, 7u);
+    for(usize i = 0u; i < streams.size(); ++i){
+        const f32 value = cast<f32>(expected[i]) / 16777216.0f;
+        EXPECT_EQ(random.sample(streams[i]), value);
+        EXPECT_EQ(NwbParticleRandom(17u, 42u, 7u, streams[i]), value);
+    }
+    EXPECT_EQ(random.sample(streams[0u]), cast<f32>(expected[0u]) / 16777216.0f);
+}
+
 void VerifyStraightBirthUsesRotatedEmitterAxis(){
     const VectorSingle rotation(0.0f, 0.0f, 0.70710678f, 0.70710678f);
     for(u32 id = 0u; id < 32u; ++id){
@@ -79,6 +91,7 @@ void VerifySecondEmissionCannotOverwriteFirst(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(Particles, ParticleRandomKeepsStreamValues, VerifyParticleRandomKeepsStreamValues)
 NWB_ADHD_GTEST(Particles, StraightBirthUsesRotatedEmitterAxis, VerifyStraightBirthUsesRotatedEmitterAxis)
 NWB_ADHD_GTEST(Particles, RetiringLanePreservesEventBeforeCompaction, VerifyRetiringLanePreservesEventBeforeCompaction)
 NWB_ADHD_GTEST(Particles, MotionSurvivesSlotChangeWithoutRespawning, VerifyMotionSurvivesSlotChangeWithoutRespawning)

@@ -57,6 +57,10 @@ const u32 s_SwFastCutFlagOverflow = 1u << 12u;
 const u32 s_SwFastP0HitsShift = 16u;
 const u32 s_SwFastP0WindingShift = 20u;
 const u32 s_SwFastP0WindingZero = 8u;
+const u32 s_SwFastInMetaIsCsg = 1u << 0u;
+const u32 s_SwFastInMetaOverlaps = 1u << 1u;
+const u32 s_SwFastInMetaCountShift = 2u;
+const u32 s_SwFastInMetaClosedActive = 1u << 4u;
 
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
@@ -133,8 +137,12 @@ b8 NwbSwShadowOpaqueCutterSegment(const VectorSingle origin, const VectorSingle 
 }
 
 u32x4u NwbSwShadowResolveRange(const u32 csgContextSlot, const u32 instanceIndex, const u32 packedRange){
-    if((packedRange & 0x8000u) != 0u)
-        return u32x4u(packedRange & 0xffu, (packedRange >> 8u) & 0x7fu, ((packedRange >> 16u) & 0xffu) | (packedRange & 0xff000000u), 0u);
+    if((packedRange & 0x8000u) != 0u){
+        u32 maskValid = 0u;
+        if((packedRange & 0x4000u) != 0u)
+            maskValid = 1u;
+        return u32x4u(packedRange & 0xffu, (packedRange >> 8u) & 0x3fu, ((packedRange >> 16u) & 0xffu) | (packedRange & 0xff000000u), maskValid);
+    }
     return NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
 }
 
@@ -261,6 +269,18 @@ b8 NwbSwShadowRayAabbIntervalPaddedFma(const VectorSingle invDir, const VectorSi
     return outTEntry <= outTExit;
 }
 
+b8 NwbSwShadowSceneAabbHits(const VectorSingle origin, const VectorSingle invDir3, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle pad = VectorSingle(s_SwShadowAabbPadding, s_SwShadowAabbPadding, s_SwShadowAabbPadding, 0.0f);
+    const VectorSingle t0 = (VectorSingle(boxMin.xyz, 0.0f) - pad - o3) * invDir3;
+    const VectorSingle t1 = (VectorSingle(boxMax.xyz, 0.0f) + pad - o3) * invDir3;
+    const VectorSingle tSmall = Min(t0, t1);
+    const VectorSingle tLarge = Max(t0, t1);
+    const f32 tNear = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, tMin));
+    const f32 tFar = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, tMax));
+    return tNear <= tFar;
+}
+
 u32 NwbSwShadowTestOpaqueMeshFast(
     const u32 materialSlot,
     const NwbBvhNode rootNode,
@@ -274,15 +294,16 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     const VectorSingle localDir,
     const f32 tMin,
     const f32 tMax,
-    const b8 isCsg,
-    const b8 instOverlapsCuts,
-    const u32 instCutCount,
+    const u32 inCutMeta,
     const f32x2u instCut0,
     const f32x2u instCut1,
     const f32 fastRootEntryT,
     const f32 fastRootExitT,
     mut b8 needsDeferred
 ){
+    const b8 isCsg = (inCutMeta & s_SwFastInMetaIsCsg) != 0u;
+    const b8 instOverlapsCuts = (inCutMeta & s_SwFastInMetaOverlaps) != 0u;
+    const u32 instCutCount = (inCutMeta >> s_SwFastInMetaCountShift) & 3u;
     NwbBvhNode meshNode = rootNode;
     const VectorSingle localBoxMin = VectorSingle(meshNode.aabbMin, 0.0f);
     const VectorSingle localBoxMax = VectorSingle(meshNode.aabbMax, 0.0f);
@@ -294,7 +315,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
         cutFlags |= s_SwFastCutFlagIsCsg;
     u32 p0MaskOffset = 0u;
     if(instOverlapsCuts){
-        cutFlags |= s_SwFastCutFlagOverlaps | ((instCutCount & 3u) << s_SwFastCutCountShift);
+        cutFlags |= s_SwFastCutFlagOverlaps | (instCutCount << s_SwFastCutCountShift);
         const b8 outsideLocalRoot = Any(localOrigin.xyz < localBoxMin.xyz) || Any(localOrigin.xyz > localBoxMax.xyz);
         if(!outsideLocalRoot)
             cutFlags &= ~s_SwFastCutFlagOutsideRoot;
@@ -312,12 +333,17 @@ u32 NwbSwShadowTestOpaqueMeshFast(
         if(insideCutCertifiable)
             cutFlags |= s_SwFastCutFlagInsideCert;
         if(baseSingleCut && !outsideLocalRoot && tMin < instCut0.x - cutStartEps && instCut0.y < tMax - cutEndEps && instCut0.y - cutEndEps > instCut0.x + cutStartEps){
-            const u32x4u p0Range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
-            if((p0Range.z & s_ShaderCsgRayReceiverActive) != 0u && p0Range.w != 0u)
-                cutFlags |= s_SwFastCutFlagP0BeforeCert;
-            if((p0Range.z & s_ShaderCsgRayReceiverAllClosed) != 0u)
-                cutFlags |= s_SwFastCutFlagP0AllClosed;
-            p0MaskOffset = p0Range.w;
+            if((inCutMeta & s_SwFastInMetaClosedActive) != 0u){
+                cutFlags |= s_SwFastCutFlagP0BeforeCert | s_SwFastCutFlagP0AllClosed;
+            }
+            else{
+                const u32x4u p0Range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
+                if((p0Range.z & s_ShaderCsgRayReceiverActive) != 0u && p0Range.w != 0u)
+                    cutFlags |= s_SwFastCutFlagP0BeforeCert;
+                if((p0Range.z & s_ShaderCsgRayReceiverAllClosed) != 0u)
+                    cutFlags |= s_SwFastCutFlagP0AllClosed;
+                p0MaskOffset = p0Range.w;
+            }
         }
         const f32 pruneMin = instCut0.x + cutStartEps;
         const f32 pruneMax = instCut0.y - cutEndEps;
@@ -379,9 +405,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                             }
                             else if((cutFlags & (s_SwFastCutFlagP0BeforeCert | s_SwFastCutFlagSawBoundary)) == s_SwFastCutFlagP0BeforeCert){
                                 if((cutFlags & s_SwFastCutFlagP0AllClosed) != 0u || NwbCsgRayPrimitiveClosed(csgContextSlot, p0MaskOffset, leafPrim)){
-                                    const VectorSingle geom = VectorSingle(Cross((v1 - v0).xyz, (v2 - v0).xyz).xyz, 0.0f);
-                                    const f32 dn = Dot(geom.xyz, localDir.xyz);
-                                    if(!IsFinite(dn) || dn == 0.0f){
+                                    if(!IsFinite(det)){
                                         cutFlags |= s_SwFastCutFlagSawBoundary;
                                     }
                                     else{
@@ -404,7 +428,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                                             else
                                                 p0Seen3 = triT;
                                             cutFlags += (1u << s_SwFastP0HitsShift);
-                                            if(dn > 0.0f)
+                                            if(det < 0.0f)
                                                 cutFlags += (1u << s_SwFastP0WindingShift);
                                             else
                                                 cutFlags -= (1u << s_SwFastP0WindingShift);
@@ -527,8 +551,8 @@ b8 NwbSwFastPointHullHitsAabb(const VectorSingle oMin, const VectorSingle oMax, 
     const VectorSingle b0 = bMax - oMin;
     const VectorSingle a1 = oMax - lMax;
     const VectorSingle b1 = oMax - bMin;
-    const VectorSingle q0 = b0 / Select(Abs(a0) > eps, a0, one);
-    const VectorSingle q1 = b1 / Select(Abs(a1) > eps, a1, one);
+    const VectorSingle q0 = b0 / VectorSingle(Select(Abs(a0) > eps, a0, one).xyz, 1.0f);
+    const VectorSingle q1 = b1 / VectorSingle(Select(Abs(a1) > eps, a1, one).xyz, 1.0f);
     const VectorSingle hiVec = Min(Select(a0 > eps, q0, one), Select(a1 > eps, q1, one));
     const VectorSingle loVec = Max(Select(a0 < negEps, q0, zero), Select(a1 < negEps, q1, zero));
     const VectorSingle degFail0 = Select(Abs(a0) <= eps, b0, zero);
@@ -577,10 +601,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         return 0u;
     }
 
-    VectorSingle sceneInvDir = VectorSingle(0.0f);
-    VectorSingle sceneMinBias = VectorSingle(0.0f);
-    VectorSingle sceneMaxBias = VectorSingle(0.0f);
-    NwbSwShadowRayBiases(origin, direction, sceneInvDir, sceneMinBias, sceneMaxBias);
+    const VectorSingle sceneInvDir = VectorSingle(NwbSwShadowSafeInvDir(direction).xyz, 0.0f);
     [loop] while(remMask != 0u){
         const u32 flatIdx = cast<u32>(CountTrailingZeros(remMask));
         remMask &= remMask - 1u;
@@ -593,9 +614,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         const VectorSingle boxMin = VectorSingle(bit_cast<f32>(entry0.x), bit_cast<f32>(entry0.y), bit_cast<f32>(entry0.z), 0.0f);
         const u32 instanceIndex = entry0.w;
         const VectorSingle boxMax = VectorSingle(bit_cast<f32>(entry1.x), bit_cast<f32>(entry1.y), bit_cast<f32>(entry1.z), 0.0f);
-        f32 instEntryT = tMin;
-        f32 instExitT = tMax;
-        if(!NwbSwShadowRayAabbIntervalPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, boxMin, boxMax, instEntryT, instExitT))
+        if(!NwbSwShadowSceneAabbHits(origin, sceneInvDir, tMin, tMax, boxMin, boxMax))
             continue;
         const VectorSingle w2oRow0 = VectorSingle(g_NwbSwFastWorldToObject[slot * 3u + 0u]);
         const VectorSingle w2oRow1 = VectorSingle(g_NwbSwFastWorldToObject[slot * 3u + 1u]);
@@ -644,9 +663,14 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         f32x2u instCut0 = f32x2u(0.0f);
         f32x2u instCut1 = f32x2u(0.0f);
         b8 instCutFallback = false;
+        u32 inCutMeta = 0u;
+        if(isCsg)
+            inCutMeta |= s_SwFastInMetaIsCsg;
         if(isCsg && cutsPossible && !(fastRootExitT < cutEntryT - s_ShaderCsgBoundsEpsilon || fastRootEntryT > cutExitT + s_ShaderCsgBoundsEpsilon)){
             const u32 packedRange = entry1.w;
             const u32x4u instRange = NwbSwShadowResolveRange(csgContextSlot, instanceIndex, packedRange);
+            if((instRange.z & (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverActive)) == (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverActive) && instRange.w != 0u)
+                inCutMeta |= s_SwFastInMetaClosedActive;
             if((instRange.z & s_ShaderCsgRayReceiverActive) != 0u && instRange.y != 0u){
                 const f32 segEps = s_SwShadowAabbPadding + s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(fastRootEntryT), Abs(fastRootExitT)), s_CsgRayDistanceMagnitudeMin);
                 const f32 clipMin = Max(tMin, fastRootEntryT - segEps);
@@ -661,12 +685,14 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 continue;
             }
         }
+        if(instOverlapsCuts)
+            inCutMeta |= s_SwFastInMetaOverlaps | ((instCutCount & 3u) << s_SwFastInMetaCountShift);
         const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
             contextSlots.instanceMaterial.slot, rootNode, meshInvDir, meshMinBias, meshMaxBias,
             localIndex, csgContextSlot, instanceIndex,
             localOrigin, localDir,
-            tMin, tMax, isCsg, instOverlapsCuts,
-            instCutCount, instCut0, instCut1, fastRootEntryT, fastRootExitT, needsDeferred
+            tMin, tMax, inCutMeta,
+            instCut0, instCut1, fastRootEntryT, fastRootExitT, needsDeferred
         );
         if(hitRes == 1u)
             return 1u;
@@ -738,8 +764,12 @@ void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const 
                             u32 packedRange = 0u;
                             if(contextValid && (matFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
                                 const u32x4u r = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instIdx);
-                                if(r.x <= 255u && r.y <= 127u)
-                                    packedRange = 0x8000u | (r.x & 0xffu) | ((r.y & 0x7fu) << 8u) | ((r.z & 0xffu) << 16u) | (r.z & 0xff000000u);
+                                if(r.x <= 255u && r.y <= 63u){
+                                    u32 hasMaskBit = 0u;
+                                    if(r.w != 0u)
+                                        hasMaskBit = 0x4000u;
+                                    packedRange = 0x8000u | hasMaskBit | (r.x & 0xffu) | ((r.y & 0x3fu) << 8u) | ((r.z & 0xffu) << 16u) | (r.z & 0xff000000u);
+                                }
                             }
                             g_NwbSwFastSceneStack[flatSlot * 2u + 0u] = u32x4u(bit_cast<u32>(node.aabbMin.x), bit_cast<u32>(node.aabbMin.y), bit_cast<u32>(node.aabbMin.z), instIdx);
                             g_NwbSwFastSceneStack[flatSlot * 2u + 1u] = u32x4u(bit_cast<u32>(node.aabbMax.x), bit_cast<u32>(node.aabbMax.y), bit_cast<u32>(node.aabbMax.z), packedRange);

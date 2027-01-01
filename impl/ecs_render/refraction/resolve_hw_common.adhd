@@ -506,12 +506,6 @@ b8 NwbRefractionTryResolveHardware(
             }
         }
 #endif
-#if NWB_REFRACTION_CSG_STREAM && NWB_REFRACTION_CSG_ANALYTIC_ONLY
-        if(!association.valid){
-            outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
-            return false;
-        }
-#endif
         direction = Refract(entryIncident.xyz, entryNormal.xyz, 1.0f / cast<f32>(entry.ior));
     }
     else{
@@ -747,7 +741,15 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_CSG_ANALYTIC_ONLY
                 if(insideVolume){
                     f32 segCutEntry = minimum;
+#if NWB_REFRACTION_CSG_STREAM
+                    b8 insideCutsPossible = false;
+                    if((traceMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u)
+                        insideCutsPossible = NwbCsgRayGlobalCutterEntryT(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
+                    else
+                        insideCutsPossible = NwbCsgRayTransparentCutterEntryT(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
+#else
                     const b8 insideCutsPossible = NwbCsgRayInsideCutsPossible(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum, segCutEntry);
+#endif
                     if(!insideCutsPossible)
                         csgCertified = true;
                 }
@@ -783,7 +785,12 @@ b8 NwbRefractionTryResolveHardware(
                     f32 opqEntry = minimum;
                     f32 opqExit = checkT;
                     b8 insideCutsPossible = false;
-                    if(NwbCsgRayHitsOpaqueReceiversSegment(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, checkT, opqEntry, opqExit)){
+                    if(
+#if NWB_REFRACTION_CSG_STREAM
+                        (traceMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u &&
+#endif
+                        NwbCsgRayHitsOpaqueReceiversSegment(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, checkT, opqEntry, opqExit)
+                    ){
                         f32 opqCutEntry = opqEntry;
                         if(NwbCsgRayOpaqueCutterEntryT(NWB_REFR_HDR(postCsgHeader), origin, rayDirection, opqEntry, opqExit, opqCutEntry) && !NwbCsgRayHitStrictlyBeforeCut(minimum, true, opqCutEntry, true, checkT))
                             insideCutsPossible = true;

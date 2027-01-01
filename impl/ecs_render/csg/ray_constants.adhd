@@ -85,6 +85,7 @@ const u32 s_CsgReceiverMaskMinCount = 4u;
 const u32 s_CsgReceiverXMaskOffset = 12u;
 const u32 s_CsgReceiverZMaskOffset = 28u;
 const f32 s_CsgReceiverMaskPadScale = 12.0f;
+const u32 s_CsgRayHeaderInstanceByteOffsetByteOffset = 16u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

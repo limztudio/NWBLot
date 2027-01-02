@@ -1,5 +1,9 @@
 include_guard(GLOBAL)
 
+if(NOT DEFINED NWB_ENGINE_ROOT)
+    get_filename_component(NWB_ENGINE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+endif()
+
 function(nwb_probe_clang_triplet_version compiler_path out_var)
     execute_process(
         COMMAND "${compiler_path}" --version
@@ -61,8 +65,13 @@ function(nwb_configure_string_literals)
             find_library(DIASDK_LIBRARIES NAMES diaguids PATHS "${MSVC_DIA_SDK_DIR}/lib/${_nwb_dia_arch}" NO_DEFAULT_PATH)
         endif()
         list(APPEND _nwb_llvm_hints
-            "${PROJECT_SOURCE_DIR}/__cmake/toolchains/clang+llvm-${_nwb_cxx_clang_version}-${_nwb_llvm_host}-pc-windows-msvc/lib/cmake/llvm"
+            "${NWB_ENGINE_ROOT}/__cmake/toolchains/clang+llvm-${_nwb_cxx_clang_version}-${_nwb_llvm_host}-pc-windows-msvc/lib/cmake/llvm"
         )
+        if(NOT CMAKE_SOURCE_DIR STREQUAL NWB_ENGINE_ROOT)
+            list(APPEND _nwb_llvm_hints
+                "${CMAKE_SOURCE_DIR}/__cmake/toolchains/clang+llvm-${_nwb_cxx_clang_version}-${_nwb_llvm_host}-pc-windows-msvc/lib/cmake/llvm"
+            )
+        endif()
     endif()
     find_program(_nwb_llvm_config NAMES llvm-config llvm-config.exe HINTS "${_nwb_compiler_bin_dir}" NO_DEFAULT_PATH)
     if(_nwb_llvm_config)
@@ -106,17 +115,17 @@ function(nwb_configure_string_literals)
         endif()
         if(LLVM_ENABLE_ZSTD AND NOT TARGET zstd::libzstd_static)
             target_sources(nwb_string_literal_compression PRIVATE
-                "${PROJECT_SOURCE_DIR}/3rd_parties/zstd/src/zstd.c"
-                "${PROJECT_SOURCE_DIR}/3rd_parties/xxhash/xxhash.c"
+                "${NWB_ENGINE_ROOT}/3rd_parties/zstd/src/zstd.c"
+                "${NWB_ENGINE_ROOT}/3rd_parties/xxhash/xxhash.c"
             )
-            target_include_directories(nwb_string_literal_compression PRIVATE "${PROJECT_SOURCE_DIR}/3rd_parties/xxhash")
+            target_include_directories(nwb_string_literal_compression PRIVATE "${NWB_ENGINE_ROOT}/3rd_parties/xxhash")
             add_library(zstd::libzstd_static ALIAS nwb_string_literal_compression)
         endif()
     endif()
 
     add_library(nwb_string_literal_pass MODULE
-        "${PROJECT_SOURCE_DIR}/global/string_literal_pass.cpp"
-        "${PROJECT_SOURCE_DIR}/global/string_literal_format.h"
+        "${NWB_ENGINE_ROOT}/global/string_literal_pass.cpp"
+        "${NWB_ENGINE_ROOT}/global/string_literal_format.h"
     )
     nwb_mark_tool_executable(nwb_string_literal_pass)
     set_target_properties(nwb_string_literal_pass PROPERTIES
@@ -146,7 +155,7 @@ function(nwb_configure_string_literals)
     if(_nwb_llvm_filtered_includes)
         target_include_directories(nwb_string_literal_pass SYSTEM PRIVATE ${_nwb_llvm_filtered_includes})
     endif()
-    target_include_directories(nwb_string_literal_pass PRIVATE "${PROJECT_SOURCE_DIR}")
+    target_include_directories(nwb_string_literal_pass PRIVATE "${NWB_ENGINE_ROOT}")
 
     if(LLVM_DEFINITIONS)
         separate_arguments(_nwb_llvm_defs NATIVE_COMMAND "${LLVM_DEFINITIONS}")
@@ -273,6 +282,6 @@ endfunction()
 
 function(nwb_finalize_string_literals)
     if(NWB_OBFUSCATE_STRING_LITERALS)
-        nwb_attach_string_literal_targets("${PROJECT_SOURCE_DIR}")
+        nwb_attach_string_literal_targets("${CMAKE_SOURCE_DIR}")
     endif()
 endfunction()

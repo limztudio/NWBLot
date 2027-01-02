@@ -71,6 +71,12 @@ class CmakeSettings:
         if candidate.exists():
             return (str(candidate),)
 
+        engine_root = CmakeSettings.repo_root()
+        if engine_root != root:
+            engine_candidate = engine_root / CMAKE_BUILD_ROOT_DIR / CMAKE_TOOL_VENV_DIR / local_bin_dir / HostProbe.executable_name(CMAKE_DEFAULT_EXECUTABLE, host_platform)
+            if engine_candidate.exists():
+                return (str(engine_candidate),)
+
         return (CMAKE_DEFAULT_EXECUTABLE,)
 
     @staticmethod

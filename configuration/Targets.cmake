@@ -1,5 +1,9 @@
 include_guard(GLOBAL)
 
+if(NOT DEFINED NWB_ENGINE_ROOT)
+    get_filename_component(NWB_ENGINE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/UnityBuild.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/CodeGen.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/BasicInclude.cmake")
@@ -17,8 +21,8 @@ function(nwb_declare_adhd_header_bundle bundle_name)
 endfunction()
 
 file(GLOB_RECURSE _nwb_core_prelude_adhd CONFIGURE_DEPENDS LIST_DIRECTORIES false
-    "${PROJECT_SOURCE_DIR}/global/*.adhd"
-    "${PROJECT_SOURCE_DIR}/core/*.adhd"
+    "${NWB_ENGINE_ROOT}/global/*.adhd"
+    "${NWB_ENGINE_ROOT}/core/*.adhd"
 )
 set_property(GLOBAL PROPERTY _NWB_CORE_PRELUDE_ADHD_FILES ${_nwb_core_prelude_adhd})
 unset(_nwb_core_prelude_adhd)
@@ -53,7 +57,7 @@ function(nwb_declare_static_library target)
 endfunction()
 
 function(nwb_add_package_bindings)
-    file(GLOB manifests CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/3rd_parties/*/adhd/CMakeLists.txt")
+    file(GLOB manifests CONFIGURE_DEPENDS LIST_DIRECTORIES false "${NWB_ENGINE_ROOT}/3rd_parties/*/adhd/CMakeLists.txt")
     foreach(manifest IN LISTS manifests)
         cmake_path(GET manifest PARENT_PATH binding_directory)
         add_subdirectory("${binding_directory}")
@@ -99,7 +103,7 @@ endfunction()
 
 function(nwb_target_sources_standalone_runtime target)
     target_sources(${target} PRIVATE
-        "${PROJECT_SOURCE_DIR}/core/alloc/allocation_operators.cpp"
+        "${NWB_ENGINE_ROOT}/core/alloc/allocation_operators.cpp"
     )
 endfunction()
 
@@ -197,6 +201,21 @@ function(nwb_collect_adhd_compiler_contract_args out_var)
     set(${out_var} "${_args}" PARENT_SCOPE)
 endfunction()
 
+function(nwb_resolve_adhd_relative_dir abs_dir out_var)
+    set(_resolved_rel "")
+    foreach(_base IN ITEMS "${PROJECT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}")
+        if(NOT "${_base}" STREQUAL "")
+            file(RELATIVE_PATH _candidate "${_base}" "${abs_dir}")
+            cmake_path(IS_RELATIVE _candidate _is_rel)
+            if(_is_rel AND NOT "${_candidate}" STREQUAL "" AND NOT _candidate MATCHES "^\\.\\.")
+                set(_resolved_rel "${_candidate}")
+                break()
+            endif()
+        endif()
+    endforeach()
+    set(${out_var} "${_resolved_rel}" PARENT_SCOPE)
+endfunction()
+
 function(nwb_target_adhd_sources target_name)
     cmake_parse_arguments(PARSE_ARGV 1 ADHD "SMOKE_SHADERS;NO_SHADERS;EMIT_SLANG;BOOTSTRAP" "NAMESPACE" "SOURCES")
 
@@ -266,8 +285,8 @@ function(nwb_target_adhd_sources target_name)
             set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_NAMESPACE_ENTRIES "${adhd_abs}\t${adhd_ns}")
             get_filename_component(adhd_stem "${adhd_file}" NAME_WLE)
             get_filename_component(adhd_abs_dir "${adhd_abs}" DIRECTORY)
-            file(RELATIVE_PATH adhd_rel_dir "${PROJECT_SOURCE_DIR}" "${adhd_abs_dir}")
-            if(adhd_abs_dir STREQUAL out_root OR adhd_rel_dir MATCHES "^\\.\\." OR adhd_rel_dir STREQUAL "")
+            nwb_resolve_adhd_relative_dir("${adhd_abs_dir}" adhd_rel_dir)
+            if(adhd_abs_dir STREQUAL out_root OR adhd_rel_dir STREQUAL "")
                 set(out_dir "${out_root}")
             else()
                 set(out_dir "${out_root}/${adhd_rel_dir}")
@@ -305,8 +324,8 @@ function(nwb_target_adhd_sources target_name)
             list(APPEND _nwb_adhd_dir_slangis_${_dir_id} "${gen_slangi}")
         endforeach()
 
-        file(RELATIVE_PATH _adhd_list_rel_dir "${PROJECT_SOURCE_DIR}" "${CMAKE_CURRENT_LIST_DIR}")
-        if(NOT _adhd_list_rel_dir STREQUAL "" AND NOT _adhd_list_rel_dir MATCHES "^\\.\\.")
+        nwb_resolve_adhd_relative_dir("${CMAKE_CURRENT_LIST_DIR}" _adhd_list_rel_dir)
+        if(NOT _adhd_list_rel_dir STREQUAL "")
             set(_adhd_list_out_dir "${out_root}/${_adhd_list_rel_dir}")
             file(MAKE_DIRECTORY "${_adhd_list_out_dir}")
             target_include_directories(${target_name} PUBLIC "${_adhd_list_out_dir}")
@@ -368,9 +387,23 @@ function(nwb_target_adhd_sources target_name)
                 cmake_path(NORMAL_PATH _batch_depfile)
                 set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_ACTIVE_GEN_FILES "${_batch_depfile}")
 
+                set(_adhd_compiler_include_candidates
+                    "${CMAKE_CURRENT_LIST_DIR}"
+                    "${PROJECT_SOURCE_DIR}"
+                    "${NWB_ENGINE_ROOT}"
+                    "${CMAKE_SOURCE_DIR}"
+                )
+                list(REMOVE_DUPLICATES _adhd_compiler_include_candidates)
+                set(_adhd_compiler_includes "")
+                foreach(_inc_dir IN LISTS _adhd_compiler_include_candidates)
+                    if(NOT "${_inc_dir}" STREQUAL "")
+                        list(APPEND _adhd_compiler_includes -I "${_inc_dir}")
+                    endif()
+                endforeach()
+
                 add_custom_command(
                     OUTPUT ${_batch_outputs}
-                    COMMAND $<TARGET_FILE:${compiler}> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" ${_batch_slang_flags} -I "${CMAKE_CURRENT_LIST_DIR}" -I "${PROJECT_SOURCE_DIR}" ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
+                    COMMAND $<TARGET_FILE:${compiler}> ${_batch_input_args} -o "${_dir_out}" --depfile "${_batch_depfile}" ${_batch_slang_flags} ${_adhd_compiler_includes} ${extra_args} "$<TARGET_PROPERTY:${target_name},NWB_ADHD_DEFINITION_ARGUMENTS>"
                     COMMAND_EXPAND_LISTS
                     DEPFILE "${_batch_depfile}"
                     DEPENDS ${compiler} ${_core_prelude_adhd_files} ${_batch_inputs} "${namespace_map_file}"
@@ -453,7 +486,10 @@ endfunction()
 function(nwb_emit_adhd_shader_list_target property_name candidates_list shaders_list target_name comment_label)
     nwb_write_sorted_unique_property_file("${property_name}" "${candidates_list}")
     get_property(_candidate_files GLOBAL PROPERTY "${property_name}")
-    set(_include_args -I "${PROJECT_SOURCE_DIR}")
+    set(_include_args -I "${NWB_ENGINE_ROOT}")
+    if(NOT CMAKE_SOURCE_DIR STREQUAL NWB_ENGINE_ROOT)
+        list(APPEND _include_args -I "${CMAKE_SOURCE_DIR}")
+    endif()
     if(ARGC GREATER 5 AND ARGV5)
         get_property(_extra_include_dirs GLOBAL PROPERTY "${ARGV5}")
         if(_extra_include_dirs)
@@ -521,14 +557,14 @@ endfunction()
 
 function(nwb_target_application_entry target_name entry_header entry_function)
     set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_entry.cpp")
-    configure_file("${CMAKE_SOURCE_DIR}/utilities/cli/application_entry.cpp.in" "${_entry_source}" @ONLY)
+    configure_file("${NWB_ENGINE_ROOT}/utilities/cli/application_entry.cpp.in" "${_entry_source}" @ONLY)
     target_sources(${target_name} PRIVATE "${_entry_source}")
     target_link_libraries(${target_name} PRIVATE nwb_tool_cli)
 endfunction()
 
 function(nwb_target_console_entry target_name entry_header entry_function entry_label entry_failure)
     set(_entry_source "${CMAKE_CURRENT_BINARY_DIR}/${target_name}_entry.cpp")
-    configure_file("${CMAKE_SOURCE_DIR}/utilities/cli/console_entry.cpp.in" "${_entry_source}" @ONLY)
+    configure_file("${NWB_ENGINE_ROOT}/utilities/cli/console_entry.cpp.in" "${_entry_source}" @ONLY)
     target_sources(${target_name} PRIVATE "${_entry_source}")
     target_link_libraries(${target_name} PRIVATE nwb_tool_cli nwb_logstandalone)
 endfunction()

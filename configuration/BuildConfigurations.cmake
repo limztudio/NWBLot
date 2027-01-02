@@ -3,6 +3,7 @@ include_guard(GLOBAL)
 set(NWB_BUILD_CONFIGURATIONS dbg opt fin tooldbg)
 
 macro(nwb_configure_build_configs)
+    set(NWB_BUILD_CONFIGURATIONS dbg opt fin tooldbg)
     if(CMAKE_CONFIGURATION_TYPES)
         set(CMAKE_CONFIGURATION_TYPES "${NWB_BUILD_CONFIGURATIONS}" CACHE STRING "" FORCE)
         if(CMAKE_GENERATOR STREQUAL "Ninja Multi-Config")

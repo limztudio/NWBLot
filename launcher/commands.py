@@ -22,6 +22,7 @@ from launcher.constants import (
     MSG_LIST_COMMANDS,
     MSG_ROUTE_ITEM,
     MSG_RUN_USAGE,
+    MSG_SOLUTION_USAGE,
     MSG_UNKNOWN_LAUNCHER,
     ROUTE_SEPARATOR,
 )
@@ -66,6 +67,7 @@ class LauncherCommands:
         print(MSG_LIST_COMMANDS, flush=True)
         print(MSG_BUILD_USAGE, flush=True)
         print(MSG_RUN_USAGE, flush=True)
+        print(MSG_SOLUTION_USAGE, flush=True)
         for launcher in args.repo_launchers.values():
             route = ROUTE_SEPARATOR.join(str(script) for script in (*launcher.route, launcher.script))
             print(MSG_ROUTE_ITEM.format(launcher=launcher, route=route), flush=True)

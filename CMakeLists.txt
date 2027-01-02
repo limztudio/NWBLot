@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.25)
 
 project(NWBLot LANGUAGES C CXX)
 
+set(NWB_ENGINE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "NWBLot engine source root")
+
 include("${PROJECT_SOURCE_DIR}/configuration/Project.cmake")
 include("${PROJECT_SOURCE_DIR}/configuration/Dependencies.cmake")
 include("${PROJECT_SOURCE_DIR}/configuration/InternalHeaders.cmake")
@@ -91,9 +93,15 @@ if(NWB_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-nwb_finalize_string_literals()
-nwb_finalize_adhd_namespaces()
-nwb_finalize_adhd_shaders()
+function(nwb_finalize_solution)
+    nwb_finalize_string_literals()
+    nwb_finalize_adhd_namespaces()
+    nwb_finalize_adhd_shaders()
+endfunction()
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    nwb_finalize_solution()
+endif()
 
 message(STATUS "Configured NWBLot for ${CMAKE_SYSTEM_NAME} (${NWB_OUTPUT_ARCH}) with ${NWB_COMPILER_DESCRIPTION}")
 message(STATUS "Artifact output root: ${NWB_OUTPUT_ROOT}")

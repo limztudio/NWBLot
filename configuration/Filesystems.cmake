@@ -1,5 +1,9 @@
 include_guard(GLOBAL)
 
+if(NOT DEFINED NWB_ENGINE_ROOT)
+    get_filename_component(NWB_ENGINE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+endif()
+
 function(nwb_find_filesystem_packages root result)
     file(GLOB entries CONFIGURE_DEPENDS LIST_DIRECTORIES false
         "${root}/impl/fs_*/filesystem.adhd"
@@ -7,6 +11,15 @@ function(nwb_find_filesystem_packages root result)
         "${root}/CoolStuff/*/fs_*/filesystem.adhd"
         "${root}/CoolStuff/*/fs_*/gather.adhd"
     )
+    if(DEFINED NWB_EXTERNAL_FILESYSTEM_PROJECT_DIRS)
+        foreach(_ext_dir IN LISTS NWB_EXTERNAL_FILESYSTEM_PROJECT_DIRS)
+            file(GLOB _ext_entries CONFIGURE_DEPENDS LIST_DIRECTORIES false
+                "${_ext_dir}/fs_*/filesystem.adhd"
+                "${_ext_dir}/fs_*/gather.adhd"
+            )
+            list(APPEND entries ${_ext_entries})
+        endforeach()
+    endif()
     set(packages)
     foreach(entry IN LISTS entries)
         get_filename_component(package "${entry}" DIRECTORY)
@@ -67,7 +80,20 @@ function(nwb_configure_filesystems target_prefix namespace_prefix out_providers)
         if(NWB_BUILD_PIPELINE)
             set(cook "${prefix}_gather_${folder}")
             if(NOT EXISTS "${gather}")
-                file(RELATIVE_PATH filesystem_header "${PROJECT_SOURCE_DIR}" "${package}/filesystem.adhd")
+                set(filesystem_header "")
+                foreach(_fs_base IN ITEMS "${NWB_ENGINE_ROOT}" "${CMAKE_SOURCE_DIR}")
+                    if(NOT "${_fs_base}" STREQUAL "")
+                        file(RELATIVE_PATH _fs_candidate "${_fs_base}" "${package}/filesystem.adhd")
+                        cmake_path(IS_RELATIVE _fs_candidate _fs_rel_ok)
+                        if(_fs_rel_ok AND NOT "${_fs_candidate}" STREQUAL "" AND NOT _fs_candidate MATCHES "^\\.\\.")
+                            set(filesystem_header "${_fs_candidate}")
+                            break()
+                        endif()
+                    endif()
+                endforeach()
+                if("${filesystem_header}" STREQUAL "")
+                    message(FATAL_ERROR "External filesystem package '${package}' must reside under '${CMAKE_SOURCE_DIR}' or '${NWB_ENGINE_ROOT}'")
+                endif()
                 set(filesystem_class "${stem}Filesystem")
                 set(gather "${CMAKE_BINARY_DIR}/adhd_gen/${cook}/filesystem_gather.adhd")
                 configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/filesystem_gather.adhd.in" "${gather}" @ONLY NEWLINE_STYLE CRLF)

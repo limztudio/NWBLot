@@ -161,6 +161,28 @@ class PhysicsWorkload{
             StepPhysicsWorld(this.world, s_StepSeconds, 4u);
     }
 
+    public Expected<u64> motionChecksum()const{
+        SnapshotFnv1a64Sink sink;
+        for(const BodyId id : this.ids){
+            const auto pose = this.world.tryGetBodyTransform(id);
+            const auto linear = this.world.tryGetLinearVelocity(id);
+            const auto angular = this.world.tryGetAngularVelocity(id);
+            if(!pose.has_value() || !linear.has_value() || !angular.has_value())
+                return MakeUnexpected(Failure());
+            const VectorSingle position(pose.value().position);
+            const VectorSingle rotation(pose.value().rotation);
+            const VectorSingle velocity(linear.value());
+            const VectorSingle spin(angular.value());
+            if(!IsFinite(position.xyz) || !IsFinite(rotation) || !IsFinite(velocity.xyz) || !IsFinite(spin.xyz))
+                return MakeUnexpected(Failure());
+            SnapWriteVec3(sink, position);
+            SnapWriteVec4(sink, rotation);
+            SnapWriteVec3(sink, velocity);
+            SnapWriteVec3(sink, spin);
+        }
+        return sink.hash;
+    }
+
     public Expected<u64> checksum(const Scenario spec)const{
         if(spec.mode == Workload::Rays)
             return HitChecksum(Span<RayCastHit>(this.rayHits), spec.bodies);
@@ -173,11 +195,6 @@ class PhysicsWorkload{
             return MakeUnexpected(Failure());
         if((spec.mode == Workload::Boxes || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
             return MakeUnexpected(Failure());
-        for(const BodyId id : this.ids){
-            const auto pose = this.world.tryGetBodyTransform(id);
-            if(!pose.has_value() || !IsFinite(VectorSingle(pose.value().position)) || !IsFinite(VectorSingle(pose.value().rotation)))
-                return MakeUnexpected(Failure());
-        }
         const u64 hash = ComputePhysicsWorldStateHash(this.world);
         if(hash == 0u)
             return MakeUnexpected(Failure());
@@ -225,17 +242,19 @@ b8 Measure(const Scenario spec){
         samples[sample] = DurationInNS<f64>(TimerNow(), begin) / cast<f64>(spec.repeats);
     }
     const auto checksum = bench.checksum(spec);
-    if(!checksum.has_value())
+    const auto motion = bench.motionChecksum();
+    if(!checksum.has_value() || !motion.has_value())
         return false;
     SortSequence<f64>(samples, lambda[](const f64 a, const f64 b) -> b8{ return a < b; });
     const WorldStepStats stats = bench.world.lastStepStats();
     ConsoleWrite(StringFormat(
-        "{{\"name\":\"{}\",\"bodies\":{},\"repeats\":{},\"medianNs\":{:.2f},\"checksum\":{},\"contacts\":{},\"awake\":{}}}\n",
+        "{{\"name\":\"{}\",\"bodies\":{},\"repeats\":{},\"medianNs\":{:.2f},\"checksum\":{},\"motionChecksum\":{},\"contacts\":{},\"awake\":{}}}\n",
         spec.label,
         spec.bodies,
         spec.repeats,
         samples[s_Samples / 2u],
         checksum.value(),
+        motion.value(),
         stats.contactCount,
         stats.awakeBodyCount
     ));

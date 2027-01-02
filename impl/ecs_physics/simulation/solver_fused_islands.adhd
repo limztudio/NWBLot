@@ -324,7 +324,7 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, const f32 dt, const u32 subSt
             world.m_cpuScratch.parAllAwakeDynamic = true;
             mut Span<BodySim> freeSims(world.m_solverSets[s_AwakeSetIndex].sims);
             mut Span<BodyState> freeStates(world.m_solverSets[s_AwakeSetIndex].states);
-            if(isParEnabled && totalAwake >= s_CpuParallelThreshold){
+            if(isParEnabled && totalAwake >= 640u){
                 const usize grain = ComputePhysicsGrain(totalAwake, 64u);
                 parallel_for(usize idx = 0u; idx < totalAwake; idx += grain){
                     IntegrateFreeBodySubSteps(bodiesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, idx, world, freeSims, freeStates);
@@ -757,7 +757,7 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, const f32 dt, const u32 subSt
     }
     else{
         if(freeCount >= s_CpuParallelThreshold && isParEnabled){
-            const usize grain = ComputePhysicsGrain(freeCount, cast<usize>(64u));
+            const usize grain = ComputePhysicsGrain(freeCount, 64u);
             parallel_for(usize fi = 0u; fi < freeCount; fi += grain){
                 const usize bIdx = cast<usize>(freeSpan[fi]);
                 IntegrateFreeBodySubSteps(bodiesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx, world, simsSpan, statesSpan);

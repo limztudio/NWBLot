@@ -238,8 +238,8 @@ void UpdateBroadPhasePairsCpu(mut PhysicsWorld world, mut u32 outPairCount){
         return;
 
     usize usedBucketCount = 1u;
-    if(IsPhysicsCpuParallelEnabled(world) && moveCount >= s_CpuParallelThreshold){
-        const usize grain = ComputePhysicsGrain(moveCount, cast<usize>(16u));
+    if(moveCount >= s_CpuParallelThreshold && (moveCount >= 256u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world)){
+        const usize grain = ComputePhysicsGrain(moveCount, 16u);
         usedBucketCount = (moveCount + grain - 1u) / grain;
         if(world.m_broadPhase.workerBuckets.size() < usedBucketCount)
             world.m_broadPhase.workerBuckets.resize(usedBucketCount);
@@ -400,7 +400,7 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, const f32 dt){
         return;
     }
 
-    if(IsPhysicsCpuParallelEnabled(world) && awakeCount >= s_CpuParallelThreshold){
+    if(awakeCount >= s_CpuParallelThreshold && (awakeCount >= 768u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world)){
         const VectorSingle gravity = VectorSingle(world.m_def.gravity);
         const b8 canEnlarge = dt > 0.0f && world.m_def.enableContinuous;
         const b8 globalCcd = world.m_def.enableGlobalCcd;
@@ -415,7 +415,7 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, const f32 dt){
         mut Span<BodyState> statesMut(awakeSet.states);
         mut Span<f32x4> dispsSpan(disps);
         mut Span<u8> actionsSpan(actions);
-        const usize rawGrain = ComputePhysicsGrain(awakeCount, cast<usize>(64u));
+        const usize rawGrain = ComputePhysicsGrain(awakeCount, 64u);
         const usize grain = ((rawGrain + 63u) / 64u) * 64u;
         parallel_for(usize i = 0u; i < awakeCount; i += grain){
             mut BodySim sim = simsMut[i];

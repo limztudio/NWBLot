@@ -457,7 +457,6 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
 
     const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
     mut Vector<u32> queryStack = world.m_cpuScratch.bulletQueryStack;
-    queryStack.reserve(64u);
     mut Vector<usize> hitIndices = world.m_cpuScratch.bulletHitIndices;
     mut Vector<u32> bouncedAwakeIndices = world.m_cpuScratch.bulletBouncedAwakeIndices;
     bouncedAwakeIndices.clear();
@@ -710,24 +709,30 @@ void SolveBulletContinuousCpu(mut PhysicsWorld world, const f32 dt){
             }
             mut Vector<BulletToiQueryResult> results = world.m_cpuScratch.parBulletResults;
             results.resize(bulletCount);
-            if(IsPhysicsCpuParallelEnabled(world) && !world.m_customFilterCallback.has_value() && !world.m_preSolveCallback.has_value() && !world.m_triangleFilterCallback.has_value() && !world.m_subShapeFilterCallback.has_value() && bulletCount >= 8u){
-                const PhysicsWorld worldRef = world;
+            const b8 hasPairs = !world.m_pairContactMap.empty();
+            const b8 parallelWork = bulletCount >= 192u || (hasPairs && bulletCount >= 8u);
+            if(parallelWork && IsPhysicsCpuParallelEnabled(world) && !world.m_customFilterCallback.has_value() && !world.m_preSolveCallback.has_value() && !world.m_triangleFilterCallback.has_value() && !world.m_subShapeFilterCallback.has_value()){
+                usize minGrain = 16u;
+                if(hasPairs)
+                    minGrain = 2u;
+                const usize grain = ComputePhysicsGrain(bulletCount, minGrain);
+                const usize chunkCount = (bulletCount + grain - 1u) / grain;
+                if(world.m_broadPhase.workerQueryStacks.size() < chunkCount)
+                    world.m_broadPhase.workerQueryStacks.resize(chunkCount);
+                const borrow PhysicsWorld worldRef = world;
                 const Span<u32> bulletIdxSpan = Span<u32>(bulletBodyIndices);
                 mut Span<BulletToiQueryResult> resultsSpan(results);
-                const usize grain = ComputePhysicsGrain(bulletCount, cast<usize>(2u));
-                const usize chunkCount = (bulletCount + grain - 1u) / grain;
+                mut Span<Vector<u32>> queryStacks(world.m_broadPhase.workerQueryStacks);
                 parallel_for(usize chunkIdx = 0u; chunkIdx < chunkCount; ++chunkIdx){
                     const usize startBi = chunkIdx * grain;
                     const usize endBi = Min(startBi + grain, bulletCount);
-                    Vector<u32> queryStack;
-                    queryStack.reserve(64u);
+                    mut Vector<u32> queryStack = queryStacks[chunkIdx];
                     for(usize bi = startBi; bi < endBi; ++bi)
                         QueryBulletContinuousCandidate(worldRef, cast<usize>(bulletIdxSpan[bi]), resultsSpan[bi], queryStack);
                 }
             }
             else{
                 mut Vector<u32> queryStack = world.m_cpuScratch.bulletQueryStack;
-                queryStack.reserve(64u);
                 for(usize bi = 0u; bi < bulletCount; ++bi)
                     QueryBulletContinuousCandidate(world, cast<usize>(bulletBodyIndices[bi]), results[bi], queryStack);
             }

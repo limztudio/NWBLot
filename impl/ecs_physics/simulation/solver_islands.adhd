@@ -180,7 +180,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt
     if(skipBroadphaseProxyMove)
         world.m_cpuBroadphaseDirty = true;
 
-    if(IsPhysicsCpuParallelEnabled(world) && awakeCount >= s_CpuParallelThreshold){
+    if(awakeCount >= s_CpuParallelThreshold && (awakeCount >= 768u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world)){
         mut Vector<u8> finalizeFlags = world.m_cpuScratch.parBodyFinalizeFlags;
         mut Vector<u8> keepEnlargedFlags = world.m_cpuScratch.parBodyKeepEnlargedFlags;
         finalizeFlags.resize(awakeCount);
@@ -197,7 +197,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt
         mut Span<BodyMoveEvent> moveEventsMut(world.m_bodyMoveEvents);
         mut Span<u8> finalizeSpan(finalizeFlags);
         mut Span<u8> keepEnlargedSpan(keepEnlargedFlags);
-        const usize rawGrain = ComputePhysicsGrain(awakeCount, cast<usize>(64u));
+        const usize rawGrain = ComputePhysicsGrain(awakeCount, 64u);
         const usize grain = ((rawGrain + 63u) / 64u) * 64u;
         parallel_for(usize idx = 0u; idx < awakeCount; idx += grain){
             u8 keepEnlarged = 0u;

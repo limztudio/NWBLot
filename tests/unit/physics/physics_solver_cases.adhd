@@ -1430,6 +1430,47 @@ void VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves(){
     }
 }
 
+void VerifyPhysicsEdgeCases_UnevenIslandBatchesPublishEveryJointBreakInOrder(){
+    PhysicsWorld world;
+    WorldDef settings;
+    settings.deterministicMode = true;
+    ASSERT_TRUE(world.setWorldDef(settings));
+    world.setCpuParallelEnabled(true);
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.25f);
+    ASSERT_TRUE(ball.has_value());
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    JointDef joint;
+    joint.settings.type = JointType::Distance;
+    joint.settings.length = 1.0f;
+    joint.settings.minLength = 1.0f;
+    joint.settings.maxLength = 1.0f;
+    joint.settings.breakForce = 1.0f;
+    for(u32 i = 0u; i < 33u; ++i){
+        body.position = f32x4(0.0f, 0.0f, 2.0f * cast<f32>(i), 0.0f);
+        const auto left = world.createBody(body);
+        body.position.x = 1.0f;
+        const auto right = world.createBody(body);
+        ASSERT_TRUE(left.has_value() && right.has_value());
+        ASSERT_TRUE(world.createSphereShape(left.value(), ShapeDef(), ball.value()).has_value());
+        ASSERT_TRUE(world.createSphereShape(right.value(), ShapeDef(), ball.value()).has_value());
+        joint.bodyIdA = left.value();
+        joint.bodyIdB = right.value();
+        joint.userData = i;
+        ASSERT_TRUE(world.createJoint(joint).has_value());
+        ASSERT_TRUE(world.applyLinearImpulse(right.value(), VectorSingle(30.0f, 0.0f, 0.0f, 0.0f), true));
+    }
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    ASSERT_EQ(world.jointBreakEvents().size(), 33u);
+    for(usize i = 0u; i < 33u; ++i){
+        EXPECT_EQ(world.jointBreakEvents()[i].userData, i);
+        EXPECT_FALSE(world.isValidJoint(world.jointBreakEvents()[i].jointId));
+    }
+    EXPECT_EQ(world.activeJointCount(), 0u);
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    EXPECT_TRUE(world.jointBreakEvents().empty());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1448,6 +1489,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GearReferencesDoNotFollowReusedHinges, VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ParallelContactTailPreservesTransitionsAndMoves, VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves)
+NWB_ADHD_GTEST(PhysicsEdgeCases, UnevenIslandBatchesPublishEveryJointBreakInOrder, VerifyPhysicsEdgeCases_UnevenIslandBatchesPublishEveryJointBreakInOrder)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

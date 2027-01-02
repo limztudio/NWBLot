@@ -180,7 +180,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt
     if(skipBroadphaseProxyMove)
         world.m_cpuBroadphaseDirty = true;
 
-    if(awakeCount >= s_CpuParallelThreshold && (awakeCount >= 768u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world)){
+    if(ShouldParallelizeBodyBounds(world, awakeCount)){
         mut Vector<u8> finalizeFlags = world.m_cpuScratch.parBodyFinalizeFlags;
         mut Vector<u8> keepEnlargedFlags = world.m_cpuScratch.parBodyKeepEnlargedFlags;
         finalizeFlags.resize(awakeCount);

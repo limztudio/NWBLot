@@ -21,12 +21,46 @@ b8 IsPhysicsCpuParallelEnabled(const PhysicsWorld world){
     return world.isCpuParallelEnabled() && SharedCpuTaskScheduler().isParallelEnabled();
 }
 
+b8 ShouldParallelizeBodyBounds(const PhysicsWorld world, const usize awakeCount){
+    return awakeCount >= s_CpuParallelThreshold && (awakeCount >= 768u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world);
+}
+
 usize ComputePhysicsBucketCount(const usize componentCount){
     const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
     return Min(componentCount, workerCount * 2u);
 }
 
-void AssignComponentsToBucketsLpt(const Span<u32> compScores, const usize compCount, const usize bucketCount, mut Vector<usize> compOrder, mut Vector<usize> overflowOrder, mut Vector<Vector<usize>> buckets, mut Vector<u64> bucketLoads){
+void AssignComponentsToBucketsLpt(const usize bucketCount, mut PhysicsWorldCpuScratch scratch){
+    const Span<u32> compScores = Span<u32>(scratch.parCompScores);
+    const usize compCount = compScores.size();
+    mut Vector<Vector<usize>> buckets = scratch.parBuckets;
+    buckets.resize(bucketCount);
+    for(usize b = 0u; b < bucketCount; ++b)
+        buckets[b].clear();
+    if(bucketCount == 0u || compCount == 0u)
+        return;
+
+    const u32 firstScore = compScores[0u];
+    b8 uniformWork = firstScore != 0u;
+    for(usize ci = 1u; ci < compCount; ++ci){
+        if(compScores[ci] != firstScore){
+            uniformWork = false;
+            break;
+        }
+    }
+    if(uniformWork){
+        const usize perBucket = (compCount + bucketCount - 1u) / bucketCount;
+        for(usize b = 0u; b < bucketCount; ++b){
+            mut Vector<usize> bucket = buckets[b];
+            bucket.reserve(perBucket);
+            for(usize ci = b; ci < compCount; ci += bucketCount)
+                bucket.push_back(ci);
+        }
+        return;
+    }
+
+    mut Vector<usize> compOrder = scratch.parCompOrder;
+    mut Vector<usize> overflowOrder = scratch.parLptOverflowOrder;
     Array<u32, 256u> binCounts;
     for(usize bi = 0u; bi < 256u; ++bi)
         binCounts[bi] = 0u;
@@ -68,14 +102,6 @@ void AssignComponentsToBucketsLpt(const Span<u32> compScores, const usize compCo
         }
     }
 
-    buckets.resize(bucketCount);
-    for(usize b = 0u; b < bucketCount; ++b)
-        buckets[b].clear();
-    bucketLoads.clear();
-    bucketLoads.resize(bucketCount, 0u);
-
-    if(bucketCount == 0u)
-        return;
     if(bucketCount == 1u){
         for(usize oi = 0u; oi < compCount; ++oi)
             buckets[0u].push_back(compOrder[oi]);
@@ -115,11 +141,12 @@ void AssignComponentsToBucketsLpt(const Span<u32> compScores, const usize compCo
             heapLoads[pos] = newLoad;
             heapBuckets[pos] = bestBucket;
         }
-        for(usize hi = 0u; hi < bucketCount; ++hi)
-            bucketLoads[heapBuckets[hi]] = heapLoads[hi];
         return;
     }
 
+    mut Vector<u64> bucketLoads = scratch.parBucketLoads;
+    bucketLoads.clear();
+    bucketLoads.resize(bucketCount, 0u);
     for(usize oi = 0u; oi < compCount; ++oi){
         const usize ci = compOrder[oi];
         usize bestBucket = 0u;
@@ -400,7 +427,7 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, const f32 dt){
         return;
     }
 
-    if(awakeCount >= s_CpuParallelThreshold && (awakeCount >= 768u || !world.m_pairContactMap.empty()) && IsPhysicsCpuParallelEnabled(world)){
+    if(ShouldParallelizeBodyBounds(world, awakeCount)){
         const VectorSingle gravity = VectorSingle(world.m_def.gravity);
         const b8 canEnlarge = dt > 0.0f && world.m_def.enableContinuous;
         const b8 globalCcd = world.m_def.enableGlobalCcd;

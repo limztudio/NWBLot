@@ -776,7 +776,6 @@ b8 TrySolvePartitionComponentsParallelCpu(
     }
 
     mut Vector<u32> compScores = world.m_cpuScratch.parCompScores;
-    mut Vector<usize> compOrder = world.m_cpuScratch.parCompOrder;
     compScores.resize(compCount);
     for(usize ci = 0u; ci < compCount; ++ci){
         const u32 bCnt = compBodyOffsets[ci + 1u] - compBodyOffsets[ci];
@@ -787,8 +786,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
 
     const usize bucketCount = ComputePhysicsBucketCount(compCount);
     mut Vector<Vector<usize>> buckets = world.m_cpuScratch.parBuckets;
-    mut Vector<u64> bucketLoads = world.m_cpuScratch.parBucketLoads;
-    AssignComponentsToBucketsLpt(Span<u32>(compScores), compCount, bucketCount, compOrder, world.m_cpuScratch.parLptOverflowOrder, buckets, bucketLoads);
+    AssignComponentsToBucketsLpt(bucketCount, world.m_cpuScratch);
 
     if(!DispatchComponentBatchBucketsCpu(
         Span<u32>(compBodyOffsets),

@@ -676,18 +676,17 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, const f32 dt, const u32 subSt
     usize usedBuckets = 0u;
     if(compCount >= 2u && isParEnabled){
         mut Vector<u32> compScores = world.m_cpuScratch.parCompScores;
-        mut Vector<usize> compOrder = world.m_cpuScratch.parCompOrder;
         compScores.resize(compCount);
+        usize workUnits = freeCount / 4u;
         for(usize ci = 0u; ci < compCount; ++ci){
             const u32 bCnt = compBodyOffsets[ci + 1u] - compBodyOffsets[ci];
             const u32 cCnt = compContactOffsets[ci + 1u] - compContactOffsets[ci];
             const u32 jCnt = compJointOffsets[ci + 1u] - compJointOffsets[ci];
             compScores[ci] = bCnt + cCnt + compPointCounts[ci] + jCnt * 3u;
+            workUnits += compScores[ci];
         }
         const usize bucketCount = ComputePhysicsBucketCount(compCount);
-        mut Vector<Vector<usize>> buckets = world.m_cpuScratch.parBuckets;
-        mut Vector<u64> bucketLoads = world.m_cpuScratch.parBucketLoads;
-        AssignComponentsToBucketsLpt(Span<u32>(compScores), compCount, bucketCount, compOrder, world.m_cpuScratch.parLptOverflowOrder, buckets, bucketLoads);
+        AssignComponentsToBucketsLpt(bucketCount, world.m_cpuScratch);
 
         mut Vector<CpuBucketSolverScratch> bucketScratches = world.m_cpuScratch.parBucketScratch;
         if(bucketScratches.size() < bucketCount)
@@ -701,10 +700,12 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, const f32 dt, const u32 subSt
         const Span<u32> contactIdSpan = Span<u32>(compContactIds);
         const Span<u32> jointOffSpan = Span<u32>(compJointOffsets);
         const Span<u32> jointIdxSpan = Span<u32>(compJointIndices);
-        const Span<Vector<usize>> bucketSpan = Span<Vector<usize>>(buckets);
+        const Span<Vector<usize>> bucketSpan = Span<Vector<usize>>(world.m_cpuScratch.parBuckets);
         mut Span<CpuBucketSolverScratch> bucketScratchesSpan(bucketScratches);
 
-        parallel_for(usize bucketIdx = 0u; bucketIdx < bucketCount; ++bucketIdx){
+        const usize taskCount = Max(cast<usize>(2u), workUnits / 24u);
+        const usize bucketGrain = Max(cast<usize>(1u), bucketCount / taskCount);
+        parallel_for(usize bucketIdx = 0u; bucketIdx < bucketCount; bucketIdx += bucketGrain){
             const Vector<usize> compIds = bucketSpan[bucketIdx];
             mut CpuBucketSolverScratch bScratch = bucketScratchesSpan[bucketIdx];
             for(usize k = 0u; k < compIds.size(); ++k){

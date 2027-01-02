@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef PROJECT_G_SURFACE_INTERFACE_ADHD
-#define PROJECT_G_SURFACE_INTERFACE_ADHD
+#ifndef PROJECT_G_SKY_PARAM_ADHD
+#define PROJECT_G_SKY_PARAM_ADHD
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -16,19 +16,21 @@
 
 
 [material_constant]
-class NwbSurfaceMaterial{
-    public f16x4 base_color = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+class ProjectGSkyMaterial{
+    public f16x4 base_tint = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
 }
 
 [material_mutable]
-class NwbRuntimeMaterial{
-    public f16x4 color_tint = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+class ProjectGSkyRuntime{
+    public f16x4 top_color = f16x4(0.01h, 0.78h, 1.0h, 1.0h);
+    public f16x4 bottom_color = f16x4(0.85h, 0.68h, 0.45h, 1.0h);
+    public f16x4 ratio_params = f16x4(0.45h, 0.57h, 0.0h, 0.0h);
 }
 
-[surface_param("surface")]
-class NwbSurfaceInterface{
-    public NwbSurfaceMaterial surface;
-    public NwbRuntimeMaterial runtime;
+[surface_param("project_g_sky_param")]
+class ProjectGSkyInterface{
+    public ProjectGSkyMaterial surface;
+    public ProjectGSkyRuntime runtime;
 }
 
 
@@ -39,4 +41,3 @@ class NwbSurfaceInterface{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

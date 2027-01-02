@@ -12,6 +12,8 @@
   ],
   "subsystems": [
     "renderer",
-    "mesh"
+    "mesh",
+    "skinning",
+    "physics"
   ]
 }

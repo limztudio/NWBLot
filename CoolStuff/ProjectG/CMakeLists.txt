@@ -33,6 +33,10 @@ set(_nwb_project_whole_archive_libs
     nwb_assets_mesh
     nwb_assets_model
     nwb_subsystem_mesh
+    nwb_assets_skeleton
+    nwb_subsystem_skinning
+    nwb_assets_physics
+    nwb_subsystem_physics
     nwb_assets_scene
 )
 if("volume" STREQUAL "volume")
@@ -54,7 +58,7 @@ else()
 endif()
 nwb_target_link_libraries_whole_archive(project_g ${_nwb_project_whole_archive_libs})
 unset(_nwb_project_whole_archive_libs)
-target_link_libraries(project_g PRIVATE nwb_ecs_render nwb_ecs_mesh nwb_ecs_model nwb_ecs_model_renderer nwb_common nwb_alloc nwb_loader nwb_ecs_scene)
+target_link_libraries(project_g PRIVATE nwb_ecs_render nwb_ecs_mesh nwb_ecs_model nwb_ecs_model_renderer nwb_ecs_skeleton nwb_ecs_mesh_skinning nwb_ecs_physics nwb_ecs_mesh_soft_body nwb_common nwb_alloc nwb_loader nwb_ecs_scene)
 
 nwb_enable_shader_hot_reload(project_g)
 nwb_register_shader_hot_reload_include_dir("${CMAKE_CURRENT_SOURCE_DIR}")

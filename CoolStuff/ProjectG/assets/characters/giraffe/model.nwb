@@ -1,0 +1,40 @@
+model asset;
+
+asset.skeletons = {
+    "skeleton": {
+        "skeleton": "project/characters/giraffe/skeleton",
+    },
+};
+
+asset.skinned_meshes = {
+    "body_main": {
+        "skin": "project/characters/giraffe/body_main_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_body",
+    },
+    "body_dark": {
+        "skin": "project/characters/giraffe/body_dark_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_dark",
+    },
+    "body_black": {
+        "skin": "project/characters/giraffe/body_black_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_black",
+    },
+    "eyes_white": {
+        "skin": "project/characters/giraffe/eyes_white_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_white",
+    },
+    "eyes_black": {
+        "skin": "project/characters/giraffe/eyes_black_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_black",
+    },
+    "eyelid": {
+        "skin": "project/characters/giraffe/eyelid_skin",
+        "skeleton": "skeleton",
+        "material": "project/materials/giraffe_body",
+    },
+};

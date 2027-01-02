@@ -1,0 +1,138 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_model/asset.adhd>
+#include <impl/assets_mesh/asset.adhd>
+#include <impl/assets_material/asset.adhd>
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_model/components.adhd>
+#include <impl/ecs_render/components.adhd>
+#include <impl/ecs_scene/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ProjectGPlayerSpeed = 5.0f;
+const usize s_ProjectGGrassPerSide = 96u;
+const usize s_ProjectGTreePerSide = 16u;
+const Name s_ProjectGMeshGrass = "project/meshes/grass";
+const Name s_ProjectGMatGrass = "project/materials/grass";
+const Name s_ProjectGModelTree = "project/models/tree";
+const Name s_ProjectGSurfaceInterface = "project_g_surface";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SpawnerGroupEntry{
+    public EntityID entity = s_InvalidEntityId;
+    public f32 minX = 0.0f;
+    public f32 maxX = 0.0f;
+    public f32 minZ = -30.0f;
+    public f32 maxZ = 30.0f;
+}
+
+class EnvironmentSpawner{
+    private Vector<SpawnerGroupEntry> m_entries;
+    private u32 m_rngState = 0x12345678u;
+    private AssetRef<Mesh> m_grassMesh = AssetRef<Mesh>(s_ProjectGMeshGrass);
+    private AssetRef<Material> m_grassMaterial = AssetRef<Material>(s_ProjectGMatGrass);
+    private AssetRef<Model> m_treeModel = AssetRef<Model>(s_ProjectGModelTree);
+
+    private u32 nextRandomU32(){
+        u32 x = this.m_rngState;
+        x = x ^ (x << 13u);
+        x = x ^ (x >> 17u);
+        x = x ^ (x << 5u);
+        this.m_rngState = x;
+        return x;
+    }
+
+    private f32 nextRandom01(){
+        return cast<f32>(this.nextRandomU32() & 0x00ffffffu) * (1.0f / 16777216.0f);
+    }
+
+    private f32 randomRange(const f32 lo, const f32 hi){
+        return lo + (hi - lo) * this.nextRandom01();
+    }
+
+    private void spawnGroup(mut World world, const b8 isTree, const f32 minX, const f32 maxX, const f32 minZ, const f32 maxZ, const f32 minScale, const f32 maxScale, const usize count){
+        for(usize i = 0u; i < count; ++i){
+            const f32 t = cast<f32>(i) / cast<f32>(count - 1u);
+            const f32 px = this.randomRange(minX, maxX);
+            const f32 pz = minZ + (maxZ - minZ) * t;
+            const f32 yawRad = this.randomRange(0.0f, 359.0f) * (s_Pi / 180.0f);
+            const f32 uniformScale = this.randomRange(minScale, maxScale);
+
+            Entity entity = world.createEntity();
+            mut TransformComponent xf = entity.addComponent<TransformComponent>();
+            xf.position = f32x4(px, 0.0f, pz, 0.0f);
+            xf.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, yawRad, 0.0f, 0.0f)));
+            xf.scale = f32x4(uniformScale, uniformScale, uniformScale, 0.0f);
+
+            if(isTree){
+                mut ModelComponent model = entity.addComponent<ModelComponent>();
+                model.model = this.m_treeModel;
+            }
+            else{
+                mut MeshComponent mesh = entity.addComponent<MeshComponent>();
+                mesh.mesh = this.m_grassMesh;
+                mut RendererComponent renderer = entity.addComponent<RendererComponent>();
+                renderer.material = this.m_grassMaterial;
+                entity.addComponent<MaterialInstanceComponent>(s_ProjectGSurfaceInterface);
+            }
+
+            SpawnerGroupEntry item;
+            item.entity = entity.id();
+            item.minX = minX;
+            item.maxX = maxX;
+            item.minZ = minZ;
+            item.maxZ = maxZ;
+            this.m_entries.push_back(item);
+        }
+    }
+
+    public void initialize(mut World world, const AssetRef<Mesh> grassMesh, const AssetRef<Material> grassMaterial, const AssetRef<Model> treeModel){
+        if(grassMesh.valid())
+            this.m_grassMesh = grassMesh;
+        else
+            this.m_grassMesh = AssetRef<Mesh>(s_ProjectGMeshGrass);
+        if(grassMaterial.valid())
+            this.m_grassMaterial = grassMaterial;
+        else
+            this.m_grassMaterial = AssetRef<Material>(s_ProjectGMatGrass);
+        if(treeModel.valid())
+            this.m_treeModel = treeModel;
+        else
+            this.m_treeModel = AssetRef<Model>(s_ProjectGModelTree);
+        this.m_entries.clear();
+        this.m_entries.reserve((s_ProjectGGrassPerSide + s_ProjectGTreePerSide) * 2u);
+        this.m_rngState = 0x51A79E31u;
+        this.spawnGroup(world, false, 5.0f, 25.0f, -30.0f, 30.0f, 1.0f, 1.4f, s_ProjectGGrassPerSide);
+        this.spawnGroup(world, false, -25.0f, -5.0f, -30.0f, 30.0f, 1.0f, 1.4f, s_ProjectGGrassPerSide);
+        this.spawnGroup(world, true, 5.0f, 25.0f, -30.0f, 30.0f, 0.08f, 0.16f, s_ProjectGTreePerSide);
+        this.spawnGroup(world, true, -25.0f, -5.0f, -30.0f, 30.0f, 0.08f, 0.16f, s_ProjectGTreePerSide);
+    }
+
+    public void update(mut World world, const f32 playerSpeed, const f32 delta){
+        if(!IsFinite(VectorSingle(delta)) || delta <= 0.0f)
+            return;
+        const f32 advance = playerSpeed * delta;
+        for(usize i = 0u; i < this.m_entries.size(); ++i){
+            const SpawnerGroupEntry item = this.m_entries[i];
+            if(!item.entity.valid() || !world.alive(item.entity) || !world.hasComponent<TransformComponent>(item.entity))
+                continue;
+            mut TransformComponent xf = world.getComponent<TransformComponent>(item.entity);
+            xf.position.z -= advance;
+            if(xf.position.z < item.minZ){
+                xf.position.x = this.randomRange(item.minX, item.maxX);
+                xf.position.z = item.maxZ;
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

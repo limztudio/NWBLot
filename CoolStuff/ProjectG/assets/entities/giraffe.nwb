@@ -1,0 +1,13 @@
+entity asset;
+
+transform_component transform;
+transform.position = [0.0, 0.0, -15.34];
+transform.scale = [0.25, 0.25, 0.25];
+
+model_component model;
+model.asset = "project/characters/giraffe/model";
+
+asset.components = [
+    transform,
+    model
+];

@@ -1,0 +1,17 @@
+entity asset;
+
+transform_component transform;
+transform.position = [0.0, -10.0, 34.0];
+transform.scale = [400.0, 400.0, 1.0];
+
+mesh_component mesh;
+mesh.asset = "project/meshes/sky_quad";
+
+renderer_component renderer;
+renderer.material = "project/materials/sky";
+
+asset.components = [
+    transform,
+    mesh,
+    renderer
+];

@@ -1,0 +1,35 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "project_g_sky_param.adhd"
+
+#include "impl/graphics/common/math.adhd"
+#include "impl/ecs_render/material/surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[surface("project_g_sky_surface")]
+class ProjectGSkySurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(const NwbMeshSurfaceInputs inputs)const override{
+        const ProjectGSkyInterface mat = GpuLoadMaterial<ProjectGSkyInterface>(inputs.material);
+        const f32 ratioA = cast<f32>(mat.runtime.ratio_params.x);
+        const f32 ratioB = cast<f32>(mat.runtime.ratio_params.y);
+        const f32 t = SmoothStep(ratioA, ratioB, inputs.uv0.y);
+        const VectorSingle topC = VectorSingle(cast<f32>(mat.runtime.top_color.x), cast<f32>(mat.runtime.top_color.y), cast<f32>(mat.runtime.top_color.z), 0.0f);
+        const VectorSingle bottomC = VectorSingle(cast<f32>(mat.runtime.bottom_color.x), cast<f32>(mat.runtime.bottom_color.y), cast<f32>(mat.runtime.bottom_color.z), 0.0f);
+        const VectorSingle tintC = VectorSingle(cast<f32>(mat.surface.base_tint.x), cast<f32>(mat.surface.base_tint.y), cast<f32>(mat.surface.base_tint.z), 0.0f);
+        const VectorSingle skyColor = Max(Lerp(bottomC, topC, t) * tintC, VectorSingle(0.0f));
+        const f32 maxC = Max(Max(skyColor.x, skyColor.y), Max(skyColor.z, 1.0f));
+        const f32 invMax = 1.0f / maxC;
+        const VectorHalf packedColor = VectorHalf(cast<f16>(skyColor.x * invMax), cast<f16>(skyColor.y * invMax), cast<f16>(skyColor.z * invMax), 1.0h);
+        NwbMeshSurface surface = NwbMakeMeshSurface(packedColor, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f), 0.0h, 1.0h);
+        surface.param1 = cast<f16>(maxC);
+        return surface;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

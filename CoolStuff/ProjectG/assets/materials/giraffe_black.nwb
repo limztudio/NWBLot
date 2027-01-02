@@ -1,0 +1,21 @@
+material asset;
+
+asset.surface_param = "project_g_surface";
+asset.shaders = {
+    "mesh": "project/shaders/curved_ms/CurvedMeshPipeline_mesh",
+    "ps": "project/shaders/project_g_ps/ProjectGPixelPipeline_fragment",
+};
+asset.bxdf = "project_g_lit";
+asset.transparent = 0;
+asset.two_sided = 0;
+asset.refractive = 0;
+asset.parameters = {
+    "surface": {
+        "albedo_color": "f16x4(0.1779h, 0.0176h, 0.0068h, 1.0h)",
+        "secondary_color": "f16x4(0.0h, 0.0h, 0.0h, 0.0h)",
+        "highlight_params": "f16x4(1.25h, 0.2h, 0.5h, 1.0h)",
+        "surface_params": "f16x4(0.5h, 0.0h, 1.0h, 1.0h)",
+        "mask_texture": "project/textures/ground_mask",
+        "mask_sampler": "engine/samplers/linear_clamp",
+    },
+};

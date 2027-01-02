@@ -1,0 +1,12 @@
+model asset;
+
+asset.static_meshes = {
+    "branch": {
+        "mesh": "project/meshes/tree_branch",
+        "material": "project/materials/branch",
+    },
+    "leaves": {
+        "mesh": "project/meshes/tree_leaves",
+        "material": "project/materials/leaves",
+    },
+};

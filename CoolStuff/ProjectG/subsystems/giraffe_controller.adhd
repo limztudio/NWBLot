@@ -1,0 +1,493 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef PROJECT_G_GIRAFFE_CONTROLLER_ADHD
+#define PROJECT_G_GIRAFFE_CONTROLLER_ADHD
+
+#include "giraffe_anim_data.adhd"
+
+#include <impl/ecs_model/components.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+#include <impl/ecs_physics/components.adhd>
+#include <impl/ecs_physics/subsystem_components.adhd>
+#include <impl/ecs_physics/subsystems/skeleton.adhd>
+#include <impl/ecs_scene/camera.adhd>
+#include <impl/ecs_scene/view_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_GiraffeMoveSpeedX = 1000.0f;
+const f32 s_GiraffeMoveSpeedY = 2.0f;
+const f32 s_GiraffeMoveSpeedZ = 25.0f;
+const f32 s_GiraffeTouchDepth = 5.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle QuaternionFromToRotation(const VectorSingle fromDir, const VectorSingle toDir){
+    const VectorSingle a = SafeNormalizeVec3(fromDir, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle b = SafeNormalizeVec3(toDir, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const f32 d = Dot(a.xyz, b.xyz);
+    if(d >= 0.999999f)
+        return QuaternionIdentity();
+    if(d <= -0.999999f){
+        VectorSingle axis = Cross(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), a);
+        if(LengthSq(axis.xyz) < 1.0e-6f)
+            axis = Cross(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), a);
+        axis = SafeNormalizeVec3(axis, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+        return QuaternionRotationNormal(axis, s_Pi);
+    }
+    const VectorSingle c = Cross(a, b);
+    return SafeNormalizeQuat(VectorSingle(c.x, c.y, c.z, 1.0f + d));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GiraffeController{
+    private EntityID m_giraffeEntity = s_InvalidEntityId;
+    private EntityID m_skeletonEntity = s_InvalidEntityId;
+    private EntityID m_tailRagdollEntity = s_InvalidEntityId;
+    private EntityID m_earLRagdollEntity = s_InvalidEntityId;
+    private EntityID m_earRRagdollEntity = s_InvalidEntityId;
+    private b8 m_ragdollsCreated = false;
+    private f32 m_animNormalizedTime = 0.0f;
+    private f32 m_tempoBpm = s_GiraffeAnimDefaultBpm;
+    private Array<f32, 4u> m_moverRatios = Array<f32, 4u>(0.0f, 0.33333334f, 0.66666667f, 1.0f);
+    private b8 m_moverInitialized = false;
+    private f32 m_moverInterpX = 0.0f;
+    private f32 m_moverInterpY = 0.0f;
+    private f32x4 m_moverTouchPos = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+
+    private EntityID findSkeletonEntity(mut World world, const EntityID giraffeEntity)const{
+        if(!giraffeEntity.valid() || !world.alive(giraffeEntity))
+            return s_InvalidEntityId;
+        EntityID found = s_InvalidEntityId;
+        world.view<ModelObjectComponent, ModelSkeletonComponent, SkeletonPoseComponent>().each(
+            lambda[const giraffeEntity, mut found](const EntityID entity, const ModelObjectComponent obj, const ModelSkeletonComponent skel, const SkeletonPoseComponent pose) -> void{
+                if(!found.valid() && obj.owner == giraffeEntity && obj.kind == ModelObjectKind::Skeleton && HasSkeletonPoseData(pose))
+                    found = entity;
+            }
+        );
+        return found;
+    }
+
+    private void syncTransformFromGiraffe(mut World world, const EntityID targetEntity)const{
+        if(!this.m_giraffeEntity.valid() || !world.alive(this.m_giraffeEntity) || !world.hasComponent<TransformComponent>(this.m_giraffeEntity))
+            return;
+        if(!targetEntity.valid() || !world.alive(targetEntity) || !world.hasComponent<TransformComponent>(targetEntity))
+            return;
+        const TransformComponent srcXf = world.getComponent<TransformComponent>(this.m_giraffeEntity);
+        mut TransformComponent dstXf = world.getComponent<TransformComponent>(targetEntity);
+        dstXf.position = srcXf.position;
+        dstXf.rotation = srcXf.rotation;
+        dstXf.scale = srcXf.scale;
+    }
+
+    private void syncRagdollTransforms(mut World world)const{
+        this.syncTransformFromGiraffe(world, this.m_tailRagdollEntity);
+        this.syncTransformFromGiraffe(world, this.m_earLRagdollEntity);
+        this.syncTransformFromGiraffe(world, this.m_earRRagdollEntity);
+    }
+
+    private void initMoverRatios(mut World world){
+        if(this.m_moverInitialized || !this.m_skeletonEntity.valid() || !world.alive(this.m_skeletonEntity))
+            return;
+        Vector<SkeletonJointMatrix> modelJoints;
+        if(!ReadSkeletonModelJointMatrices(this.m_skeletonEntity, world, modelJoints))
+            return;
+        if(modelJoints.size() < cast<usize>(s_GiraffeJointCount))
+            return;
+        const Array<u32, 4u> moverJoints = Array<u32, 4u>(s_JointNeck0, s_JointNeck1, s_JointNeck2, s_JointHead);
+        Array<f32x4, 4u> positions;
+        for(usize i = 0u; i < 4u; ++i){
+            const Transform3D xf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(moverJoints[i])]));
+            positions[i] = xf.position;
+        }
+        this.m_moverRatios[0u] = 0.0f;
+        f32 totalDist = 0.0f;
+        for(usize i = 1u; i < 4u; ++i){
+            const VectorSingle seg = VectorSingle(positions[i]) - VectorSingle(positions[i - 1u]);
+            totalDist += Length(seg.xyz);
+            this.m_moverRatios[i] = totalDist;
+        }
+        if(totalDist > 1.0e-5f){
+            for(usize i = 0u; i < 4u; ++i)
+                this.m_moverRatios[i] /= totalDist;
+        }
+        else{
+            this.m_moverRatios[0u] = 0.0f;
+            this.m_moverRatios[1u] = 0.33333334f;
+            this.m_moverRatios[2u] = 0.66666667f;
+            this.m_moverRatios[3u] = 1.0f;
+        }
+        this.m_moverInitialized = true;
+    }
+
+    private EntityID spawnChainRagdoll(
+        mut World world,
+        const EntityID skelEntity,
+        const TransformComponent skelTransform,
+        const Span<SkeletonJointMatrix> modelJoints,
+        const Span<u32> jointChain,
+        const f32 radiusModel,
+        const f32 gravityScale,
+        const f32 linearDamping,
+        const f32 angularDamping,
+        const f32 motorHertz,
+        const f32 motorDamping,
+        const f32 motorMaxTorque,
+        const f32 swingLimit,
+        const f32 twistLimit
+    )const{
+        if(jointChain.size() < 2u || modelJoints.size() < cast<usize>(s_GiraffeJointCount))
+            return s_InvalidEntityId;
+
+        Entity ragEntity = world.createEntity();
+        mut TransformComponent ragXf = ragEntity.addComponent<TransformComponent>();
+        ragXf.position = skelTransform.position;
+        ragXf.rotation = skelTransform.rotation;
+        ragXf.scale = skelTransform.scale;
+
+        mut RagdollComponent rc = ragEntity.addComponent<RagdollComponent>();
+        rc.mode = RagdollMode::Articulation;
+        rc.enabled = true;
+        rc.kinematic = false;
+        rc.driveToPose = true;
+        rc.driveStrengthMultiplier = 1.0f;
+        rc.driveFromSkeleton = true;
+        rc.writeBackToSkeleton = true;
+        rc.autoGenerateFromSkeleton = false;
+        rc.enableSelfCollision = false;
+        rc.autoExcludeInitialOverlaps = true;
+        rc.skeletonEntity = skelEntity;
+
+        rc.bones.reserve(jointChain.size());
+        rc.boneKinematicMask.reserve(jointChain.size());
+        rc.boneJointIndices.reserve(jointChain.size());
+
+        for(usize bi = 0u; bi < jointChain.size(); ++bi){
+            const u32 jointIdx = jointChain[bi];
+            if(cast<usize>(jointIdx) >= modelJoints.size()){
+                world.destroyEntity(ragEntity.id());
+                return s_InvalidEntityId;
+            }
+            const Transform3D jXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(jointIdx)]));
+            const VectorSingle jPos(jXf.position);
+            const VectorSingle jRot = SafeNormalizeQuat(VectorSingle(jXf.rotation));
+
+            RagdollBoneDef b = RagdollBoneDef();
+            b.shapeDef.filter.categoryBits = 0u;
+            b.shapeDef.filter.maskBits = 0u;
+            b.bodyDef.enableSleep = false;
+
+            if(bi == 0u){
+                b.parentIndex = s_NullIndex;
+                b.shapeType = RagdollBoneShapeType::Sphere;
+                b.sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+                b.bodyDef.type = BodyType::Kinematic;
+                b.bodyDef.position = f32x4(jPos, 0.0f);
+                b.bodyDef.rotation = f32x4(jRot);
+                b.jointAnchorWorld = f32x4(jPos, 0.0f);
+                b.jointAxisWorld = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+                rc.boneKinematicMask.push_back(true);
+            }
+            else{
+                const VectorSingle boneUp = RotateSceneVector3(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), jRot);
+                f32 boneLen = 1.45f;
+                if(bi + 1u < jointChain.size()){
+                    const Transform3D nextXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(jointChain[bi + 1u])]));
+                    boneLen = Length((VectorSingle(nextXf.position) - jPos).xyz);
+                }
+                else{
+                    const Transform3D prevXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(jointChain[bi - 1u])]));
+                    boneLen = Length((jPos - VectorSingle(prevXf.position)).xyz);
+                }
+                boneLen = Max(boneLen, 0.5f);
+                const f32 halfLen = 0.5f * boneLen;
+
+                b.parentIndex = cast<u32>(bi - 1u);
+                b.shapeType = RagdollBoneShapeType::Capsule;
+                b.capsule.center1Radius = f32x4(0.0f, -halfLen, 0.0f, radiusModel);
+                b.capsule.center2 = f32x4(0.0f, halfLen, 0.0f, 0.0f);
+                b.bodyDef.type = BodyType::Dynamic;
+                b.bodyDef.position = f32x4(jPos + boneUp * halfLen, 0.0f);
+                b.bodyDef.rotation = f32x4(jRot);
+                b.bodyDef.gravityScale = gravityScale;
+                b.bodyDef.linearDamping = linearDamping;
+                b.bodyDef.angularDamping = angularDamping;
+                b.jointAnchorWorld = f32x4(jPos, 0.0f);
+                b.jointAxisWorld = f32x4(boneUp, 0.0f);
+                b.swingLimitY = swingLimit;
+                b.swingLimitZ = swingLimit;
+                b.twistMin = -twistLimit;
+                b.twistMax = twistLimit;
+                b.motorHertz = motorHertz;
+                b.motorDamping = motorDamping;
+                b.motorMaxTorque = motorMaxTorque;
+                b.shapeDef.density = 1.0f;
+                rc.boneKinematicMask.push_back(false);
+            }
+
+            rc.bones.push_back(b);
+            rc.boneJointIndices.push_back(jointIdx);
+        }
+
+        rc.dirty = true;
+        return ragEntity.id();
+    }
+
+    private void ensureSkeletonAndRagdolls(mut World world){
+        if(!this.m_giraffeEntity.valid() || !world.alive(this.m_giraffeEntity))
+            return;
+        if(!this.m_skeletonEntity.valid() || !world.alive(this.m_skeletonEntity) || !world.hasComponent<SkeletonPoseComponent>(this.m_skeletonEntity))
+            this.m_skeletonEntity = this.findSkeletonEntity(world, this.m_giraffeEntity);
+        if(!this.m_skeletonEntity.valid() || !world.alive(this.m_skeletonEntity) || !world.hasComponent<SkeletonPoseComponent>(this.m_skeletonEntity))
+            return;
+
+        this.syncTransformFromGiraffe(world, this.m_skeletonEntity);
+
+        if(!this.m_moverInitialized)
+            this.initMoverRatios(world);
+
+        if(!this.m_ragdollsCreated){
+            mut SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(this.m_skeletonEntity);
+            SampleGiraffeArmatureAction(this.m_animNormalizedTime, pose);
+            Vector<SkeletonJointMatrix> modelJoints;
+            if(!ReadSkeletonModelJointMatrices(this.m_skeletonEntity, world, modelJoints))
+                return;
+            if(modelJoints.size() < cast<usize>(s_GiraffeJointCount))
+                return;
+
+            const TransformComponent skelTransform = world.getComponent<TransformComponent>(this.m_skeletonEntity);
+            const Array<u32, 5u> tailChain = Array<u32, 5u>(s_JointSpine0, s_JointTail0, s_JointTail1, s_JointTail2, s_JointTail3);
+            const Array<u32, 3u> earLChain = Array<u32, 3u>(s_JointHead, s_JointEar0L, s_JointEar1L);
+            const Array<u32, 3u> earRChain = Array<u32, 3u>(s_JointHead, s_JointEar0R, s_JointEar1R);
+
+            this.m_tailRagdollEntity = this.spawnChainRagdoll(
+                world,
+                this.m_skeletonEntity,
+                skelTransform,
+                Span<SkeletonJointMatrix>(modelJoints.data(), modelJoints.size()),
+                Span<u32>(tailChain.data(), tailChain.size()),
+                0.35f,
+                0.35f,
+                0.45f,
+                0.65f,
+                5.0f,
+                0.45f,
+                80.0f,
+                1.2f,
+                0.7f
+            );
+            this.m_earLRagdollEntity = this.spawnChainRagdoll(
+                world,
+                this.m_skeletonEntity,
+                skelTransform,
+                Span<SkeletonJointMatrix>(modelJoints.data(), modelJoints.size()),
+                Span<u32>(earLChain.data(), earLChain.size()),
+                0.28f,
+                0.221f,
+                0.55f,
+                0.75f,
+                4.5f,
+                0.40f,
+                50.0f,
+                1.1f,
+                0.6f
+            );
+            this.m_earRRagdollEntity = this.spawnChainRagdoll(
+                world,
+                this.m_skeletonEntity,
+                skelTransform,
+                Span<SkeletonJointMatrix>(modelJoints.data(), modelJoints.size()),
+                Span<u32>(earRChain.data(), earRChain.size()),
+                0.28f,
+                0.221f,
+                0.55f,
+                0.75f,
+                4.5f,
+                0.40f,
+                50.0f,
+                1.1f,
+                0.6f
+            );
+            this.m_ragdollsCreated = this.m_tailRagdollEntity.valid() && this.m_earLRagdollEntity.valid() && this.m_earRRagdollEntity.valid();
+            if(this.m_ragdollsCreated)
+                [essential] info("ProjectG: giraffe physics ragdolls initialized (tail, ear_l, ear_r)");
+        }
+    }
+
+    private void applyNeckMover(mut World world, const f32 delta, const b8 clickTriggered, const f32 mouseX, const f32 mouseY, const u32 viewportW, const u32 viewportH){
+        if(!this.m_skeletonEntity.valid() || !world.alive(this.m_skeletonEntity) || !world.hasComponent<SkeletonPoseComponent>(this.m_skeletonEntity))
+            return;
+        if(!this.m_moverInitialized)
+            return;
+
+        if(clickTriggered && viewportW > 0u && viewportH > 0u){
+            const f32 aspect = cast<f32>(viewportW) / cast<f32>(viewportH);
+            const SceneCameraView camView = ResolveSceneCameraView(world, aspect);
+            if(camView.valid()){
+                const TransformComponent camXf = camView.components.value().transform;
+                const CameraComponent camComp = camView.components.value().camera;
+                const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
+                const VectorSingle right = basis[0u];
+                const VectorSingle up = basis[1u];
+                const VectorSingle forward = basis[2u];
+                const f32 ndcX = (mouseX / cast<f32>(viewportW)) * 2.0f - 1.0f;
+                const f32 ndcY = 1.0f - (mouseY / cast<f32>(viewportH)) * 2.0f;
+                const f32 tanHalfFovY = Tan(VectorSingle(camComp.verticalFovRadians() * 0.5f)).x;
+                const VectorSingle worldTarget = VectorSingle(camXf.position) + forward * s_GiraffeTouchDepth + right * (ndcX * aspect * tanHalfFovY * s_GiraffeTouchDepth) + up * (ndcY * tanHalfFovY * s_GiraffeTouchDepth);
+                const TransformComponent skelXf = world.getComponent<TransformComponent>(this.m_skeletonEntity);
+                const VectorSingle skelPos(skelXf.position);
+                const VectorSingle skelRot = SafeNormalizeQuat(VectorSingle(skelXf.rotation));
+                const VectorSingle safeScale = Max(Abs(VectorSingle(skelXf.scale)), VectorSingle(1.0e-4f));
+                const VectorSingle localUnscaled = InverseTransformPointValues(skelPos, skelRot, worldTarget);
+                const VectorSingle localModel = localUnscaled / safeScale;
+                this.m_moverTouchPos = f32x4(localModel.x, localModel.y, localModel.z, 0.0f);
+            }
+        }
+
+        if(clickTriggered){
+            this.m_moverInterpX += s_GiraffeMoveSpeedX * delta;
+            if(this.m_moverInterpX > 1.0f)
+                this.m_moverInterpX = 1.0f;
+        }
+        else{
+            this.m_moverInterpX -= s_GiraffeMoveSpeedY * delta;
+            if(this.m_moverInterpX < -1.0f)
+                this.m_moverInterpX = -1.0f;
+        }
+        this.m_moverInterpY = Clamp(this.m_moverInterpY + this.m_moverInterpX * s_GiraffeMoveSpeedZ * delta, 0.0f, 1.0f);
+
+        if(this.m_moverInterpY <= 1.0e-5f)
+            return;
+
+        mut SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(this.m_skeletonEntity);
+        Vector<SkeletonJointMatrix> modelJoints;
+        const Expected<u32> built = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, modelJoints);
+        if(!built.has_value() || modelJoints.size() < cast<usize>(s_GiraffeJointCount))
+            return;
+
+        const Array<u32, 4u> moverJoints = Array<u32, 4u>(s_JointNeck0, s_JointNeck1, s_JointNeck2, s_JointHead);
+        Array<f32x4, 4u> orgPos;
+        Array<f32x4, 4u> orgRot;
+        Array<f32x4, 4u> orgDir;
+        for(usize i = 0u; i < 4u; ++i){
+            const Transform3D xf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(moverJoints[i])]));
+            orgPos[i] = xf.position;
+            orgRot[i] = xf.rotation;
+            orgDir[i] = f32x4(RotateSceneVector3(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), SafeNormalizeQuat(VectorSingle(xf.rotation))), 0.0f);
+        }
+
+        Array<f32x4, 4u> destPos;
+        Array<f32x4, 4u> destRot;
+        destPos[0u] = orgPos[0u];
+        destPos[3u] = this.m_moverTouchPos;
+        destRot[3u] = orgRot[3u];
+
+        const VectorSingle p0(orgPos[0u]);
+        const VectorSingle p3(destPos[3u]);
+        for(usize i = 1u; i < 3u; ++i){
+            const VectorSingle p = p0 + (p3 - p0) * this.m_moverRatios[i];
+            destPos[i] = f32x4(p, 0.0f);
+        }
+
+        for(usize i = 0u; i < 3u; ++i){
+            const VectorSingle curOrgDir = SafeNormalizeVec3(VectorSingle(orgDir[i]), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle destDir = SafeNormalizeVec3(VectorSingle(destPos[i + 1u]) - VectorSingle(destPos[i]), curOrgDir);
+            const VectorSingle rotOff = QuaternionFromToRotation(curOrgDir, destDir);
+            destRot[i] = f32x4(SafeNormalizeQuat(QuaternionMultiply(rotOff, SafeNormalizeQuat(VectorSingle(orgRot[i])))));
+        }
+
+        for(usize i = 0u; i < 4u; ++i){
+            const u32 jIdx = moverJoints[i];
+            const VectorSingle newPos = VectorSingle(orgPos[i]) + (VectorSingle(destPos[i]) - VectorSingle(orgPos[i])) * this.m_moverInterpY;
+            const VectorSingle newRot = NlerpGiraffeQuat(SafeNormalizeQuat(VectorSingle(orgRot[i])), SafeNormalizeQuat(VectorSingle(destRot[i])), this.m_moverInterpY);
+            modelJoints[cast<usize>(jIdx)] = SkeletonJointMatrixFromPositionRotation(newPos, newRot);
+            const u32 pIdx = pose.parentJoints[cast<usize>(jIdx)];
+            if(pIdx == s_SkeletonInvalidJointIndex){
+                pose.localJoints[cast<usize>(jIdx)] = modelJoints[cast<usize>(jIdx)];
+            }
+            else{
+                const MatrixSingle pMat(modelJoints[cast<usize>(pIdx)]);
+                if(IsInvertibleAffineJointMatrix3x4(pMat, s_SkeletonJointDeterminantEpsilon))
+                    pose.localJoints[cast<usize>(jIdx)] = SkeletonJointMatrix(Mul(Inverse(pMat), MatrixSingle(modelJoints[cast<usize>(jIdx)])));
+            }
+        }
+    }
+
+    public void initialize(mut World world, const EntityID giraffeEntity){
+        this.m_giraffeEntity = giraffeEntity;
+        this.m_skeletonEntity = s_InvalidEntityId;
+        this.m_tailRagdollEntity = s_InvalidEntityId;
+        this.m_earLRagdollEntity = s_InvalidEntityId;
+        this.m_earRRagdollEntity = s_InvalidEntityId;
+        this.m_ragdollsCreated = false;
+        this.m_animNormalizedTime = 0.0f;
+        this.m_tempoBpm = s_GiraffeAnimDefaultBpm;
+        this.m_moverInitialized = false;
+        this.m_moverInterpX = 0.0f;
+        this.m_moverInterpY = 0.0f;
+        this.m_moverTouchPos = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        this.ensureSkeletonAndRagdolls(world);
+    }
+
+    public void setTempoBpm(const f32 bpm){
+        if(IsFinite(VectorSingle(bpm)) && bpm > 0.0f)
+            this.m_tempoBpm = bpm;
+    }
+
+    public void update(mut World world, const f32 delta, const b8 clickTriggered, const f32 mouseX, const f32 mouseY, const u32 viewportW, const u32 viewportH){
+        this.ensureSkeletonAndRagdolls(world);
+        if(!this.m_skeletonEntity.valid() || !world.alive(this.m_skeletonEntity) || !world.hasComponent<SkeletonPoseComponent>(this.m_skeletonEntity))
+            return;
+
+        this.syncRagdollTransforms(world);
+
+        if(IsFinite(VectorSingle(delta)) && delta > 0.0f){
+            const f32 speedScale = s_GiraffeAnimBaseSpeed * (this.m_tempoBpm / s_GiraffeAnimDefaultBpm);
+            this.m_animNormalizedTime += delta * (speedScale / s_GiraffeAnimDurationSeconds);
+            this.m_animNormalizedTime -= Floor(this.m_animNormalizedTime);
+            if(this.m_animNormalizedTime < 0.0f)
+                this.m_animNormalizedTime = 0.0f;
+        }
+
+        mut SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(this.m_skeletonEntity);
+        SampleGiraffeArmatureAction(this.m_animNormalizedTime, pose);
+        this.applyNeckMover(world, delta, clickTriggered, mouseX, mouseY, viewportW, viewportH);
+
+        if(world.hasComponent<SkeletonJointPaletteComponent>(this.m_skeletonEntity)){
+            mut SkeletonJointPaletteComponent pal = world.getComponent<SkeletonJointPaletteComponent>(this.m_skeletonEntity);
+            const Expected<u32> builtPal = TryBuildStoredJointPaletteVectorFromSkeletonPose(pose, pal.joints);
+            if(!builtPal.has_value())
+                pal.joints.clear();
+        }
+    }
+
+    public void shutdown(mut World world){
+        if(this.m_tailRagdollEntity.valid() && world.alive(this.m_tailRagdollEntity))
+            world.destroyEntity(this.m_tailRagdollEntity);
+        if(this.m_earLRagdollEntity.valid() && world.alive(this.m_earLRagdollEntity))
+            world.destroyEntity(this.m_earLRagdollEntity);
+        if(this.m_earRRagdollEntity.valid() && world.alive(this.m_earRRagdollEntity))
+            world.destroyEntity(this.m_earRRagdollEntity);
+        this.m_tailRagdollEntity = s_InvalidEntityId;
+        this.m_earLRagdollEntity = s_InvalidEntityId;
+        this.m_earRRagdollEntity = s_InvalidEntityId;
+        this.m_skeletonEntity = s_InvalidEntityId;
+        this.m_giraffeEntity = s_InvalidEntityId;
+        this.m_ragdollsCreated = false;
+        this.m_moverInitialized = false;
+    }
+}
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,131 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_mesh/asset.adhd>
+#include <impl/assets_material/asset.adhd>
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_render/components.adhd>
+#include <impl/ecs_scene/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_ProjectGNoteBufferSize = 512u;
+const u32 s_ProjectGNoteRailCount = 4u;
+const f32 s_ProjectGNoteRailSpacing = 2.0f;
+const f32 s_ProjectGNoteRailLength = 96.0f;
+const f32 s_ProjectGNoteFallDelay = 3.0f;
+const f32x4 s_ProjectGNoteOrigin(0.0f, 7.0f, -8.0f, 0.0f);
+const f32x4 s_ProjectGNoteHiddenPos(0.0f, -500.0f, -200.0f, 0.0f);
+const f32x4 s_ProjectGNoteHiddenScale(0.001f, 0.001f, 0.001f, 0.0f);
+const Name s_ProjectGMeshNote = "project/meshes/note";
+const Name s_ProjectGMatNote = "project/materials/note";
+const Name s_ProjectGNoteSurfaceInterface = "project_g_surface";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NoteInstance{
+    public EntityID entity = s_InvalidEntityId;
+    public f32x4 localPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localScale(0.001f, 0.001f, 0.001f, 0.0f);
+    public b8 active = false;
+}
+
+class NoteManager{
+    private Vector<NoteInstance> m_pool;
+    private usize m_writeCursor = 0u;
+
+    private void syncEntityTransform(mut World world, const NoteInstance note)const{
+        if(!note.entity.valid() || !world.alive(note.entity) || !world.hasComponent<TransformComponent>(note.entity))
+            return;
+        mut TransformComponent xf = world.getComponent<TransformComponent>(note.entity);
+        if(note.active){
+            xf.position = f32x4(
+                s_ProjectGNoteOrigin.x + note.localPos.x,
+                s_ProjectGNoteOrigin.y + note.localPos.y,
+                s_ProjectGNoteOrigin.z + note.localPos.z,
+                0.0f
+            );
+            xf.scale = note.localScale;
+        }
+        else{
+            xf.position = s_ProjectGNoteHiddenPos;
+            xf.scale = s_ProjectGNoteHiddenScale;
+        }
+    }
+
+    public void initialize(mut World world, const AssetRef<Mesh> noteMesh, const AssetRef<Material> noteMaterial){
+        AssetRef<Mesh> resolvedMesh = AssetRef<Mesh>(s_ProjectGMeshNote);
+        if(noteMesh.valid())
+            resolvedMesh = noteMesh;
+        AssetRef<Material> resolvedMat = AssetRef<Material>(s_ProjectGMatNote);
+        if(noteMaterial.valid())
+            resolvedMat = noteMaterial;
+        this.m_pool.clear();
+        this.m_pool.resize(s_ProjectGNoteBufferSize);
+        this.m_writeCursor = 0u;
+        for(usize i = 0u; i < s_ProjectGNoteBufferSize; ++i){
+            Entity entity = world.createEntity();
+            mut TransformComponent xf = entity.addComponent<TransformComponent>();
+            xf.position = s_ProjectGNoteHiddenPos;
+            xf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+            xf.scale = s_ProjectGNoteHiddenScale;
+            mut MeshComponent mesh = entity.addComponent<MeshComponent>();
+            mesh.mesh = resolvedMesh;
+            mut RendererComponent renderer = entity.addComponent<RendererComponent>();
+            renderer.material = resolvedMat;
+            entity.addComponent<MaterialInstanceComponent>(s_ProjectGNoteSurfaceInterface);
+            this.m_pool[i].entity = entity.id();
+            this.m_pool[i].active = false;
+        }
+    }
+
+    public void addNote(mut World world, const u32 railIndex, const f32 lengthSeconds){
+        if(this.m_pool.empty())
+            return;
+        const u32 pos = railIndex % s_ProjectGNoteRailCount;
+        const f32 totalWidth = s_ProjectGNoteRailSpacing * cast<f32>(s_ProjectGNoteRailCount);
+        const f32 noteX = (s_ProjectGNoteRailSpacing * (cast<f32>(pos) + 0.5f)) - (totalWidth * 0.5f);
+        const f32 fallSpeed = s_ProjectGNoteRailLength / s_ProjectGNoteFallDelay;
+        const f32 dist = Max(0.15f, Max(0.0f, lengthSeconds) * 0.3f * fallSpeed);
+
+        mut NoteInstance slot = this.m_pool[this.m_writeCursor];
+        this.m_writeCursor = (this.m_writeCursor + 1u) % this.m_pool.size();
+        slot.localPos = f32x4(noteX, 0.0f, s_ProjectGNoteRailLength, 0.0f);
+        slot.localScale = f32x4(20.0f, 10.0f, 15.0f * dist, 0.0f);
+        slot.active = true;
+        this.syncEntityTransform(world, slot);
+    }
+
+    public void update(mut World world, const f32 delta){
+        if(!IsFinite(VectorSingle(delta)) || delta <= 0.0f)
+            return;
+        const f32 fallSpeed = s_ProjectGNoteRailLength / s_ProjectGNoteFallDelay;
+        const f32 zStep = delta * fallSpeed;
+        const f32 shrinkStep = 10.0f * delta * fallSpeed;
+        for(usize i = 0u; i < this.m_pool.size(); ++i){
+            mut NoteInstance note = this.m_pool[i];
+            if(!note.active)
+                continue;
+            if(note.localPos.z > 0.0f){
+                note.localPos.z -= zStep;
+            }
+            else{
+                note.localPos.z = 0.0f;
+                note.localScale.z -= shrinkStep;
+                if(note.localScale.z <= 0.0f){
+                    note.active = false;
+                    note.localScale = s_ProjectGNoteHiddenScale;
+                }
+            }
+            this.syncEntityTransform(world, note);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,328 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/components.adhd>
+#include "../shaders/project_g_surface.adhd"
+#include "../shaders/project_g_sky_param.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_TimeOfDaySpeed = 0.05f;
+const f32 s_TimeOfDayAmbientIntensity = 0.1f;
+const f32 s_DegToRad = s_Pi / 180.0f;
+
+const Array<f32x4, 6u> s_CurveRotationX = Array<f32x4, 6u>(
+    f32x4(0.00000000f, 30.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.47500000f, 180.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 30.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.82500000f, 180.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.85000000f, 30.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 30.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 2u> s_CurveRotationY = Array<f32x4, 2u>(
+    f32x4(0.00000000f, -135.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, -135.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 2u> s_CurveRotationZ = Array<f32x4, 2u>(
+    f32x4(0.00000000f, 90.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 90.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 10u> s_CurveShadowIntensity = Array<f32x4, 10u>(
+    f32x4(0.00000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.05000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.42500000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.47500000f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.49611568f, 0.01344958f, 2.15193220f, 2.15193220f),
+    f32x4(0.50000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.82500000f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.85000000f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.87500000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 1.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 5u> s_CurveLightColorR = Array<f32x4, 5u>(
+    f32x4(0.00000000f, 0.86000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.86000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.55000000f, 0.65000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.95000000f, 0.65000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.86000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 5u> s_CurveLightColorG = Array<f32x4, 5u>(
+    f32x4(0.00000000f, 0.80000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.80000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.55000000f, 0.75000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.95000000f, 0.75000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.80000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 5u> s_CurveLightColorB = Array<f32x4, 5u>(
+    f32x4(0.00000000f, 0.66000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.66000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.55000000f, 0.90000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.95000000f, 0.90000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.66000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 8u> s_CurveLightIntensity = Array<f32x4, 8u>(
+    f32x4(0.00000000f, 0.80000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.21957016f, 1.37499620f, 1.11140670f, 1.11140670f),
+    f32x4(0.44989400f, 1.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.46490952f, 0.30568206f, 0.00000000f, 0.00000000f),
+    f32x4(0.55119980f, 0.60000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.64967006f, 0.60000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.93449706f, 0.62685550f, 0.22960196f, 0.22960196f),
+    f32x4(1.00000000f, 0.80000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 5u> s_CurveHighlightThickness = Array<f32x4, 5u>(
+    f32x4(0.00000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.20000000f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.45000000f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.47500000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 1.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 9u> s_CurveHalfLambertMultiply = Array<f32x4, 9u>(
+    f32x4(0.00000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.12500000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.20000000f, 1.25000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.35000000f, 1.25000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.47500000f, 0.50000000f, -3.99999900f, -3.99999900f),
+    f32x4(0.55000000f, 0.30000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.82500000f, 0.30000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.85000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.50000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 9u> s_CurveHalfLambertAdd = Array<f32x4, 9u>(
+    f32x4(0.00000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.12500000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.20000000f, 0.25000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.35000000f, 0.25000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.47500000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.55000000f, 0.35000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.82500000f, 0.35000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.85000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.50000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 10u> s_CurveSkyTopColorR = Array<f32x4, 10u>(
+    f32x4(0.00000000f, 0.01000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.19959584f, 0.25890517f, 3.05984900f, 3.05984900f),
+    f32x4(0.32354537f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.35178018f, 0.91591170f, -2.98894120f, -2.98894120f),
+    f32x4(0.38042170f, 0.83000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.41982420f, 0.83000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50061035f, 0.16034912f, 0.00000000f, 0.00000000f),
+    f32x4(0.60000000f, 0.32000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.84860075f, 0.23887030f, -0.77500004f, -0.77500004f),
+    f32x4(1.00000000f, 0.01000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 10u> s_CurveSkyTopColorG = Array<f32x4, 10u>(
+    f32x4(0.00000000f, 0.78000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.19938965f, 0.76862070f, -0.18382050f, -0.18382050f),
+    f32x4(0.24761638f, 0.67335206f, -1.35017450f, -1.35017450f),
+    f32x4(0.32056886f, 0.65126646f, -0.26837113f, -0.26837113f),
+    f32x4(0.37382810f, 0.34000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.42098388f, 0.34000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.14000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.60000000f, 0.50000000f, 0.98443400f, 0.98443400f),
+    f32x4(0.85136800f, 0.58647466f, 0.70000000f, 0.70000000f),
+    f32x4(1.00000000f, 0.78000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 10u> s_CurveSkyTopColorB = Array<f32x4, 10u>(
+    f32x4(0.00000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.20045507f, 0.95271516f, -0.93147504f, -0.93147504f),
+    f32x4(0.32125910f, 0.00000000f, -3.25605750f, -3.25605750f),
+    f32x4(0.37498778f, 0.12000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.42401650f, 0.12000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.42000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.52564025f, 0.26637977f, 0.00000000f, 0.00000000f),
+    f32x4(0.60000000f, 0.64000000f, 1.62066790f, 1.62066790f),
+    f32x4(0.85236190f, 0.79588710f, 0.90000010f, 0.90000010f),
+    f32x4(1.00000000f, 1.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 8u> s_CurveSkyTopIntensity = Array<f32x4, 8u>(
+    f32x4(0.00000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.29814485f, 1.00172410f, 0.01908320f, 0.01908320f),
+    f32x4(0.36139095f, 1.58950440f, 0.00000000f, 0.00000000f),
+    f32x4(0.42049107f, 0.99887085f, -7.39822150f, -7.39822150f),
+    f32x4(0.48038614f, 0.70915157f, 0.00000000f, 0.00000000f),
+    f32x4(0.50509036f, 0.99703217f, 1.15796550f, 1.15796550f),
+    f32x4(0.70308030f, 1.06150020f, -0.59264374f, -0.59264374f),
+    f32x4(1.00000000f, 1.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 9u> s_CurveSkyBottomColorR = Array<f32x4, 9u>(
+    f32x4(0.00000000f, 0.85000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.19854982f, 0.84563600f, -0.05424438f, -0.05424438f),
+    f32x4(0.32180393f, 0.83000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.37199706f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.42403564f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.48062742f, 0.32000000f, -1.81854950f, -1.81854950f),
+    f32x4(0.60000000f, 0.24000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.84926250f, 0.38454202f, 1.44542040f, 1.44542040f),
+    f32x4(1.00000000f, 0.85000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 10u> s_CurveSkyBottomColorG = Array<f32x4, 10u>(
+    f32x4(0.00000000f, 0.68000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.19976005f, 0.60848206f, -0.88715170f, -0.88715170f),
+    f32x4(0.32246095f, 0.34000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.37443846f, 0.65000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.42043456f, 0.65000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.46556050f, 0.19127697f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.50000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.60000000f, 0.14000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.84915080f, 0.26812628f, 1.28126290f, 1.28126290f),
+    f32x4(1.00000000f, 0.68000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 9u> s_CurveSkyBottomColorB = Array<f32x4, 9u>(
+    f32x4(0.00000000f, 0.45000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.19976005f, 0.44991678f, -0.00103418f, -0.00103418f),
+    f32x4(0.32183352f, 0.12646630f, -2.55869940f, -2.55869940f),
+    f32x4(0.37559813f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.41921386f, 0.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.50000000f, 0.64000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.60000000f, 0.42000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.84943130f, 0.43928084f, 0.07500001f, 0.07500001f),
+    f32x4(1.00000000f, 0.45000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 7u> s_CurveSkyBottomIntensity = Array<f32x4, 7u>(
+    f32x4(0.00000000f, 1.00000000f, 0.00000000f, 0.00000000f),
+    f32x4(0.35502496f, 1.00790450f, 0.07974297f, 0.07974297f),
+    f32x4(0.39650040f, 1.55541520f, 0.00000000f, 0.00000000f),
+    f32x4(0.45641720f, 0.58456457f, -1.23363240f, -1.23363240f),
+    f32x4(0.50163645f, 0.55213980f, 7.64456400f, 7.64456400f),
+    f32x4(0.59926516f, 1.08153430f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 1.00000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 2u> s_CurveSkyRatioA = Array<f32x4, 2u>(
+    f32x4(0.00000000f, 0.45000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.45000000f, 0.00000000f, 0.00000000f)
+);
+
+const Array<f32x4, 2u> s_CurveSkyRatioB = Array<f32x4, 2u>(
+    f32x4(0.00000000f, 0.57000000f, 0.00000000f, 0.00000000f),
+    f32x4(1.00000000f, 0.57000000f, 0.00000000f, 0.00000000f)
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 EvaluateUnityCurve(const Span<f32x4> keys, const f32 evalTime){
+    const usize count = keys.size();
+    if(count == 0u)
+        return 0.0f;
+    if(count == 1u || evalTime <= keys[0u].x)
+        return keys[0u].y;
+    if(evalTime >= keys[count - 1u].x)
+        return keys[count - 1u].y;
+    for(usize i = 0u; i + 1u < count; ++i){
+        const f32x4 k0 = keys[i];
+        const f32x4 k1 = keys[i + 1u];
+        if(evalTime <= k1.x){
+            const f32 dt = k1.x - k0.x;
+            if(dt <= 1.0e-7f)
+                return k0.y;
+            if(Abs(k0.w) > 1.0e7f || Abs(k1.z) > 1.0e7f)
+                return k0.y;
+            const f32 t = Clamp((evalTime - k0.x) / dt, 0.0f, 1.0f);
+            const f32 t2 = t * t;
+            const f32 t3 = t2 * t;
+            const f32 h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+            const f32 h10 = t3 - 2.0f * t2 + t;
+            const f32 h01 = -2.0f * t3 + 3.0f * t2;
+            const f32 h11 = t3 - t2;
+            return h00 * k0.y + h10 * dt * k0.w + h01 * k1.y + h11 * dt * k1.z;
+        }
+    }
+    return keys[count - 1u].y;
+}
+
+f32 SrgbChannelToLinear(const f32 c){
+    const f32 clamped = Max(c, 0.0f);
+    if(clamped <= 0.04045f)
+        return clamped / 12.92f;
+    return Pow(VectorSingle((clamped + 0.055f) / 1.055f), VectorSingle(2.4f)).x;
+}
+
+VectorSingle SrgbColorToLinear(const f32 r, const f32 g, const f32 b){
+    return VectorSingle(SrgbChannelToLinear(r), SrgbChannelToLinear(g), SrgbChannelToLinear(b), 0.0f);
+}
+
+class TimeOfDayState{
+    public f32 timeLapse = 0.0f;
+    public f32 elapsedTime = 0.0f;
+    public b8 paused = false;
+
+    public void update(const f32 delta, mut VectorSingle outLightRotation, mut VectorSingle outLightColorIntensity, mut ProjectGRuntimeMaterial outSurfaceRuntime, mut ProjectGSkyRuntime outSkyRuntime){
+        if(!this.paused){
+            this.elapsedTime += delta;
+            this.timeLapse += s_TimeOfDaySpeed * delta;
+            if(this.timeLapse > 1.0f)
+                this.timeLapse = 0.0f;
+        }
+        const f32 cur = Clamp(this.timeLapse, 0.0f, 1.0f);
+        const f32 rotXDeg = EvaluateUnityCurve(s_CurveRotationX, cur);
+        const f32 rotYDeg = EvaluateUnityCurve(s_CurveRotationY, cur);
+        const f32 rotZDeg = EvaluateUnityCurve(s_CurveRotationZ, cur);
+        const VectorSingle lightRot = QuaternionRotationRollPitchYawFromVector(VectorSingle(rotXDeg * s_DegToRad, rotYDeg * s_DegToRad, rotZDeg * s_DegToRad, 0.0f));
+        outLightRotation = lightRot;
+        const VectorSingle rotatedForward = RotateSceneVector3(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), lightRot);
+        const VectorSingle sunDir = NormalizeSceneVector3Or(-rotatedForward, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0001f);
+
+        const f32 lightIntensity = EvaluateUnityCurve(s_CurveLightIntensity, cur);
+        const f32 rawLightR = EvaluateUnityCurve(s_CurveLightColorR, cur);
+        const f32 rawLightG = EvaluateUnityCurve(s_CurveLightColorG, cur);
+        const f32 rawLightB = EvaluateUnityCurve(s_CurveLightColorB, cur);
+        const VectorSingle lightColorLin = SrgbColorToLinear(rawLightR, rawLightG, rawLightB);
+        outLightColorIntensity = VectorSingle(lightColorLin.x, lightColorLin.y, lightColorLin.z, Max(lightIntensity, 0.0f));
+
+        const f32 highlightThick = EvaluateUnityCurve(s_CurveHighlightThickness, cur);
+        const f32 hlMul = EvaluateUnityCurve(s_CurveHalfLambertMultiply, cur);
+        const f32 hlAdd = EvaluateUnityCurve(s_CurveHalfLambertAdd, cur);
+
+        const f32 skyTopInt = EvaluateUnityCurve(s_CurveSkyTopIntensity, cur);
+        const f32 rawTopR = EvaluateUnityCurve(s_CurveSkyTopColorR, cur) * skyTopInt;
+        const f32 rawTopG = EvaluateUnityCurve(s_CurveSkyTopColorG, cur) * skyTopInt;
+        const f32 rawTopB = EvaluateUnityCurve(s_CurveSkyTopColorB, cur) * skyTopInt;
+        const VectorSingle skyTopLin = SrgbColorToLinear(rawTopR, rawTopG, rawTopB);
+
+        const f32 skyBotInt = EvaluateUnityCurve(s_CurveSkyBottomIntensity, cur);
+        const f32 rawBotR = EvaluateUnityCurve(s_CurveSkyBottomColorR, cur) * skyBotInt;
+        const f32 rawBotG = EvaluateUnityCurve(s_CurveSkyBottomColorG, cur) * skyBotInt;
+        const f32 rawBotB = EvaluateUnityCurve(s_CurveSkyBottomColorB, cur) * skyBotInt;
+        const VectorSingle skyBotLin = SrgbColorToLinear(rawBotR, rawBotG, rawBotB);
+
+        const f32 skyRatioA = EvaluateUnityCurve(s_CurveSkyRatioA, cur);
+        const f32 skyRatioB = EvaluateUnityCurve(s_CurveSkyRatioB, cur);
+
+        outSurfaceRuntime.ambient_top = f16x4(cast<f16>(rawTopR), cast<f16>(rawTopG), cast<f16>(rawTopB), cast<f16>(s_TimeOfDayAmbientIntensity));
+        outSurfaceRuntime.ambient_bottom = f16x4(cast<f16>(rawBotR), cast<f16>(rawBotG), cast<f16>(rawBotB), cast<f16>(s_TimeOfDayAmbientIntensity));
+        outSurfaceRuntime.lighting_params = f16x4(cast<f16>(hlMul), cast<f16>(hlAdd), cast<f16>(highlightThick), cast<f16>(this.elapsedTime));
+        outSurfaceRuntime.sun_dir_intensity = f16x4(cast<f16>(sunDir.x), cast<f16>(sunDir.y), cast<f16>(sunDir.z), cast<f16>(Max(lightIntensity, 0.0f)));
+        outSurfaceRuntime.sun_color = f16x4(cast<f16>(lightColorLin.x), cast<f16>(lightColorLin.y), cast<f16>(lightColorLin.z), 1.0h);
+
+        outSkyRuntime.top_color = f16x4(cast<f16>(skyTopLin.x), cast<f16>(skyTopLin.y), cast<f16>(skyTopLin.z), 1.0h);
+        outSkyRuntime.bottom_color = f16x4(cast<f16>(skyBotLin.x), cast<f16>(skyBotLin.y), cast<f16>(skyBotLin.z), 1.0h);
+        outSkyRuntime.ratio_params = f16x4(cast<f16>(skyRatioA), cast<f16>(skyRatioB), 0.0h, 0.0h);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

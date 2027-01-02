@@ -1,0 +1,128 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/material/material_typed_constants.adhd"
+#include "impl/ecs_render/deferred/gbuffer_ps.adhd"
+#include "impl/ecs_render/material/material_typed_accessors.adhd"
+#include "../../shaders/project_g_surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbProjectGNoiseF32(const VectorSingle seed){
+    const VectorSingle freq(12.9898f, 78.233f, 47.861f, 0.0f);
+    const VectorSingle raw = VectorSingle(Sin(seed.x * freq.x), Sin(seed.y * freq.y), Sin(seed.z * freq.z), 0.0f) * 43758.5453f;
+    return Frac(raw);
+}
+
+f32 NwbProjectGHalfLambert(const VectorSingle lightDir, const VectorSingle normalDir, const f32 mulVal, const f32 addVal){
+    return Clamp(Dot(lightDir.xyz, normalDir.xyz) * mulVal + addVal, 0.0f, 1.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline]
+class ProjectGPixelPipeline{
+    public NwbMeshGBufferOutput fragment(const NwbMeshPixelInput input, const NwbMeshDrawPushConstants push){
+        const NwbMeshSurfaceInputs inputs = NwbMeshBeginGBufferPixel(input, push);
+        const ProjectGSurfaceInterface mat = GpuLoadMaterial<ProjectGSurfaceInterface>(inputs.material);
+
+        const VectorSingle worldPos = VectorSingle(inputs.worldPosition.x, inputs.worldPosition.y, inputs.worldPosition.z, 0.0f);
+        const VectorSingle smoothNormal = NwbSafeNormalize(VectorSingle(inputs.normal.x, inputs.normal.y, inputs.normal.z, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle ddxPos = Ddx(worldPos);
+        const VectorSingle ddyPos = Ddy(worldPos);
+        VectorSingle flatNormal = NwbSafeNormalize(Cross(ddxPos.xyz, ddyPos.xyz), smoothNormal);
+        if(Dot(flatNormal.xyz, smoothNormal.xyz) < 0.0f)
+            flatNormal = -flatNormal;
+
+        const VectorSingle camPos = VectorSingle(NwbMeshCameraPosition(inputs.material.viewHeapSlot).xyz, 0.0f);
+        const VectorSingle eyeDir = NwbSafeNormalize(camPos - worldPos, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+
+        const VectorSingle albedo = VectorSingle(cast<f32>(mat.surface.albedo_color.x), cast<f32>(mat.surface.albedo_color.y), cast<f32>(mat.surface.albedo_color.z), 0.0f);
+        const VectorSingle secondary = VectorSingle(cast<f32>(mat.surface.secondary_color.x), cast<f32>(mat.surface.secondary_color.y), cast<f32>(mat.surface.secondary_color.z), 0.0f);
+        const f32 highlightX = cast<f32>(mat.surface.highlight_params.x);
+        const f32 highlightY = cast<f32>(mat.surface.highlight_params.y);
+        const f32 smoothIntensity = cast<f32>(mat.surface.highlight_params.z);
+        const u32 shaderMode = cast<u32>(cast<f32>(mat.surface.highlight_params.w) + 0.5f);
+        const f32 surfAmbient = cast<f32>(mat.surface.surface_params.x);
+        const f32 surfFresnel = cast<f32>(mat.surface.surface_params.y);
+        const f32 texScaleX = cast<f32>(mat.surface.surface_params.z);
+        const f32 texScaleY = cast<f32>(mat.surface.surface_params.w);
+
+        const VectorSingle ambientTop = VectorSingle(cast<f32>(mat.runtime.ambient_top.x), cast<f32>(mat.runtime.ambient_top.y), cast<f32>(mat.runtime.ambient_top.z), 0.0f);
+        const f32 ambientGlobal = cast<f32>(mat.runtime.ambient_top.w);
+        const VectorSingle ambientBottom = VectorSingle(cast<f32>(mat.runtime.ambient_bottom.x), cast<f32>(mat.runtime.ambient_bottom.y), cast<f32>(mat.runtime.ambient_bottom.z), 0.0f);
+        const f32 hlMul = cast<f32>(mat.runtime.lighting_params.x);
+        const f32 hlAdd = cast<f32>(mat.runtime.lighting_params.y);
+        const f32 highlightThick = cast<f32>(mat.runtime.lighting_params.z);
+        const f32 elapsedTime = cast<f32>(mat.runtime.lighting_params.w);
+        const VectorSingle lightDir = NwbSafeNormalize(VectorSingle(cast<f32>(mat.runtime.sun_dir_intensity.x), cast<f32>(mat.runtime.sun_dir_intensity.y), cast<f32>(mat.runtime.sun_dir_intensity.z), 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        const VectorSingle lightColor = VectorSingle(cast<f32>(mat.runtime.sun_color.x), cast<f32>(mat.runtime.sun_color.y), cast<f32>(mat.runtime.sun_color.z), 0.0f) * cast<f32>(mat.runtime.sun_dir_intensity.w);
+
+        const VectorSingle ambientColor = Lerp(ambientBottom, ambientTop, smoothNormal.y * 0.5f + 0.5f) * (ambientGlobal * surfAmbient);
+
+        VectorSingle finalColor = VectorSingle(0.0f);
+        if(shaderMode == 0u){
+            const f32 brightness = NwbProjectGHalfLambert(lightDir, flatNormal, hlMul, hlAdd);
+            const f32 negNormalEye = Max(0.0f, Dot(Min(VectorSingle(0.0f), smoothNormal).xyz, eyeDir.xyz));
+            const f32 fresnelDot = 1.0f - negNormalEye;
+            const f32 f2 = fresnelDot * fresnelDot;
+            const f32 f3 = f2 * fresnelDot;
+            const f32 fresnelVal = (1.0f - f2 * f3) * 2.0f;
+            const VectorSingle fresnel = ambientTop * (surfFresnel * fresnelVal);
+            const f32 rimDot = Max(1.0e-5f, 1.0f - Dot(smoothNormal.xyz, eyeDir.xyz));
+            const f32 rimDiff = Min(1.0f, Max(0.0f, Dot(smoothNormal.xyz, lightDir.xyz)));
+            const f32 rim = Min(1.0f, Pow(rimDot, highlightY) * rimDiff);
+            finalColor = albedo * lightColor * brightness + (albedo * lightColor * highlightX) * (rim * highlightThick) + ambientColor + fresnel;
+        }
+        else if(shaderMode == 1u){
+            const VectorSingle blendedNormal = NwbSafeNormalize(Lerp(smoothNormal, flatNormal, smoothIntensity), smoothNormal);
+            const f32 brightness = NwbProjectGHalfLambert(lightDir, blendedNormal, hlMul, hlAdd);
+            const f32 lightDot = SmoothStep(0.0f, 0.35f, Max(0.0f, Dot(smoothNormal.xyz, lightDir.xyz)));
+            const f32 rimRaw = Max(0.0f, 1.0f - Clamp(Dot(smoothNormal.xyz, eyeDir.xyz), 0.0f, 1.0f));
+            const f32 rimView = rimRaw * rimRaw * rimRaw;
+            const f32 shellMask = lightDot * rimView * Clamp(highlightY * 2.0f, 0.0f, 1.0f) * highlightThick;
+            finalColor = albedo * lightColor * brightness + ambientColor + (albedo * lightColor * highlightX) * shellMask;
+        }
+        else if(shaderMode == 2u){
+            const f32 sinTime = Sin(elapsedTime);
+            const VectorSingle randomVal = NwbProjectGNoiseF32(worldPos + VectorSingle(sinTime, sinTime, sinTime, 0.0f)) * 2.0f + VectorSingle(1.0f);
+            const f32 uvX = ((inputs.uv0.x * 2.0f - 1.0f) * texScaleX + 1.0f) * 0.5f;
+            const f32 uvY = ((inputs.uv0.y * 2.0f - 1.0f) * texScaleY + 1.0f) * 0.5f;
+            const f32x2u sampleUv = f32x2u(uvX + randomVal.x * 0.0015625f, uvY + randomVal.y * 0.0015625f);
+            const f32 albedoMask = Clamp(mat.surface.mask_texture.sampleLevel(mat.surface.mask_sampler, sampleUv, 0.0f).x, 0.0f, 1.0f);
+            const f32 albedoMaskBiased = Min(1.0f, albedoMask + 0.5f);
+            const VectorSingle noisyNormal = NwbSafeNormalize(smoothNormal + Max(VectorSingle(0.0f), randomVal) * (100.0f * albedoMaskBiased), smoothNormal);
+            const f32 brightness = NwbProjectGHalfLambert(lightDir, noisyNormal, hlMul, hlAdd);
+            const f32 fresnelDot = Max(0.0f, 1.0f - Max(0.0f, Dot(noisyNormal.xyz, eyeDir.xyz)));
+            const f32 f2 = fresnelDot * fresnelDot;
+            const f32 f3 = f2 * fresnelDot;
+            const f32 f4 = f2 * f2;
+            const f32 fresnelRoad = (f2 * f3) * 2.0f;
+            const f32 fresnelGrass = f2 * f4;
+            const f32 fresnelBlend = Lerp(fresnelRoad, fresnelGrass, albedoMask);
+            const VectorSingle fresnel = ambientTop * (surfFresnel * fresnelBlend);
+            const VectorSingle surfaceColor = Lerp(albedo, secondary, albedoMask);
+            finalColor = surfaceColor * lightColor * brightness + ambientColor + fresnel;
+        }
+        else{
+            const f32 brightness = NwbProjectGHalfLambert(lightDir, smoothNormal, hlMul, hlAdd);
+            finalColor = albedo * lightColor * brightness;
+        }
+
+        finalColor = Max(finalColor, VectorSingle(0.0f));
+        const f32 maxC = Max(Max(finalColor.x, finalColor.y), Max(finalColor.z, 1.0f));
+        const f32 invMax = 1.0f / maxC;
+        const VectorHalf packedColor = VectorHalf(cast<f16>(finalColor.x * invMax), cast<f16>(finalColor.y * invMax), cast<f16>(finalColor.z * invMax), 1.0h);
+        NwbMeshSurface surface = NwbMakeMeshSurface(packedColor, smoothNormal, 0.0h, 1.0h);
+        surface.param1 = cast<f16>(maxC);
+        return NwbBuildMeshGBufferOutput(surface, inputs);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

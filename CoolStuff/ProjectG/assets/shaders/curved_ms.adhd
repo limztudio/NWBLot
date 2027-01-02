@@ -1,0 +1,178 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CSG_ENABLED
+#define NWB_CSG_ENABLED 0
+#endif
+
+#ifndef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#define NWB_MESH_EMULATION_INDEXED_OUTPUT 0
+#endif
+
+#include "impl/ecs_render/mesh/authoring.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ProjectGTiltFactor0 = 1.0f / 64.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbProjectGWorldCurvePosition(const VectorSingle worldPosition){
+    const f32 omZ = -worldPosition.z * s_ProjectGTiltFactor0;
+    const f32 omX = -worldPosition.x * s_ProjectGTiltFactor0;
+    const f32 sinZ = Sin(omZ);
+    const f32 cosZ = Cos(omZ);
+    const f32 sinX = Sin(omX);
+    const f32 cosX = Cos(omX);
+
+    const f32 y1 = sinZ * worldPosition.z + cosZ * worldPosition.y;
+    const f32 z1 = cosZ * worldPosition.z + sinZ * worldPosition.y;
+    const f32 y2 = sinX * worldPosition.x + cosX * y1;
+    const f32 x2 = cosX * worldPosition.x + sinX * y1;
+    return VectorSingle(x2, y2, z1, 0.0f);
+}
+
+VectorSingle NwbProjectGWorldCurveDirection(const VectorSingle uncurvedWorldPos, const VectorSingle worldDirection){
+    const f32 omZ = -uncurvedWorldPos.z * s_ProjectGTiltFactor0;
+    const f32 omX = -uncurvedWorldPos.x * s_ProjectGTiltFactor0;
+    const f32 sinZ = Sin(omZ);
+    const f32 cosZ = Cos(omZ);
+    const f32 sinX = Sin(omX);
+    const f32 cosX = Cos(omX);
+
+    const f32 y1 = sinZ * worldDirection.z + cosZ * worldDirection.y;
+    const f32 z1 = cosZ * worldDirection.z + sinZ * worldDirection.y;
+    const f32 y2 = sinX * worldDirection.x + cosX * y1;
+    const f32 x2 = cosX * worldDirection.x + sinX * y1;
+    return NwbSafeNormalize(VectorSingle(x2, y2, z1, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+}
+
+void NwbProjectGCurvedBuildMeshletPositions(const u32 viewHeapSlot, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const NwbMeshInstanceData instance, const u32 groupThreadIndex){
+    const u32 positionCount = Min(MeshletPositionCount(meshlet), s_MeshMaxMeshletVertices);
+    for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_MeshShaderGroupSizeX){
+        const MeshletPositionStreamRef positionRef = NwbMeshLoadMeshletPositionRef(meshlet, decodeInfo, localPositionIndex);
+        const VectorSingle objectPosition = NwbMeshLoadPosition(NwbHeapMeshPositions(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingPosition))[positionRef.position]);
+        const VectorSingle worldPosition = NwbMeshTransformPosition(objectPosition, instance);
+        const VectorSingle curvedPosition = NwbProjectGWorldCurvePosition(worldPosition);
+        g_NwbMeshletSourcePositions[localPositionIndex] = f32x3u(objectPosition.x, objectPosition.y, objectPosition.z);
+        g_NwbMeshletWorldPositions[localPositionIndex] = f32x3u(curvedPosition.x, curvedPosition.y, curvedPosition.z);
+        g_NwbMeshletClipPositions[localPositionIndex] = f32x4(NwbMeshTransformWorldToClip(viewHeapSlot, curvedPosition));
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbProjectGCurvedVertexBuilder : INwbMeshVertexBuilder{
+    public NwbMeshGeneratedVertex buildVertex(const u32 triangleIndex, const u32 corner, const NwbMeshSourceVertex source, const NwbMeshInstanceData instance)const override{
+        const VectorSingle uncurvedWorldPos = NwbMeshTransformPosition(VectorSingle(source.position, 0.0f), instance);
+        const VectorSingle worldNormal = NwbMeshTransformDirection(VectorSingle(source.normal, 0.0f), instance);
+        const VectorSingle worldTangent = NwbMeshTransformDirection(VectorSingle(source.tangent.x, source.tangent.y, source.tangent.z, 0.0f), instance);
+        const VectorSingle curvedNormal = NwbProjectGWorldCurveDirection(uncurvedWorldPos, worldNormal);
+        const VectorSingle curvedTangent = NwbProjectGWorldCurveDirection(uncurvedWorldPos, worldTangent);
+        return NwbMeshBuildGeneratedVertex(VectorSingle(source.clipPosition), curvedNormal, VectorSingle(curvedTangent.xyz, source.tangent.w), source.uv0, VectorHalf(source.color), VectorSingle(source.worldPosition, 0.0f));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+void NwbProjectGCurvedEntrypointCompute(const NwbProjectGCurvedVertexBuilder builder, const u32x3u groupThreadID, const u32x3u groupID, const NwbMeshDrawPushConstants push){
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbMeshletCount(push))
+        return;
+
+    NwbMeshLoadGeometryHeapSlots(push, groupThreadID.x);
+    const MeshletDesc meshlet = NwbHeapMeshletDescs(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletDesc))[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const NwbMeshInstanceData instance = NwbMeshLoadPushConstantInstance(push);
+    NwbMeshSetMeshletRasterFlags(0u, groupThreadID.x);
+    NwbProjectGCurvedBuildMeshletPositions(NwbMeshFrameViewHeapSlot(push), meshlet, decodeInfo, instance, groupThreadID.x);
+
+    const u32 localVertexCount = Min(MeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
+    for(u32 localVertexIndex = groupThreadID.x; localVertexIndex < localVertexCount; localVertexIndex += s_MeshShaderGroupSizeX)
+        g_NwbMeshletStagedVertices[localVertexIndex] = NwbMeshBuildMeshletVertex<NwbProjectGCurvedVertexBuilder>(builder, meshletIndex, meshlet, decodeInfo, localVertexIndex, instance);
+    GroupMemoryBarrierWithGroupSync();
+
+    GpuBuffer<NwbMeshGeneratedVertex> generatedOutputVertices = NwbMeshGeneratedVertices(push);
+    const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
+    for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX){
+        const u32 primitiveBase = NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex);
+        const u32x3u localVertexIndices = NwbMeshLoadMeshletPrimitive(primitiveBase);
+        Array<NwbMeshGeneratedVertex, s_MeshletTriangleIndexCount> generatedVertices;
+        for(u32 cornerIdx = 0u; cornerIdx < s_MeshletTriangleIndexCount; ++cornerIdx)
+            generatedVertices[cornerIdx] = g_NwbMeshletStagedVertices[localVertexIndices[cornerIdx]];
+
+        if(NwbMeshTriangleCulled(push, generatedVertices)){
+            NwbMeshStoreCulledEmulationPrimitive(push, primitiveBase);
+            continue;
+        }
+
+        for(u32 cornerIdx = 0u; cornerIdx < s_MeshletTriangleIndexCount; ++cornerIdx)
+            generatedOutputVertices[primitiveBase + cornerIdx] = generatedVertices[cornerIdx];
+    }
+}
+#else
+void NwbProjectGCurvedEntrypointMesh(const NwbProjectGCurvedVertexBuilder builder, const u32x3u groupThreadID, const u32x3u groupID, const NwbMeshDrawPushConstants push, out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices, out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles){
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbMeshletCount(push)){
+        SetMeshOutputCounts(0u, 0u);
+        return;
+    }
+
+    const u32 groupThreadIndex = groupThreadID.x;
+    NwbMeshLoadGeometryHeapSlots(push, groupThreadIndex);
+    const MeshletDesc meshlet = NwbHeapMeshletDescs(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletDesc))[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const NwbMeshInstanceData instance = NwbMeshLoadPushConstantInstance(push);
+    NwbMeshSetMeshletRasterFlags(0u, groupThreadIndex);
+
+    const u32 vertexCount = Min(MeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
+    const u32 primitiveCount = Min(MeshletPrimitiveCount(meshlet), s_MeshMaxMeshletTriangles);
+    NwbProjectGCurvedBuildMeshletPositions(NwbMeshFrameViewHeapSlot(push), meshlet, decodeInfo, instance, groupThreadIndex);
+
+    SetMeshOutputCounts(vertexCount, primitiveCount);
+
+    for(u32 localVertexIndex = groupThreadIndex; localVertexIndex < vertexCount; localVertexIndex += s_MeshShaderGroupSizeX)
+        vertices[localVertexIndex] = NwbMeshBuildRasterVertex(NwbMeshBuildMeshletVertex<NwbProjectGCurvedVertexBuilder>(builder, meshletIndex, meshlet, decodeInfo, localVertexIndex, instance));
+
+    for(u32 localPrimitiveIndex = groupThreadIndex; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+        triangles[localPrimitiveIndex] = NwbMeshLoadMeshletPrimitive(NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+}
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class CurvedMeshPipeline{
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+    [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
+    public void compute(const NwbMeshDrawPushConstants push){
+        const NwbProjectGCurvedVertexBuilder builder = NwbProjectGCurvedVertexBuilder();
+        NwbProjectGCurvedEntrypointCompute(builder, GpuLocalIndex3(), GpuGroupId3(), push);
+    }
+#else
+    [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
+    public void mesh(out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices, out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles, const NwbMeshDrawPushConstants push){
+        const NwbProjectGCurvedVertexBuilder builder = NwbProjectGCurvedVertexBuilder();
+        NwbProjectGCurvedEntrypointMesh(builder, GpuLocalIndex3(), GpuGroupId3(), push, vertices, triangles);
+    }
+#endif
+}
+
+#undef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#undef NWB_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

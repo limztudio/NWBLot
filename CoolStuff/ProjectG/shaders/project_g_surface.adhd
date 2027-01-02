@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef PROJECT_G_SURFACE_ADHD
+#define PROJECT_G_SURFACE_ADHD
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/material/surface_param.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[material_constant]
+class ProjectGSurfaceMaterial{
+    public f16x4 albedo_color = f16x4(1.0h, 1.0h, 1.0h, 1.0h);
+    public f16x4 secondary_color = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+    public f16x4 highlight_params = f16x4(1.25h, 5.0h, 0.5h, 0.0h);
+    public f16x4 surface_params = f16x4(0.3h, 0.05625h, 2.0h, 1.0h);
+    public GpuTexture2D<f32x4> mask_texture;
+    public GpuSampler mask_sampler;
+}
+
+[material_mutable]
+class ProjectGRuntimeMaterial{
+    public f16x4 ambient_top = f16x4(0.01h, 0.78h, 1.0h, 0.1h);
+    public f16x4 ambient_bottom = f16x4(0.85h, 0.68h, 0.45h, 0.0h);
+    public f16x4 lighting_params = f16x4(0.5h, 0.5h, 1.0h, 0.0h);
+    public f16x4 sun_dir_intensity = f16x4(0.5h, 0.7h, -0.5h, 2.0h);
+    public f16x4 sun_color = f16x4(1.0h, 0.95h, 0.85h, 1.0h);
+}
+
+[surface_param("project_g_surface")]
+class ProjectGSurfaceInterface{
+    public ProjectGSurfaceMaterial surface;
+    public ProjectGRuntimeMaterial runtime;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

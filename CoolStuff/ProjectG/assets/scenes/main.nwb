@@ -1,12 +1,27 @@
 scene asset;
 
+project_g project_g_sub;
+project_g_sub.grassMesh = "project/meshes/grass";
+project_g_sub.grassMaterial = "project/materials/grass";
+project_g_sub.treeModel = "project/models/tree";
+project_g_sub.noteMesh = "project/meshes/note";
+project_g_sub.noteMaterial = "project/materials/note";
+
 asset.subsystems = [
     "renderer",
     "mesh",
     "deferred",
-    "project_g"
+    "bvh",
+    "shadow",
+    "gi",
+    "reflection",
+    "skinning",
+    "physics",
+    project_g_sub
 ];
 
 asset.entities = [
-    "project/entities/ground_plane"
+    "project/entities/ground",
+    "project/entities/sky",
+    "project/entities/giraffe"
 ];

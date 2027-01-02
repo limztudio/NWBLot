@@ -4,58 +4,298 @@
 
 #include <impl/ecs_scene/camera.adhd>
 #include <impl/ecs_scene/lighting.adhd>
-#include <impl/ecs_scene/module.adhd>
-#include <impl/ecs_render/module.adhd>
-#include <impl/subsystems/renderer.adhd>
-#include <impl/subsystems/mesh.adhd>
+#include <impl/ecs_render/material/material_instance.adhd>
+#include <impl/ecs_model/system.adhd>
+#include <impl/ecs_physics/components.adhd>
+
+#include "time_of_day.adhd"
+#include "environment_spawner.adhd"
+#include "note_manager.adhd"
+#include "giraffe_controller.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const f32 s_StarterCameraHeight = 1.6f;
-const f32 s_StarterCameraDistance = 4.0f;
-const f32 s_StarterLightPitch = s_Pi * 0.25f;
-const f32 s_StarterLightYaw = s_Pi * 0.25f;
-const f32x4 s_StarterLightColor(1.0f, 0.98f, 0.95f, 0.0f);
+const Name s_ProjectGMatSky = "project/materials/sky";
+const Name s_ProjectGModelGiraffe = "project/characters/giraffe/model";
+const Name s_ProjectGSkyParamInterface = "project_g_sky_param";
+const f32 s_ProjectGDefaultCameraFovRad = 100.0f * (s_Pi / 180.0f);
+const f32 s_ProjectGCameraNear = 0.3f;
+const f32 s_ProjectGCameraFar = 200.0f;
 
-[subsystem("project_g"), subsystem_depends("renderer", "mesh")]
-class ProjectGSubsystem : ISubsystem{
-    private b8 m_initialized = false;
-    private b8 m_hasRuntime = false;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("project_g"), subsystem_depends("renderer", "mesh", "deferred", "skinning", "physics")]
+class ProjectGSubsystem : ISubsystem, IInputEventHandler{
+    public AssetRef<Mesh> grassMesh = AssetRef<Mesh>("project/meshes/grass");
+    public AssetRef<Material> grassMaterial = AssetRef<Material>("project/materials/grass");
+    public AssetRef<Model> treeModel = AssetRef<Model>("project/models/tree");
+    public AssetRef<Mesh> noteMesh = AssetRef<Mesh>("project/meshes/note");
+    public AssetRef<Material> noteMaterial = AssetRef<Material>("project/materials/note");
+
+    private EnvironmentSpawner m_spawner = EnvironmentSpawner();
+    private NoteManager m_noteManager = NoteManager();
+    private TimeOfDayState m_timeOfDay = TimeOfDayState();
+    private GiraffeController m_giraffe = GiraffeController();
+    private EntityID m_cameraEntity = s_InvalidEntityId;
+    private EntityID m_lightEntity = s_InvalidEntityId;
+    private EntityID m_physicsConfigEntity = s_InvalidEntityId;
+    private EntityID m_skyEntity = s_InvalidEntityId;
+    private EntityID m_giraffeEntity = s_InvalidEntityId;
+    private f32 m_mouseX = 640.0f;
+    private f32 m_mouseY = 360.0f;
+    private b8 m_leftClickQueued = false;
+    private Vector<u32> m_pendingNoteRails;
+    private b8 m_inputRegistered = false;
+
+    private void discoverSceneEntities(mut World world){
+        EntityID foundSky = s_InvalidEntityId;
+        world.view<RendererComponent>().each(
+            lambda[mut foundSky](const EntityID entity, const RendererComponent renderer) -> void{
+                if(!foundSky.valid() && renderer.material.name() == s_ProjectGMatSky)
+                    foundSky = entity;
+            }
+        );
+        this.m_skyEntity = foundSky;
+
+        EntityID foundGiraffe = s_InvalidEntityId;
+        world.view<ModelComponent>().each(
+            lambda[mut foundGiraffe](const EntityID entity, const ModelComponent model) -> void{
+                if(!foundGiraffe.valid() && model.model.name() == s_ProjectGModelGiraffe)
+                    foundGiraffe = entity;
+            }
+        );
+        this.m_giraffeEntity = foundGiraffe;
+    }
+
+    private void ensureMaterialInstances(mut World world)const{
+        Vector<EntityID> surfaceEntities;
+        Vector<EntityID> skyEntities;
+        const borrow World worldRef = world;
+        world.view<RendererComponent>().each(
+            lambda[const worldRef, mut surfaceEntities, mut skyEntities](const EntityID entity, const RendererComponent renderer) -> void{
+                if(worldRef.hasComponent<MaterialInstanceComponent>(entity))
+                    return;
+                if(renderer.material.name() == s_ProjectGMatSky)
+                    skyEntities.push_back(entity);
+                else
+                    surfaceEntities.push_back(entity);
+            }
+        );
+        for(usize i = 0u; i < skyEntities.size(); ++i){
+            const EntityID entity = skyEntities[i];
+            if(world.alive(entity) && !world.hasComponent<MaterialInstanceComponent>(entity))
+                world.entity(entity).addComponent<MaterialInstanceComponent>(s_ProjectGSkyParamInterface);
+        }
+        for(usize i = 0u; i < surfaceEntities.size(); ++i){
+            const EntityID entity = surfaceEntities[i];
+            if(world.alive(entity) && !world.hasComponent<MaterialInstanceComponent>(entity))
+                world.entity(entity).addComponent<MaterialInstanceComponent>(s_ProjectGSurfaceInterface);
+        }
+    }
+
+    private void applyTimeOfDayAndMaterials(mut World world, const f32 delta){
+        VectorSingle lightRot(0.0f, 0.0f, 0.0f, 1.0f);
+        VectorSingle lightColorIntensity(1.0f, 1.0f, 1.0f, 1.0f);
+        ProjectGRuntimeMaterial surfaceRuntime = ProjectGRuntimeMaterial();
+        ProjectGSkyRuntime skyRuntime = ProjectGSkyRuntime();
+        this.m_timeOfDay.update(delta, lightRot, lightColorIntensity, surfaceRuntime, skyRuntime);
+
+        if(this.m_lightEntity.valid() && world.alive(this.m_lightEntity)){
+            if(world.hasComponent<TransformComponent>(this.m_lightEntity)){
+                mut TransformComponent lightXf = world.entity(this.m_lightEntity).getComponent<TransformComponent>();
+                lightXf.rotation = f32x4(lightRot);
+            }
+            if(world.hasComponent<LightComponent>(this.m_lightEntity)){
+                mut LightComponent lightComp = world.entity(this.m_lightEntity).getComponent<LightComponent>();
+                lightComp.setColor(VectorSingle(lightColorIntensity.x, lightColorIntensity.y, lightColorIntensity.z, 0.0f));
+                lightComp.setIntensity(lightColorIntensity.w);
+            }
+        }
+
+        ProjectGSurfaceInterfacePatch surfacePatch = ProjectGSurfaceInterfacePatch();
+        surfacePatch.runtime.ambient_top = surfaceRuntime.ambient_top;
+        surfacePatch.runtime.ambient_bottom = surfaceRuntime.ambient_bottom;
+        surfacePatch.runtime.lighting_params = surfaceRuntime.lighting_params;
+        surfacePatch.runtime.sun_dir_intensity = surfaceRuntime.sun_dir_intensity;
+        surfacePatch.runtime.sun_color = surfaceRuntime.sun_color;
+
+        ProjectGSkyInterfacePatch skyPatch = ProjectGSkyInterfacePatch();
+        skyPatch.runtime.top_color = skyRuntime.top_color;
+        skyPatch.runtime.bottom_color = skyRuntime.bottom_color;
+        skyPatch.runtime.ratio_params = skyRuntime.ratio_params;
+
+        Vector<EntityID> surfaceTargets;
+        Vector<EntityID> skyTargets;
+        world.view<MaterialInstanceComponent>().each(
+            lambda[mut surfaceTargets, mut skyTargets](const EntityID entity, const MaterialInstanceComponent mic) -> void{
+                if(mic.materialInterface == s_ProjectGSurfaceInterface)
+                    surfaceTargets.push_back(entity);
+                else if(mic.materialInterface == s_ProjectGSkyParamInterface)
+                    skyTargets.push_back(entity);
+            }
+        );
+
+        for(usize i = 0u; i < surfaceTargets.size(); ++i)
+            PatchMaterialMutable<ProjectGSurfaceInterfacePatch>(world, surfaceTargets[i], s_ProjectGSurfaceInterface, surfacePatch);
+        for(usize i = 0u; i < skyTargets.size(); ++i)
+            PatchMaterialMutable<ProjectGSkyInterfacePatch>(world, skyTargets[i], s_ProjectGSkyParamInterface, skyPatch);
+    }
+
+    public void addNote(mut World world, const u32 railIndex, const f32 lengthSeconds){
+        this.m_noteManager.addNote(world, railIndex, lengthSeconds);
+    }
+
+    public void setTempoBpm(const f32 bpm){
+        this.m_giraffe.setTempoBpm(bpm);
+    }
 
     public b8 initialize(mut SubsystemContext context)override{
-        if(!context.hasSubsystem<RendererSubsystem>())
-            return false;
-        this.m_initialized = true;
         if(!context.hasRuntime())
             return true;
-        this.m_hasRuntime = true;
+
+        mut RuntimeContext rt = context.runtime().value();
         mut World world = context.world();
-        Entity activeCameraEntity = world.createEntity();
-        mut ActiveCameraComponent activeCamera = activeCameraEntity.addComponent<ActiveCameraComponent>();
-        activeCamera.camera = CreateSceneCameraEntity(world, VectorSingle(0.0f, s_StarterCameraHeight, s_StarterCameraDistance, 0.0f));
-        if(!activeCamera.camera.valid())
-            return false;
-        Entity cameraEntity = world.entity(activeCamera.camera);
-        mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
-        cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
-        const EntityID directionalLight = CreateDirectionalLightEntity(world, s_StarterLightPitch, s_StarterLightYaw, 0.0f, VectorSingle(s_StarterLightColor), 1.0f);
-        if(!directionalLight.valid())
-            return false;
-        [essential] info("ProjectG: startup scene created");
+
+        if(context.scene().has_value()){
+            if(!context.scene().value().instantiateStartupEntities(world))
+                return false;
+        }
+
+        this.discoverSceneEntities(world);
+
+        Entity activeCamHolder = world.createEntity();
+        mut ActiveCameraComponent activeCam = activeCamHolder.addComponent<ActiveCameraComponent>();
+        this.m_cameraEntity = CreateSceneCameraEntity(world, VectorSingle(2.08f, 9.46f, -14.48f, 0.0f));
+        activeCam.camera = this.m_cameraEntity;
+        if(this.m_cameraEntity.valid() && world.hasComponent<TransformComponent>(this.m_cameraEntity) && world.hasComponent<CameraComponent>(this.m_cameraEntity)){
+            mut TransformComponent camXf = world.entity(this.m_cameraEntity).getComponent<TransformComponent>();
+            camXf.rotation = f32x4(0.4543166f, -0.10985563f, 0.057550058f, 0.8821657f);
+            mut CameraComponent camComp = world.entity(this.m_cameraEntity).getComponent<CameraComponent>();
+            f32 aspect = 16.0f / 9.0f;
+            const ProjectFrameClientSize clientSize = rt.frameClientSize();
+            if(clientSize.height > 0u)
+                aspect = cast<f32>(clientSize.width) / cast<f32>(clientSize.height);
+            camComp.projection = f32x4(s_ProjectGDefaultCameraFovRad, s_ProjectGCameraNear, s_ProjectGCameraFar, aspect);
+        }
+
+        this.m_lightEntity = CreateDirectionalLightEntity(world, 0.5235988f, -2.3561945f, 1.5707964f, VectorSingle(0.7156935f, 0.6038273f, 0.3915725f, 0.0f), 0.8f);
+
+        Entity cfgEntity = world.createEntity();
+        mut PhysicsWorldConfigComponent physCfg = cfgEntity.addComponent<PhysicsWorldConfigComponent>();
+        physCfg.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
+        physCfg.fixedDeltaTime = 1.0f / 60.0f;
+        physCfg.subStepCount = 4u;
+        physCfg.interpolateTransforms = false;
+        physCfg.dirty = true;
+        this.m_physicsConfigEntity = cfgEntity.id();
+
+        this.m_spawner.initialize(world, this.grassMesh, this.grassMaterial, this.treeModel);
+        this.m_noteManager.initialize(world, this.noteMesh, this.noteMaterial);
+
+        const Optional<mut ModelSystem> modelSystem = world.borrowSystem<ModelSystem>();
+        if(modelSystem.has_value())
+            modelSystem.value().syncModelRuntimes();
+
+        this.ensureMaterialInstances(world);
+        this.m_giraffe.initialize(world, this.m_giraffeEntity);
+        this.applyTimeOfDayAndMaterials(world, 0.0f);
+
+        rt.input.addHandlerToBack(this);
+        this.m_inputRegistered = true;
+        this.m_pendingNoteRails.clear();
+        this.m_leftClickQueued = false;
+        [essential] info("ProjectG: subsystem initialized (camera, light, spawner, notes, time_of_day)");
+        return true;
+    }
+
+    public b8 onUpdate(mut SubsystemContext context, const f32 delta)override{
+        if(!context.hasRuntime())
+            return true;
+
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+
+        f32 safeDelta = delta;
+        if(!IsFinite(VectorSingle(safeDelta)) || safeDelta < 0.0f)
+            safeDelta = 0.0f;
+        if(safeDelta > 0.1f)
+            safeDelta = 0.1f;
+        context.setWorldTickDelta(safeDelta);
+
+        const ProjectFrameClientSize clientSize = rt.frameClientSize();
+        const u32 vpW = cast<u32>(clientSize.width);
+        const u32 vpH = cast<u32>(clientSize.height);
+        if(vpH > 0u && this.m_cameraEntity.valid() && world.alive(this.m_cameraEntity) && world.hasComponent<CameraComponent>(this.m_cameraEntity)){
+            mut CameraComponent camComp = world.entity(this.m_cameraEntity).getComponent<CameraComponent>();
+            camComp.setAspectRatio(cast<f32>(vpW) / cast<f32>(vpH));
+        }
+
+        const Optional<mut ModelSystem> modelSystem = world.borrowSystem<ModelSystem>();
+        if(modelSystem.has_value())
+            modelSystem.value().syncModelRuntimes();
+        this.ensureMaterialInstances(world);
+
+        for(usize i = 0u; i < this.m_pendingNoteRails.size(); ++i)
+            this.m_noteManager.addNote(world, this.m_pendingNoteRails[i], 0.5f);
+        this.m_pendingNoteRails.clear();
+
+        this.applyTimeOfDayAndMaterials(world, safeDelta);
+        this.m_spawner.update(world, s_ProjectGPlayerSpeed, safeDelta);
+        this.m_noteManager.update(world, safeDelta);
+
+        const b8 clickTriggered = this.m_leftClickQueued;
+        this.m_leftClickQueued = false;
+        this.m_giraffe.update(world, safeDelta, clickTriggered, this.m_mouseX, this.m_mouseY, vpW, vpH);
+
         return true;
     }
 
     public void deinitialize(mut SubsystemContext context)override{
-        const b8 hadRuntime = this.m_hasRuntime;
-        this.m_hasRuntime = false;
-        this.m_initialized = false;
-        if(hadRuntime)
-            [essential] info("ProjectG: shutdown");
+        if(!context.hasRuntime())
+            return;
+
+        mut RuntimeContext rt = context.runtime().value();
+        mut World world = context.world();
+        if(this.m_inputRegistered){
+            rt.input.removeHandler(this);
+            this.m_inputRegistered = false;
+        }
+        this.m_giraffe.shutdown(world);
+        this.m_pendingNoteRails.clear();
+    }
+
+    public b8 mousePosUpdate(const f64 xpos, const f64 ypos)override{
+        this.m_mouseX = cast<f32>(xpos);
+        this.m_mouseY = cast<f32>(ypos);
+        return false;
+    }
+
+    public b8 mouseButtonUpdate(const i32 button, const i32 action, const i32 mods)override{
+        if(button == cast<i32>(MouseButton::Left) && action == s_InputActionPress)
+            this.m_leftClickQueued = true;
+        return false;
+    }
+
+    public KeyboardInputResult keyboardUpdate(const i32 key, const i32 scancode, const i32 action, const i32 mods)override{
+        if(action == s_InputActionPress){
+            if(key == cast<i32>(Key::Number1))
+                this.m_pendingNoteRails.push_back(0u);
+            else if(key == cast<i32>(Key::Number2))
+                this.m_pendingNoteRails.push_back(1u);
+            else if(key == cast<i32>(Key::Number3))
+                this.m_pendingNoteRails.push_back(2u);
+            else if(key == cast<i32>(Key::Number4))
+                this.m_pendingNoteRails.push_back(3u);
+            else if(key == cast<i32>(Key::Space))
+                this.m_timeOfDay.paused = !this.m_timeOfDay.paused;
+        }
+        return false;
     }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

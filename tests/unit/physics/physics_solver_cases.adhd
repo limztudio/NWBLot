@@ -1687,6 +1687,42 @@ void VerifyPhysicsEdgeCases_SecondBulletImpactUsesRemainingTimeAfterReversingDir
     EXPECT_LT(limited.value().position.x, 0.8f);
 }
 
+void VerifyPhysicsEdgeCases_FreeMotionRetainsSubstepRoundingAndRespondsToNewForces(){
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    settings.enableSleep = false;
+    settings.maxLinearVelocity = 4.0f;
+    PhysicsWorld world(settings);
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    body.linearVelocity.x = 1.0f;
+    body.enableGyroscopicTorque = true;
+    const auto id = world.createBody(body);
+    const auto ball = MakeSphereShape(VectorZero(), 0.5f);
+    ASSERT_TRUE(id.has_value() && ball.has_value());
+    ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value());
+    StepPhysicsWorld(world, 1.0f, 10u);
+    const auto pose = world.tryGetBodyTransform(id.value());
+    ASSERT_TRUE(pose.has_value());
+    EXPECT_EQ(pose.value().position.x, 1.0000001f);
+    EXPECT_FALSE(world.isBodySpeedCapped(id.value()));
+    ASSERT_TRUE(world.applyAcceleration(id.value(), VectorSingle(32.0f, 0.0f, 0.0f, 0.0f), true));
+    StepPhysicsWorld(world, 0.5f, 8u);
+    const auto capped = world.tryGetLinearVelocity(id.value());
+    ASSERT_TRUE(capped.has_value());
+    EXPECT_NEAR(capped.value().x, 4.0f, 1.0e-5f);
+    EXPECT_TRUE(world.isBodySpeedCapped(id.value()));
+    ASSERT_TRUE(world.setLinearDamping(id.value(), 2.0f));
+    ASSERT_TRUE(world.applyAngularAcceleration(id.value(), VectorSingle(0.0f, 3.0f, 0.0f, 0.0f), true));
+    StepPhysicsWorld(world, 0.5f, 4u);
+    const auto slowed = world.tryGetLinearVelocity(id.value());
+    const auto angular = world.tryGetAngularVelocity(id.value());
+    ASSERT_TRUE(slowed.has_value() && angular.has_value());
+    EXPECT_NEAR(slowed.value().x, 1.6384f, 1.0e-5f);
+    EXPECT_GT(angular.value().y, 1.4f);
+    EXPECT_FALSE(world.isBodySpeedCapped(id.value()));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1711,6 +1747,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CachedTwoPointSeparationClipsAndReleasesWarmImp
 NWB_ADHD_GTEST(PhysicsEdgeCases, CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse, VerifyPhysicsEdgeCases_CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth, VerifyPhysicsEdgeCases_BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SecondBulletImpactUsesRemainingTimeAfterReversingDirection, VerifyPhysicsEdgeCases_SecondBulletImpactUsesRemainingTimeAfterReversingDirection)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FreeMotionRetainsSubstepRoundingAndRespondsToNewForces, VerifyPhysicsEdgeCases_FreeMotionRetainsSubstepRoundingAndRespondsToNewForces)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -50,6 +50,8 @@ Each JSON line reports the median nanoseconds per iteration over nine samples af
 
 The `swimmers` and `crosswind` cases measure one batch of controller environment queries. The count selects the number of characters or vehicles. Characters sample a 128 × 128 wave grid with every fourth character above the surface. Vehicles sample a 32 × 8 × 32 wind field. These cases check immersion and wind results without advancing the world.
 
+The `falling` case applies gravity and linear damping to bodies in free flight. It exercises changing velocity across substeps.
+
 The `blockBoxes` case solves the normal impulses on each box face as a block. The `sliding` case uses per-point friction and sets a new lateral velocity before each step, alternating directions to keep the boxes on the floor. Its time includes the velocity updates.
 
 The `moving` case moves a grid of kinematic colliders back and forth by 0.75 units. Each iteration includes the pose updates and a collision-only step. The `sensorFirst` and `sensorLast` cases move one sensor across every rigid body and back. Each iteration measures two collision-only steps and checks all entry and exit notifications. The cases differ in whether the sensor is created before or after the other colliders.

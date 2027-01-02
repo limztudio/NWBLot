@@ -33,6 +33,7 @@ enum<u8> Workload{
     IgnoreFirst,
     IgnoreLast,
     Spinning,
+    Falling,
     Bullets,
     Impacts,
     Spheres,
@@ -117,7 +118,7 @@ class PhysicsWorkload{
         settings.enableSleep = sleepingChain || spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
         settings.enableBlockSolver = spec.mode == Workload::BlockBoxes;
         settings.enablePerPointFriction = spec.mode == Workload::Sliding;
-        if(!grounded)
+        if(!grounded && spec.mode != Workload::Falling)
             settings.gravity = f32x4(0.0f);
         if(spec.mode == Workload::Impacts)
             settings.maxLinearVelocity = 400.0f;
@@ -233,6 +234,8 @@ class PhysicsWorkload{
                 body.isBullet = true;
                 body.position.y = 2.0f;
             }
+            else if(spec.mode == Workload::Falling)
+                body.linearDamping = 0.25f;
             else if(spec.mode == Workload::Bullets){
                 body.isBullet = true;
                 body.linearVelocity = f32x4(0.0f, -24.0f, 0.0f, 0.0f);
@@ -590,7 +593,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 41u> scenarios = Array<Scenario, 41u>(
+    const Array<Scenario, 42u> scenarios = Array<Scenario, 42u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -608,6 +611,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("single", Workload::Free, 1u, 4096u, false),
         Scenario("small", Workload::Free, 32u, 1024u, false),
         Scenario("free", Workload::Free, 1024u, 32u, false),
+        Scenario("falling", Workload::Falling, 1024u, 32u, false),
         Scenario("spin", Workload::Spinning, 1024u, 32u, false),
         Scenario("bullets", Workload::Bullets, 256u, 16u, false),
         Scenario("impacts", Workload::Impacts, 256u, 6u, false),

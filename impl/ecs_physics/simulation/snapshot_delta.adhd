@@ -709,7 +709,6 @@ void ClonePhysicsWorldNonGeometryStateForDelta(const PhysicsWorld src, mut Physi
     dst.m_gpuUnsupportedGeomRefTotal = src.m_gpuUnsupportedGeomRefTotal;
     dst.m_activeShapeCount = src.m_activeShapeCount;
     dst.m_shapelessDynamicBodyCount = src.m_shapelessDynamicBodyCount;
-    dst.m_ignoredBodyPairCounts = src.m_ignoredBodyPairCounts;
     dst.m_worldOriginOffset = src.m_worldOriginOffset;
 
     dst.m_bodies = src.m_bodies;
@@ -740,8 +739,8 @@ void ClonePhysicsWorldNonGeometryStateForDelta(const PhysicsWorld src, mut Physi
     dst.m_ignoredBodyPairs.clear();
     if(!src.m_ignoredBodyPairs.empty()){
         dst.m_ignoredBodyPairs.reserve(src.m_ignoredBodyPairs.size());
-        for(const u64 key : src.m_ignoredBodyPairs)
-            dst.m_ignoredBodyPairs.emplace(key);
+        for(const auto entry : src.m_ignoredBodyPairs)
+            dst.m_ignoredBodyPairs.emplace(entry.first, entry.second);
     }
     dst.m_extraContactManifolds.clear();
     if(!src.m_extraContactManifolds.empty()){

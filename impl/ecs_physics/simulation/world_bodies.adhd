@@ -281,24 +281,12 @@ b8 PhysicsWorld::destroyBody(const BodyId bodyId){
             this.m_freeSolverSetIds.push_back(setIdx);
     }
 
-    if(!this.m_ignoredBodyPairs.empty() && cast<usize>(idx) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[idx] > 0u){
-        b8 anyErased = false;
-        if(cast<usize>(idx) < this.m_ignoredBodyPeers.size()){
-            mut Vector<u32> peers = this.m_ignoredBodyPeers[idx];
-            for(usize ei = 0u; ei < peers.size(); ++ei){
-                const u32 otherBody = peers[ei];
-                const u64 eKey = PackUnorderedU32Pair(cast<isize>(idx), cast<isize>(otherBody));
-                if(this.m_ignoredBodyPairs.erase(eKey) > 0u)
-                    anyErased = true;
-                if(cast<usize>(otherBody) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[otherBody] > 0u)
-                    --this.m_ignoredBodyPairCounts[otherBody];
-                this.removeIgnoredBodyPeerHalf(otherBody, idx);
-            }
-            peers.clear();
+    if(idx < this.m_ignoredBodyPeers.size() && !this.m_ignoredBodyPeers[idx].empty()){
+        for(usize i = this.m_ignoredBodyPeers[idx].size(); i > 0u; --i){
+            const u32 otherBody = this.m_ignoredBodyPeers[idx][i - 1u];
+            this.eraseIgnoredBodyPair(CollisionPairKey(idx, otherBody));
         }
-        this.m_ignoredBodyPairCounts[idx] = 0u;
-        if(anyErased)
-            ++this.m_nonCollideJointVersion;
+        ++this.m_nonCollideJointVersion;
     }
 
     this.m_bodies[idx].alive = false;

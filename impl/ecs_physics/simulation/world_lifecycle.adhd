@@ -58,7 +58,6 @@ void PhysicsWorld::clear(){
     this.m_sensorContactIds.clear();
     this.m_sensorSlotByContactId.clear();
     this.m_ignoredBodyPairs.clear();
-    this.m_ignoredBodyPairCounts.clear();
     this.m_ignoredBodyPeers.clear();
     this.m_joints.clear();
     this.m_freeJointIds.clear();
@@ -421,25 +420,6 @@ void PhysicsWorld::recomputeDerivedCounts(){
     for(usize i = 0u; i < this.m_chainRefCounts.size(); ++i)
         unsupGeomRefs += this.m_chainRefCounts[i];
     this.m_gpuUnsupportedGeomRefTotal = unsupGeomRefs;
-
-    this.m_ignoredBodyPairCounts.clear();
-    this.m_ignoredBodyPeers.clear();
-    if(!this.m_ignoredBodyPairs.empty()){
-        this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
-        this.m_ignoredBodyPeers.resize(this.m_bodies.size());
-        for(const u64 key : this.m_ignoredBodyPairs){
-            const u32 bA = cast<u32>(key >> 32u);
-            const u32 bB = cast<u32>(key & 0xffffffffu);
-            if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
-                ++this.m_ignoredBodyPairCounts[bA];
-            if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
-                ++this.m_ignoredBodyPairCounts[bB];
-            if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
-                this.m_ignoredBodyPeers[bA].push_back(bB);
-                this.m_ignoredBodyPeers[bB].push_back(bA);
-            }
-        }
-    }
 }
 
 void PhysicsWorld::setContactExtraManifolds(const u32 contactId, const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras){

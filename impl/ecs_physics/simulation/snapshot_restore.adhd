@@ -364,6 +364,8 @@ b8 ValidateAndIndexRestoredPhysicsWorld(mut PhysicsWorld tmp){
             return false;
     }
 
+    if(!tmp.indexRestoredIgnoredBodyPairs())
+        return false;
     tmp.m_pairContactMap.clear();
     const usize liveContacts = contactCap - Min(contactCap, tmp.m_freeContactIds.size());
     if(tmp.m_pairContactMap.bucket_count() < liveContacts)
@@ -383,7 +385,7 @@ b8 ValidateAndIndexRestoredPhysicsWorld(mut PhysicsWorld tmp){
             return false;
         if(c.shapeIdA == c.shapeIdB || c.pairKey != PackUnorderedU32Pair(cast<isize>(c.shapeIdA), cast<isize>(c.shapeIdB)))
             return false;
-        if(!tmp.m_pairContactMap.try_emplace(ContactPairKey(c.pairKey), c.contactId).second)
+        if(!tmp.m_pairContactMap.try_emplace(CollisionPairKey(c.pairKey), c.contactId).second)
             return false;
         if((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
             tmp.registerSensorContactSlot(c.contactId);
@@ -548,12 +550,8 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_sensorContactIds.swap(tmp.m_sensorContactIds);
     world.m_sensorSlotByContactId.swap(tmp.m_sensorSlotByContactId);
 
-    world.m_ignoredBodyPairs.clear();
-    if(!tmp.m_ignoredBodyPairs.empty()){
-        world.m_ignoredBodyPairs.reserve(tmp.m_ignoredBodyPairs.size());
-        for(const u64 key : tmp.m_ignoredBodyPairs)
-            world.m_ignoredBodyPairs.emplace(key);
-    }
+    world.m_ignoredBodyPairs.swap(tmp.m_ignoredBodyPairs);
+    world.m_ignoredBodyPeers.swap(tmp.m_ignoredBodyPeers);
 
     world.m_extraContactManifolds.clear();
     if(!tmp.m_extraContactManifolds.empty()){

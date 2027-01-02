@@ -1,0 +1,133 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/ecs_physics/simulation/snapshot_delta.adhd>
+#include <impl/ecs_physics/simulation/solver.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_IgnoredPairsSurviveMiddleRemovalDeltaRestoreAndIdReuse(){
+    PhysicsWorld world;
+    Array<BodyId, 17u> bodies;
+    for(usize i = 0u; i < bodies.size(); ++i){
+        const auto id = world.createBody(BodyDef());
+        ASSERT_TRUE(id.has_value());
+        bodies[i] = id.value();
+    }
+    const BodyId common = bodies[8u];
+    for(u32 i = 0u; i < bodies.size(); ++i){
+        if(i == 8u)
+            continue;
+        ASSERT_TRUE(world.addIgnoreCollisionPair(bodies[i], common));
+        ASSERT_TRUE(world.addIgnoreCollisionPair(common, bodies[i]));
+    }
+    ASSERT_TRUE(world.addIgnoreCollisionPair(bodies[0u], bodies[16u]));
+    Vector<u8> base;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(world, base));
+    for(u32 i = 1u; i < bodies.size(); i += 2u){
+        ASSERT_TRUE(world.removeIgnoreCollisionPair(common, bodies[i]));
+        ASSERT_TRUE(world.removeIgnoreCollisionPair(bodies[i], common));
+    }
+    Vector<u8> delta;
+    ASSERT_TRUE(CreatePhysicsWorldDeltaSnapshot(world, Span<u8>(base), delta));
+    PhysicsWorld restored;
+    ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(base), restored));
+    ASSERT_TRUE(ApplyPhysicsWorldDeltaSnapshot(Span<u8>(delta), restored));
+    EXPECT_EQ(ComputePhysicsWorldStateHash(restored), ComputePhysicsWorldStateHash(world));
+
+    const BodyId center = restored.makeBodyId(common.index);
+    for(u32 i = 0u; i < bodies.size(); ++i){
+        const BodyId peer = restored.makeBodyId(bodies[i].index);
+        EXPECT_EQ(restored.isCollisionPairIgnored(center, peer), i != 8u && i % 2u == 0u);
+    }
+    ASSERT_TRUE(restored.removeIgnoreCollisionPair(restored.makeBodyId(2u), center));
+    ASSERT_TRUE(restored.destroyBody(center));
+    const auto replacement = restored.createBody(BodyDef());
+    ASSERT_TRUE(replacement.has_value());
+    ASSERT_EQ(replacement.value().index, center.index);
+    EXPECT_NE(replacement.value().generation, center.generation);
+    for(u32 i = 0u; i < bodies.size(); ++i)
+        EXPECT_FALSE(restored.isCollisionPairIgnored(replacement.value(), restored.makeBodyId(i)));
+    EXPECT_TRUE(restored.isCollisionPairIgnored(restored.makeBodyId(16u), restored.makeBodyId(0u)));
+    restored.clearIgnoreCollisionPairs();
+    EXPECT_FALSE(restored.isCollisionPairIgnored(restored.makeBodyId(0u), restored.makeBodyId(16u)));
+}
+
+void VerifyPhysicsEdgeCases_IgnoredPairRejectsDuplicateAndDeadEndpointsBeforePublishing(){
+    PhysicsWorld source;
+    const auto first = source.createBody(BodyDef());
+    const auto second = source.createBody(BodyDef());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    ASSERT_TRUE(source.addIgnoreCollisionPair(first.value(), second.value()));
+    Vector<u8> bytes;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(source, bytes));
+    PhysicsWorld restored;
+    ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), restored));
+    const u64 previous = ComputePhysicsWorldStateHash(restored);
+    source.m_bodies[second.value().index].alive = false;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(source, bytes));
+    EXPECT_FALSE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), restored));
+    EXPECT_EQ(ComputePhysicsWorldStateHash(restored), previous);
+    EXPECT_TRUE(restored.isCollisionPairIgnored(restored.makeBodyId(first.value().index), restored.makeBodyId(second.value().index)));
+
+    Vector<u8> repeated;
+    SnapshotRawByteWriter writer(repeated);
+    const u64 key = PackUnorderedU32Pair(first.value().index, second.value().index);
+    ASSERT_TRUE(writer.writeCount(2u));
+    writer.writeU64(key);
+    writer.writeU64(key);
+    SnapshotByteReader reader;
+    reader.limit = repeated.size();
+    PhysicsWorld decoded;
+    EXPECT_FALSE(SnapReadIgnoredPairs(Span<u8>(repeated), reader, decoded));
+}
+
+void VerifyPhysicsEdgeCases_IgnoringOneNeighborKeepsItsSensorAndOtherSolidContacts(){
+    PhysicsWorld world;
+    BodyDef body;
+    const auto anchor = world.createBody(body);
+    const auto large = MakeSphereShape(VectorZero(), 4.0f);
+    const auto small = MakeSphereShape(VectorZero(), 0.25f);
+    ASSERT_TRUE(anchor.has_value() && large.has_value() && small.has_value());
+    ShapeDef sensor;
+    sensor.isSensor = true;
+    sensor.enableSensorEvents = true;
+    ASSERT_TRUE(world.createSphereShape(anchor.value(), sensor, large.value()).has_value());
+    ASSERT_TRUE(world.createSphereShape(anchor.value(), ShapeDef(), large.value()).has_value());
+    body.type = BodyType::Dynamic;
+    body.position.x = -2.0f;
+    const auto first = world.createBody(body);
+    body.position.x = 2.0f;
+    const auto second = world.createBody(body);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    ASSERT_TRUE(world.createSphereShape(first.value(), ShapeDef(), small.value()).has_value());
+    ASSERT_TRUE(world.createSphereShape(second.value(), ShapeDef(), small.value()).has_value());
+    StepPhysicsWorld(world, 0.0f, 0u);
+    ASSERT_EQ(world.lastStepStats().contactCount, 4u);
+    ASSERT_EQ(world.sensorBeginEvents().size(), 2u);
+    ASSERT_TRUE(world.addIgnoreCollisionPair(anchor.value(), first.value()));
+    StepPhysicsWorld(world, 0.0f, 0u);
+    EXPECT_EQ(world.lastStepStats().contactCount, 3u);
+    EXPECT_TRUE(world.sensorEndEvents().empty());
+    ASSERT_TRUE(world.removeIgnoreCollisionPair(first.value(), anchor.value()));
+    StepPhysicsWorld(world, 0.0f, 0u);
+    EXPECT_EQ(world.lastStepStats().contactCount, 4u);
+    EXPECT_TRUE(world.sensorBeginEvents().empty());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, IgnoredPairsSurviveMiddleRemovalDeltaRestoreAndIdReuse, VerifyPhysicsEdgeCases_IgnoredPairsSurviveMiddleRemovalDeltaRestoreAndIdReuse)
+NWB_ADHD_GTEST(PhysicsEdgeCases, IgnoredPairRejectsDuplicateAndDeadEndpointsBeforePublishing, VerifyPhysicsEdgeCases_IgnoredPairRejectsDuplicateAndDeadEndpointsBeforePublishing)
+NWB_ADHD_GTEST(PhysicsEdgeCases, IgnoringOneNeighborKeepsItsSensorAndOtherSolidContacts, VerifyPhysicsEdgeCases_IgnoringOneNeighborKeepsItsSensorAndOtherSolidContacts)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

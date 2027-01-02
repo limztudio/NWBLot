@@ -26,6 +26,8 @@ enum<u8> Workload{
     River,
     SensorFirst,
     SensorLast,
+    IgnoreFirst,
+    IgnoreLast,
     Spinning,
     Bullets,
     Impacts,
@@ -69,7 +71,7 @@ class Scenario{
 class PhysicsWorkload{
     public PhysicsWorld world;
     public PhysicsEnvironment environment;
-    public BodyId sensor;
+    public BodyId sharedBody;
     public Vector<BodyId> ids;
     public Vector<RayCastInput> rays;
     public Vector<RayCastHit> rayHits;
@@ -84,18 +86,18 @@ class PhysicsWorkload{
     public b8 reverseSliding = false;
 
 
-    private b8 addSensor(const u32 count){
+    private b8 addSharedBox(const u32 count, const b8 sensor){
         BodyDef body;
         body.position.y = 12.0f;
         const auto id = this.world.createBody(body);
         const auto box = MakeBoxHull(64.0f, 1.0f, 2.0f * cast<f32>(1u + count / 32u), 0.0f);
         if(!id.has_value() || !box.has_value())
             return false;
-        this.sensor = id.value();
+        this.sharedBody = id.value();
         ShapeDef shape;
-        shape.isSensor = true;
-        shape.enableSensorEvents = true;
-        return this.world.createHullShape(this.sensor, shape, box.value()).has_value();
+        shape.isSensor = sensor;
+        shape.enableSensorEvents = sensor;
+        return this.world.createHullShape(this.sharedBody, shape, box.value()).has_value();
     }
 
     public b8 prepare(const Scenario spec){
@@ -139,7 +141,7 @@ class PhysicsWorkload{
         if(!box.has_value() || !ball.has_value() || !probe.has_value())
             return false;
         this.probe = MakeSphereProxy(probe.value());
-        if(spec.mode == Workload::SensorFirst && !this.addSensor(spec.bodies))
+        if((spec.mode == Workload::SensorFirst || spec.mode == Workload::IgnoreFirst) && !this.addSharedBox(spec.bodies, spec.mode == Workload::SensorFirst))
             return false;
         this.ids.reserve(spec.bodies);
         if(spec.mode == Workload::Overlap){
@@ -236,7 +238,7 @@ class PhysicsWorkload{
                     return false;
             }
         }
-        if(spec.mode == Workload::SensorLast && !this.addSensor(spec.bodies))
+        if((spec.mode == Workload::SensorLast || spec.mode == Workload::IgnoreLast) && !this.addSharedBox(spec.bodies, spec.mode == Workload::SensorLast))
             return false;
         if(queries)
             this.world.optimizeBroadPhase(false);
@@ -273,13 +275,25 @@ class PhysicsWorkload{
     }
 
     public b8 run(const Workload mode){
+        if(mode == Workload::IgnoreFirst || mode == Workload::IgnoreLast){
+            for(const BodyId id : this.ids){
+                if(!this.world.addIgnoreCollisionPair(this.sharedBody, id))
+                    return false;
+            }
+            for(const BodyId id : this.ids){
+                if(!this.world.isCollisionPairIgnored(id, this.sharedBody) || !this.world.removeIgnoreCollisionPair(id, this.sharedBody))
+                    return false;
+            }
+            StepPhysicsWorld(this.world, 0.0f, 0u);
+            return this.world.lastStepStats().contactCount == 0u;
+        }
         if(mode == Workload::SensorFirst || mode == Workload::SensorLast){
-            if(!this.world.setBodyTransform(this.sensor, VectorSingle(0.0f), QuaternionIdentity()))
+            if(!this.world.setBodyTransform(this.sharedBody, VectorSingle(0.0f), QuaternionIdentity()))
                 return false;
             StepPhysicsWorld(this.world, 0.0f, 0u);
             if(this.world.sensorBeginEvents().size() != this.ids.size())
                 return false;
-            if(!this.world.setBodyTransform(this.sensor, VectorSingle(0.0f, 12.0f, 0.0f, 0.0f), QuaternionIdentity()))
+            if(!this.world.setBodyTransform(this.sharedBody, VectorSingle(0.0f, 12.0f, 0.0f, 0.0f), QuaternionIdentity()))
                 return false;
             StepPhysicsWorld(this.world, 0.0f, 0u);
             return this.world.sensorEndEvents().size() == this.ids.size() && this.world.lastStepStats().contactCount == 0u;
@@ -403,6 +417,12 @@ class PhysicsWorkload{
                     return MakeUnexpected(Failure());
             }
         }
+        if(spec.mode == Workload::IgnoreFirst || spec.mode == Workload::IgnoreLast){
+            for(const BodyId id : this.ids){
+                if(this.world.isCollisionPairIgnored(this.sharedBody, id))
+                    return MakeUnexpected(Failure());
+            }
+        }
         if(spec.mode == Workload::Wake){
             const Span<BodyWakeEvent> events = this.world.bodyWakeEvents();
             if(events.size() != 2u * this.ids.size())
@@ -495,7 +515,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 37u> scenarios = Array<Scenario, 37u>(
+    const Array<Scenario, 39u> scenarios = Array<Scenario, 39u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -503,6 +523,8 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("fluid", Workload::Fluid, 256u, 12u, false),
         Scenario("immersed", Workload::Immersed, 512u, 16u, false),
         Scenario("river", Workload::River, 64u, 48u, false),
+        Scenario("ignoreFirst", Workload::IgnoreFirst, 512u, 6u, false),
+        Scenario("ignoreLast", Workload::IgnoreLast, 512u, 6u, false),
         Scenario("sensorFirst", Workload::SensorFirst, 512u, 8u, false),
         Scenario("sensorLast", Workload::SensorLast, 512u, 8u, false),
         Scenario("moving", Workload::Moving, 512u, 8u, false),

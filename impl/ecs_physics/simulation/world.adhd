@@ -79,9 +79,9 @@ class PhysicsWorld{
     public f64x4 m_worldOriginOffset = f64x4(0.0, 0.0, 0.0, 0.0);
     public Vector<Contact> m_contacts;
     public Vector<u32> m_freeContactIds;
-    public HashMap<ContactPairKey, u32> m_pairContactMap;
+    public HashMap<CollisionPairKey, u32> m_pairContactMap;
     public HashMap<u32, FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact>> m_extraContactManifolds;
-    public HashSet<u64> m_ignoredBodyPairs;
+    public HashMap<CollisionPairKey, u32x2u> m_ignoredBodyPairs;
     public Vector<Joint> m_joints;
     public Vector<u32> m_freeJointIds;
     public Vector<JointExtraData> m_jointExtraData;
@@ -156,7 +156,6 @@ class PhysicsWorld{
     public u32 m_shapelessDynamicBodyCount = 0u;
     public u32 m_dynamicMeshShapeCount = 0u;
     public u32 m_customSolverIterBodyCount = 0u;
-    public Vector<u32> m_ignoredBodyPairCounts;
     public Vector<Vector<u32>> m_ignoredBodyPeers;
     public Vector<ContactEndTouchEvent> m_pendingContactEndEvents;
     public Vector<SensorEndTouchEvent> m_pendingSensorEndEvents;
@@ -1756,8 +1755,7 @@ class PhysicsWorld{
     public b8 isBodyPairIgnoredInternal(const u32 bodyIdA, const u32 bodyIdB)const{
         if(this.m_ignoredBodyPairs.empty() || bodyIdA == bodyIdB)
             return false;
-        const u64 pairKey = PackUnorderedU32Pair(cast<isize>(bodyIdA), cast<isize>(bodyIdB));
-        return this.m_ignoredBodyPairs.find(pairKey) != this.m_ignoredBodyPairs.end();
+        return this.m_ignoredBodyPairs.find(CollisionPairKey(bodyIdA, bodyIdB)) != this.m_ignoredBodyPairs.end();
     }
 
     public b8 isCollisionPairIgnored(const BodyId bodyIdA, const BodyId bodyIdB)const{
@@ -1766,7 +1764,10 @@ class PhysicsWorld{
         return this.isBodyPairIgnoredInternal(bodyIdA.index, bodyIdB.index);
     }
 
-    private void removeIgnoredBodyPeerHalf(const u32 ownerBody, const u32 targetPeer);
+    private void linkIgnoredBodyPeers(const CollisionPairKey key, mut u32x2u slots);
+    private void unlinkIgnoredBodyPeer(const u32 ownerBody, const u32 slot);
+    private b8 eraseIgnoredBodyPair(const CollisionPairKey key);
+    public b8 indexRestoredIgnoredBodyPairs();
     public b8 addIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyIdB);
     public b8 removeIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyIdB);
     public void clearIgnoreCollisionPairs();

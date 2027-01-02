@@ -679,20 +679,33 @@ class CpuBucketSolverScratch{
     }
 }
 
-class ContactPairKey{
-    public ContactPairKey(const u64 pair){
-        this.m_pair = pair;
+class CollisionPairKey{
+    public u64 packed;
+
+
+    public CollisionPairKey(const u64 pair){
+        this.packed = pair;
     }
 
-    public b8 operator==(const ContactPairKey other)const{
-        return this.m_pair == other.m_pair;
+    public CollisionPairKey(const u32 a, const u32 b){
+        this.packed = PackUnorderedU32Pair(cast<isize>(a), cast<isize>(b));
+    }
+
+    public u32 firstIndex()const{
+        return cast<u32>(this.packed >> 32u);
+    }
+
+    public u32 secondIndex()const{
+        return cast<u32>(this.packed & 0xffffffffu);
+    }
+
+    public b8 operator==(const CollisionPairKey other)const{
+        return this.packed == other.packed;
     }
 
     public usize hash()const{
-        return cast<usize>(PhysicsHashMixU64(0ul, this.m_pair));
+        return cast<usize>(PhysicsHashMixU64(0ul, this.packed));
     }
-
-    private u64 m_pair;
 }
 
 class AwakeBroadphaseShapeEntry{

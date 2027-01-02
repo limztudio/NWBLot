@@ -64,7 +64,7 @@ u32 PhysicsWorld::createContactAllocAndLinkInternal(const u32 orderedA, const u3
         cId = this.m_freeContactIds.back();
     else
         this.m_contacts.push_back(Contact());
-    const auto inserted = this.m_pairContactMap.try_emplace(ContactPairKey(pairKey), cId);
+    const auto inserted = this.m_pairContactMap.try_emplace(CollisionPairKey(pairKey), cId);
     if(!inserted.second){
         if(!reuseSlot)
             this.m_contacts.pop_back();
@@ -126,19 +126,52 @@ u32 PhysicsWorld::createContactAllocAndLinkInternal(const u32 orderedA, const u3
     return cId;
 }
 
-void PhysicsWorld::removeIgnoredBodyPeerHalf(const u32 ownerBody, const u32 targetPeer){
-    if(cast<usize>(ownerBody) >= this.m_ignoredBodyPeers.size())
-        return;
+void PhysicsWorld::linkIgnoredBodyPeers(const CollisionPairKey key, mut u32x2u slots){
+    const u32 first = key.firstIndex();
+    const u32 second = key.secondIndex();
+    if(this.m_ignoredBodyPeers.size() <= second)
+        this.m_ignoredBodyPeers.resize(this.m_bodies.size());
+    slots = u32x2u(cast<u32>(this.m_ignoredBodyPeers[first].size()), cast<u32>(this.m_ignoredBodyPeers[second].size()));
+    this.m_ignoredBodyPeers[first].push_back(second);
+    this.m_ignoredBodyPeers[second].push_back(first);
+}
+
+void PhysicsWorld::unlinkIgnoredBodyPeer(const u32 ownerBody, const u32 slot){
     mut Vector<u32> peers = this.m_ignoredBodyPeers[ownerBody];
-    for(usize i = 0u; i < peers.size(); ++i){
-        if(peers[i] == targetPeer){
-            const usize lastIdx = peers.size() - 1u;
-            if(i != lastIdx)
-                peers[i] = peers[lastIdx];
-            peers.pop_back();
-            return;
-        }
+    const u32 moved = peers.back();
+    peers.pop_back();
+    if(slot == peers.size())
+        return;
+    peers[slot] = moved;
+    const auto entry = this.m_ignoredBodyPairs.find(CollisionPairKey(ownerBody, moved));
+    mut u32x2u slots = entry.value();
+    if(ownerBody < moved)
+        slots.x = slot;
+    else
+        slots.y = slot;
+}
+
+b8 PhysicsWorld::eraseIgnoredBodyPair(const CollisionPairKey key){
+    const auto entry = this.m_ignoredBodyPairs.find(key);
+    if(entry == this.m_ignoredBodyPairs.end())
+        return false;
+    this.unlinkIgnoredBodyPeer(key.firstIndex(), entry.value().x);
+    this.unlinkIgnoredBodyPeer(key.secondIndex(), entry.value().y);
+    this.m_ignoredBodyPairs.erase(entry);
+    return true;
+}
+
+b8 PhysicsWorld::indexRestoredIgnoredBodyPairs(){
+    this.m_ignoredBodyPeers.clear();
+    for(auto it = this.m_ignoredBodyPairs.begin(); it != this.m_ignoredBodyPairs.end(); ++it){
+        const CollisionPairKey key = it.key();
+        const u32 first = key.firstIndex();
+        const u32 second = key.secondIndex();
+        if(first >= second || second >= this.m_bodies.size() || !this.m_bodies[first].alive || !this.m_bodies[second].alive)
+            return false;
+        this.linkIgnoredBodyPeers(key, it.value());
     }
+    return true;
 }
 
 b8 PhysicsWorld::addIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyIdB){
@@ -146,22 +179,10 @@ b8 PhysicsWorld::addIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bodyI
         return false;
     const u32 bA = bodyIdA.index;
     const u32 bB = bodyIdB.index;
-    const u64 pairKey = PackUnorderedU32Pair(cast<isize>(bA), cast<isize>(bB));
-    if(this.m_ignoredBodyPairs.find(pairKey) == this.m_ignoredBodyPairs.end()){
-        this.m_ignoredBodyPairs.emplace(pairKey);
-        if(this.m_ignoredBodyPairCounts.size() < this.m_bodies.size())
-            this.m_ignoredBodyPairCounts.resize(this.m_bodies.size(), 0u);
-        if(this.m_ignoredBodyPeers.size() < this.m_bodies.size())
-            this.m_ignoredBodyPeers.resize(this.m_bodies.size());
-        if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size())
-            ++this.m_ignoredBodyPairCounts[bA];
-        if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size())
-            ++this.m_ignoredBodyPairCounts[bB];
-        if(cast<usize>(bA) < this.m_ignoredBodyPeers.size() && cast<usize>(bB) < this.m_ignoredBodyPeers.size()){
-            this.m_ignoredBodyPeers[bA].push_back(bB);
-            this.m_ignoredBodyPeers[bB].push_back(bA);
-        }
-    }
+    const CollisionPairKey key(bA, bB);
+    const auto inserted = this.m_ignoredBodyPairs.try_emplace(key, u32x2u(0u, 0u));
+    if(inserted.second)
+        this.linkIgnoredBodyPeers(key, inserted.first.value());
     ++this.m_nonCollideJointVersion;
     this.wakeJointCollisionPeersInternal(bA, bB, false);
     this.wakeBody(bodyIdA);
@@ -174,16 +195,8 @@ b8 PhysicsWorld::removeIgnoreCollisionPair(const BodyId bodyIdA, const BodyId bo
         return false;
     const u32 bA = bodyIdA.index;
     const u32 bB = bodyIdB.index;
-    const u64 pairKey = PackUnorderedU32Pair(cast<isize>(bA), cast<isize>(bB));
-    if(this.m_ignoredBodyPairs.find(pairKey) == this.m_ignoredBodyPairs.end())
+    if(!this.eraseIgnoredBodyPair(CollisionPairKey(bA, bB)))
         return true;
-    this.m_ignoredBodyPairs.erase(pairKey);
-    if(cast<usize>(bA) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[bA] > 0u)
-        --this.m_ignoredBodyPairCounts[bA];
-    if(cast<usize>(bB) < this.m_ignoredBodyPairCounts.size() && this.m_ignoredBodyPairCounts[bB] > 0u)
-        --this.m_ignoredBodyPairCounts[bB];
-    this.removeIgnoredBodyPeerHalf(bA, bB);
-    this.removeIgnoredBodyPeerHalf(bB, bA);
     ++this.m_nonCollideJointVersion;
     this.wakeJointCollisionPeersInternal(bA, bB, true);
     this.wakeBody(bodyIdA);
@@ -196,10 +209,9 @@ void PhysicsWorld::clearIgnoreCollisionPairs(){
         return;
     Vector<u64> keys;
     keys.reserve(this.m_ignoredBodyPairs.size());
-    for(const u64 key : this.m_ignoredBodyPairs)
-        keys.push_back(key);
+    for(const auto entry : this.m_ignoredBodyPairs)
+        keys.push_back(entry.first.packed);
     this.m_ignoredBodyPairs.clear();
-    this.m_ignoredBodyPairCounts.clear();
     this.m_ignoredBodyPeers.clear();
     ++this.m_nonCollideJointVersion;
     for(usize i = 0u; i < keys.size(); ++i){
@@ -230,7 +242,7 @@ u32 PhysicsWorld::createContactInternal(const u32 shapeIdA, const u32 shapeIdB){
         return s_NullIndex;
 
     const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdA), cast<isize>(shapeIdB));
-    const auto existing = this.m_pairContactMap.find(ContactPairKey(pairKey));
+    const auto existing = this.m_pairContactMap.find(CollisionPairKey(pairKey));
     if(existing != this.m_pairContactMap.end()){
         if(!this.m_customFilterCallback.has_value())
             return existing.value();
@@ -312,7 +324,7 @@ void PhysicsWorld::destroyContactInternal(const u32 contactId){
 
     if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Sensor)) != 0u)
         this.unregisterSensorContactSlot(contactId);
-    this.m_pairContactMap.erase(ContactPairKey(this.m_contacts[contactId].pairKey));
+    this.m_pairContactMap.erase(CollisionPairKey(this.m_contacts[contactId].pairKey));
     this.clearContactExtraManifolds(contactId);
 
     for(u32 edgeIdx = 0u; edgeIdx < 2u; ++edgeIdx){

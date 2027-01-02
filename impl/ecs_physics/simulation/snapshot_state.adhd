@@ -387,8 +387,8 @@ b8 SnapReadPendingEvents(const Span<u8> bytes, mut SnapshotByteReader r, mut Phy
 b8 SnapWriteIgnoredPairs<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){
     Vector<u64> ignKeys;
     ignKeys.reserve(world.m_ignoredBodyPairs.size());
-    for(const u64 key : world.m_ignoredBodyPairs)
-        ignKeys.push_back(key);
+    for(const auto entry : world.m_ignoredBodyPairs)
+        ignKeys.push_back(entry.first.packed);
     if(ignKeys.size() > 1u){
         SortSequence<u64>(ignKeys, lambda[](const u64 lhs, const u64 rhs) -> b8{ return lhs < rhs; });
     }
@@ -410,7 +410,8 @@ b8 SnapReadIgnoredPairs(const Span<u8> bytes, mut SnapshotByteReader r, mut Phys
         u64 ignKey = 0u;
         if(!r.readU64(bytes, ignKey))
             return false;
-        tmp.m_ignoredBodyPairs.emplace(ignKey);
+        if(!tmp.m_ignoredBodyPairs.try_emplace(CollisionPairKey(ignKey), u32x2u(0u, 0u)).second)
+            return false;
     }
     return true;
 }

@@ -239,9 +239,9 @@ b8 BuildNonCollideBodyFlags(const PhysicsWorld world, mut Vector<u8> outBodyFlag
             outBodyFlags[bB] = 1u;
     }
     if(!world.m_ignoredBodyPairs.empty()){
-        for(const u64 pairKey : world.m_ignoredBodyPairs){
-            const u32 bA = cast<u32>(pairKey >> 32u);
-            const u32 bB = cast<u32>(pairKey & 0xffffffffu);
+        for(const auto entry : world.m_ignoredBodyPairs){
+            const u32 bA = entry.first.firstIndex();
+            const u32 bB = entry.first.secondIndex();
             if(bA >= outBodyFlags.size() || bB >= outBodyFlags.size())
                 continue;
             if(!world.m_bodies[bA].alive || !world.m_bodies[bB].alive)
@@ -310,9 +310,9 @@ void BuildNonCollideBodyPairHashTable(
         pairHisScratch.push_back(Max(gA, gB));
     }
     if(!world.m_ignoredBodyPairs.empty()){
-        for(const u64 pairKey : world.m_ignoredBodyPairs){
-            const u32 bA = cast<u32>(pairKey >> 32u);
-            const u32 bB = cast<u32>(pairKey & 0xffffffffu);
+        for(const auto entry : world.m_ignoredBodyPairs){
+            const u32 bA = entry.first.firstIndex();
+            const u32 bB = entry.first.secondIndex();
             if(bA >= bodyIdToGpuSlot.size() || bB >= bodyIdToGpuSlot.size())
                 continue;
             if(!world.m_bodies[bA].alive || !world.m_bodies[bB].alive)

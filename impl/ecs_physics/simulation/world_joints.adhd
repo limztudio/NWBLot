@@ -46,12 +46,18 @@ u32 PhysicsWorld::allocJointExtraDataInternal(){
 
 void PhysicsWorld::wakeJointCollisionPeersInternal(const u32 bodyIdA, const u32 bodyIdB, const b8 collideConnected){
     if(!collideConnected){
-        u32 cKey = this.m_bodies[bodyIdA].headContactKey;
+        u32 walkBody = bodyIdA;
+        u32 otherBody = bodyIdB;
+        if(this.m_bodies[bodyIdB].contactCount < this.m_bodies[bodyIdA].contactCount){
+            walkBody = bodyIdB;
+            otherBody = bodyIdA;
+        }
+        u32 cKey = this.m_bodies[walkBody].headContactKey;
         while(cKey != s_NullIndex){
             const u32 cId = DecodeContactKeyId(cKey);
             const u32 edgeIdx = DecodeContactKeyEdge(cKey);
             const u32 nextKey = this.m_contacts[cId].edges[edgeIdx].nextKey;
-            if(this.m_contacts[cId].edges[edgeIdx ^ 1u].bodyId == bodyIdB && (this.m_contacts[cId].flags & cast<u32>(ContactFlags::Sensor)) == 0u)
+            if(this.m_contacts[cId].edges[edgeIdx ^ 1u].bodyId == otherBody && (this.m_contacts[cId].flags & cast<u32>(ContactFlags::Sensor)) == 0u)
                 this.destroyContactInternal(cId);
             cKey = nextKey;
         }

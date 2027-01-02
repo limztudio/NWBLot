@@ -112,7 +112,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
                                 if(!worldRef.shouldCollideShapePair(sA, sB))
                                     return true;
                                 const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdxA), cast<isize>(shapeIdxB));
-                                const auto existing = worldRef.m_pairContactMap.find(ContactPairKey(pairKey));
+                                const auto existing = worldRef.m_pairContactMap.find(CollisionPairKey(pairKey));
                                 if(existing != worldRef.m_pairContactMap.end()){
                                     if((worldRef.m_contacts[existing.value()].flags & cast<u32>(ContactFlags::Touching)) != 0u)
                                         return true;

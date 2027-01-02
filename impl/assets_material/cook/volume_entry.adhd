@@ -4,7 +4,6 @@
 
 #include <impl/assets_material/cook/material.adhd>
 #include <impl/assets_sampler/asset.adhd>
-#include <impl/assets_shader/shader_types.adhd>
 #include <impl/assets_texture/asset.adhd>
 
 
@@ -27,15 +26,7 @@ b8 CollectMaterialDependencies(const CookResolvedPaths resolvedPaths, mut Materi
         return false;
 
     Vector<MaterialAssetDependency> dependencies;
-    dependencies.reserve(entry.stageShaders.size() + entry.resourceReferences.size());
-    for(const auto pair : entry.stageShaders){
-        MaterialAssetDependency dependency;
-        dependency.path = pair.second.name();
-        dependency.assetType = AssetTypeNameFromShaderType(pair.first);
-        if(dependency.assetType == s_NameNone)
-            return false;
-        dependencies.push_back(dependency);
-    }
+    dependencies.reserve(entry.resourceReferences.size());
     for(const MaterialResourceReference resourceRef : entry.resourceReferences){
         MaterialAssetDependency dependency;
         if(resourceRef.resourceKind == MaterialResourceKind::SampledImage2D){
@@ -88,4 +79,3 @@ registration CookDependency(RegisterMaterialDependencies);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

@@ -125,7 +125,17 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
         desc.renderState.rasterState.depthClipEnable ? VK_FALSE : VK_TRUE
     );
 
-    const Array<VkDynamicState, 4> dynamicStates = {{ VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_REFERENCE }};
+    const Array<VkDynamicState, 9> dynamicStates = {{
+        VK_DYNAMIC_STATE_VIEWPORT,
+        VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_LINE_WIDTH,
+        VK_DYNAMIC_STATE_DEPTH_BIAS,
+        VK_DYNAMIC_STATE_BLEND_CONSTANTS,
+        VK_DYNAMIC_STATE_DEPTH_BOUNDS,
+        VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK,
+        VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
+        VK_DYNAMIC_STATE_STENCIL_REFERENCE,
+    }};
     const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, dynamicStates, s_OperationName, scratchArena);
     if(!fixedState)
         return MakeUnexpected(Failure{});

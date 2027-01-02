@@ -23,6 +23,7 @@ enum<u8> Workload{
     Field,
     Fluid,
     Immersed,
+    River,
     Spinning,
     Bullets,
     Spheres,
@@ -125,6 +126,8 @@ class PhysicsWorkload{
             }
             else if(spec.mode == Workload::Immersed)
                 body.position.y = -2.0f;
+            else if(spec.mode == Workload::River)
+                body.position.y = 2.0f;
             else if(sleepingChain)
                 body.position = f32x4(2.0f * cast<f32>(i), 0.5f, 0.0f, 0.0f);
             else if(settings.enableSleep)
@@ -162,6 +165,14 @@ class PhysicsWorkload{
             this.world.optimizeBroadPhase(false);
         if(spec.mode == Workload::Immersed)
             this.environment.fluids.push_back(FluidVolume());
+        if(spec.mode == Workload::River){
+            FluidVolume river;
+            river.shape = FluidVolumeShape::SplineRiver;
+            river.riverPoints.reserve(4097u);
+            for(u32 i = 0u; i <= 4096u; ++i)
+                river.riverPoints.push_back(f32x4(0.25f * cast<f32>(i), -16.0f, 0.0f, 0.0f));
+            this.environment.fluids.push_back(river);
+        }
         if(sleepingChain){
             if(!this.world.setBodyAwake(this.ids[0u], false))
                 return false;
@@ -195,7 +206,7 @@ class PhysicsWorkload{
                     return false;
             }
         }
-        if(mode == Workload::Field || mode == Workload::Fluid || mode == Workload::Immersed)
+        if(mode == Workload::Field || mode == Workload::Fluid || mode == Workload::Immersed || mode == Workload::River)
             this.environment.step(this.world, s_StepSeconds);
         if(mode == Workload::Rays)
             this.world.rayCastBatch(Span<RayCastInput>(this.rays), this.rayHits);
@@ -252,6 +263,8 @@ class PhysicsWorkload{
         if((spec.mode == Workload::Boxes || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
             return MakeUnexpected(Failure());
         if(spec.mode == Workload::Immersed && (this.environment.activeImmersions().size() != spec.bodies || !this.environment.stepSplashEvents.empty()))
+            return MakeUnexpected(Failure());
+        if(spec.mode == Workload::River && !this.environment.activeImmersions().empty())
             return MakeUnexpected(Failure());
         const u64 hash = ComputePhysicsWorldStateHash(this.world);
         if(hash == 0u)
@@ -328,13 +341,14 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 24u> scenarios = Array<Scenario, 24u>(
+    const Array<Scenario, 25u> scenarios = Array<Scenario, 25u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
         Scenario("field", Workload::Field, 256u, 12u, false),
         Scenario("fluid", Workload::Fluid, 256u, 12u, false),
         Scenario("immersed", Workload::Immersed, 512u, 16u, false),
+        Scenario("river", Workload::River, 64u, 48u, false),
         Scenario("single", Workload::Free, 1u, 4096u, false),
         Scenario("small", Workload::Free, 32u, 1024u, false),
         Scenario("free", Workload::Free, 1024u, 32u, false),

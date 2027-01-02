@@ -1,0 +1,242 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/ecs_physics/simulation/buoyancy.adhd>
+#include <impl/ecs_physics/simulation/solver.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice(){
+    PhysicsWorld world;
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    ASSERT_TRUE(world.setWorldDef(settings));
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(ball.has_value());
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    const auto a = world.createBody(def);
+    def.position.x = 2.0f;
+    const auto b = world.createBody(def);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    ASSERT_TRUE(world.createSphereShape(a.value(), ShapeDef(), ball.value()).has_value());
+    ASSERT_TRUE(world.createSphereShape(b.value(), ShapeDef(), ball.value()).has_value());
+    JointDef joint;
+    joint.bodyIdA = a.value();
+    joint.bodyIdB = b.value();
+    joint.settings.length = 2.0f;
+    ASSERT_TRUE(world.createJoint(joint).has_value());
+    ASSERT_TRUE(world.setBodyAwake(a.value(), false));
+
+    PhysicsEnvironment env;
+    ForceField field;
+    field.type = ForceFieldType::Directional;
+    field.falloffMode = ForceFieldFalloffMode::None;
+    field.strength = 3.0f;
+    field.originOrDirection = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    field.useBounds = true;
+    field.bounds = Aabb3D(VectorSingle(-1.0f, 0.25f, -1.0f, 0.0f), VectorSingle(3.0f, 4.0f, 1.0f, 0.0f));
+    env.forceFields.push_back(field);
+    const f32 dt = 1.0f / 60.0f;
+    env.step(world, dt);
+    EXPECT_FALSE(world.isBodyAwake(a.value()));
+    EXPECT_FALSE(world.isBodyAwake(b.value()));
+    env.forceFields[0u].bounds.lowerBound.y = -1.0f;
+    env.step(world, dt);
+    ASSERT_TRUE(world.isBodyAwake(a.value()) && world.isBodyAwake(b.value()));
+    StepPhysicsWorld(world, dt, 1u);
+    const auto first = world.tryGetLinearVelocity(a.value());
+    const auto second = world.tryGetLinearVelocity(b.value());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_NEAR(first.value().y, 3.0f * dt, 1.0e-6f);
+    EXPECT_EQ(first.value().y, second.value().y);
+    env.step(world, dt);
+    StepPhysicsWorld(world, dt, 1u);
+    const auto continued = world.tryGetLinearVelocity(a.value());
+    ASSERT_TRUE(continued.has_value());
+    EXPECT_NEAR(continued.value().y, first.value().y * 2.0f, 1.0e-6f);
+}
+
+void VerifyPhysicsEdgeCases_FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds(){
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(ball.has_value());
+    for(u32 count = 8u; count <= 9u; ++count){
+        PhysicsEnvironment env;
+        env.fluids.push_back(FluidVolume());
+        PhysicsWorld world;
+        for(u32 pass = 0u; pass < 2u; ++pass){
+            if(pass != 0u)
+                world.clear();
+            BodyDef body;
+            body.type = BodyType::Dynamic;
+            for(u32 i = 0u; i < count; ++i){
+                body.position = f32x4(2.0f * cast<f32>(i), -2.0f, 0.0f, 0.0f);
+                const auto id = world.createBody(body);
+                ASSERT_TRUE(id.has_value());
+                ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value());
+            }
+            env.step(world, 1.0f / 60.0f);
+            ASSERT_EQ(env.activeImmersions().size(), count);
+            for(const FluidImmersionRecord record : env.activeImmersions())
+                EXPECT_TRUE(world.isValidBody(record.bodyId));
+            if(pass == 0u)
+                continue;
+            u32 entered = 0u;
+            u32 exited = 0u;
+            for(const FluidSplashEvent event : env.stepSplashEvents){
+                if(event.type == FluidSplashEventType::EnteredFluid){
+                    EXPECT_TRUE(world.isValidBody(event.bodyId));
+                    ++entered;
+                }
+                else if(event.type == FluidSplashEventType::ExitedFluid){
+                    EXPECT_FALSE(world.isValidBody(event.bodyId));
+                    ++exited;
+                }
+            }
+            EXPECT_EQ(entered, count);
+            EXPECT_EQ(exited, count);
+        }
+    }
+}
+
+void VerifyPhysicsEdgeCases_SettledFluidRechecksDensityLimitsAndStepDependentDrag(){
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(ball.has_value());
+    for(u32 variant = 0u; variant < 3u; ++variant){
+        PhysicsWorld world;
+        BodyDef body;
+        body.type = BodyType::Dynamic;
+        body.isAwake = false;
+        body.position.y = -2.0f;
+        ShapeDef shape;
+        shape.density = 1000.0f;
+        const auto id = world.createBody(body);
+        ASSERT_TRUE(id.has_value());
+        ASSERT_TRUE(world.createSphereShape(id.value(), shape, ball.value()).has_value());
+        PhysicsEnvironment env;
+        FluidVolume pool;
+        pool.density = 1.0f;
+        pool.sleepWrenchTolerance = 1.5f;
+        pool.addedMassCoeff = 0.0f;
+        f32 dt = 1.0f / 60.0f;
+        if(variant == 1u){
+            pool.density = 1000.0f;
+            pool.maxDensity = 1.0f;
+        }
+        if(variant == 2u){
+            pool.linearDrag = 100.0f;
+            pool.flowVelocity.x = 1.0f;
+            dt = 1.0f;
+        }
+        env.fluids.push_back(pool);
+        env.step(world, dt);
+        ASSERT_FALSE(world.isBodyAwake(id.value()));
+        env.step(world, dt);
+        ASSERT_FALSE(world.isBodyAwake(id.value()));
+        if(variant == 0u)
+            env.fluids[0u].densityDepthGradient = 1000.0f;
+        else if(variant == 1u)
+            env.fluids[0u].maxDensity = 0.0f;
+        else
+            dt = 1.0f / 60.0f;
+        env.step(world, dt);
+        EXPECT_TRUE(world.isBodyAwake(id.value()));
+    }
+}
+
+void VerifyPhysicsEdgeCases_OverlappingFluidsRestoreIndexOrderAfterPriorityTie(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    body.position.y = -2.0f;
+    const auto id = world.createBody(body);
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(id.has_value() && ball.has_value());
+    ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value());
+    PhysicsEnvironment env;
+    env.fluids.resize(2u);
+    env.fluids[1u].priority = 4;
+    env.step(world, 1.0f / 60.0f);
+    ASSERT_EQ(env.activeImmersions().size(), 1u);
+    EXPECT_EQ(env.activeImmersions()[0u].fluidIndex, 1u);
+    env.fluids[0u].priority = 4;
+    env.step(world, 1.0f / 60.0f);
+    ASSERT_EQ(env.activeImmersions().size(), 1u);
+    EXPECT_EQ(env.activeImmersions()[0u].fluidIndex, 0u);
+    env.fluids[0u].priority = -1;
+    env.step(world, 1.0f / 60.0f);
+    ASSERT_EQ(env.activeImmersions().size(), 1u);
+    EXPECT_EQ(env.activeImmersions()[0u].fluidIndex, 1u);
+}
+
+void VerifyPhysicsEdgeCases_RiverBoundsFollowInPlaceEditsAtTheSamePointCount(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    body.position.y = -0.5f;
+    body.isAwake = false;
+    const auto id = world.createBody(body);
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.25f);
+    ASSERT_TRUE(id.has_value() && ball.has_value());
+    ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value());
+    PhysicsEnvironment env;
+    FluidVolume river;
+    river.shape = FluidVolumeShape::SplineRiver;
+    river.riverPoints.reserve(9u);
+    for(u32 i = 0u; i < 9u; ++i)
+        river.riverPoints.push_back(f32x4(cast<f32>(i) - 4.0f, 0.0f, 10.0f, 0.0f));
+    env.fluids.push_back(river);
+    env.step(world, 1.0f / 60.0f);
+    EXPECT_FALSE(world.isBodyAwake(id.value()));
+    EXPECT_TRUE(env.activeImmersions().empty());
+    for(mut f32x4 point : env.fluids[0u].riverPoints)
+        point.z = 0.0f;
+    env.step(world, 1.0f / 60.0f);
+    EXPECT_TRUE(world.isBodyAwake(id.value()));
+    ASSERT_EQ(env.activeImmersions().size(), 1u);
+    EXPECT_TRUE(env.activeImmersions()[0u].bodyId == id.value());
+}
+
+void VerifyPhysicsEdgeCases_ChangeableFilterCanWakeAPreviouslyExcludedSubmergedBody(){
+    b8 admit = false;
+    PhysicsWorld world;
+    world.setCustomFilterCallback(lambda[mut admit](const ShapeId query, const ShapeId candidate) -> b8{ return admit && !query.valid() && candidate.valid(); });
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    body.position.y = -2.0f;
+    body.isAwake = false;
+    const auto id = world.createBody(body);
+    const auto sphere = MakeSphereShape(VectorSingle(0.0f), 0.25f);
+    ASSERT_TRUE(id.has_value() && sphere.has_value());
+    ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), sphere.value()).has_value());
+    PhysicsEnvironment env;
+    env.fluids.push_back(FluidVolume());
+    env.step(world, 1.0f / 60.0f);
+    EXPECT_FALSE(world.isBodyAwake(id.value()));
+    EXPECT_TRUE(env.activeImmersions().empty());
+    admit = true;
+    env.step(world, 1.0f / 60.0f);
+    EXPECT_TRUE(world.isBodyAwake(id.value()));
+    ASSERT_EQ(env.activeImmersions().size(), 1u);
+    EXPECT_TRUE(env.activeImmersions()[0u].bodyId == id.value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice, VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds, VerifyPhysicsEdgeCases_FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SettledFluidRechecksDensityLimitsAndStepDependentDrag, VerifyPhysicsEdgeCases_SettledFluidRechecksDensityLimitsAndStepDependentDrag)
+NWB_ADHD_GTEST(PhysicsEdgeCases, OverlappingFluidsRestoreIndexOrderAfterPriorityTie, VerifyPhysicsEdgeCases_OverlappingFluidsRestoreIndexOrderAfterPriorityTie)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RiverBoundsFollowInPlaceEditsAtTheSamePointCount, VerifyPhysicsEdgeCases_RiverBoundsFollowInPlaceEditsAtTheSamePointCount)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ChangeableFilterCanWakeAPreviouslyExcludedSubmergedBody, VerifyPhysicsEdgeCases_ChangeableFilterCanWakeAPreviouslyExcludedSubmergedBody)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

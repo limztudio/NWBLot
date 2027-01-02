@@ -232,8 +232,8 @@ VectorSingle ResolveFluidSampleImpactNormal(const FluidVolume fluid, const Vecto
     return ComputeFluidSplashNormal(fluid, surfNorm, VectorSingle(sub.centerOfBuoyancy), timeSec);
 }
 
-u64 ComputeFluidStaticEnvSignature(const FluidVolume fluid, const VectorSingle grav){
-    if(!fluid.enabled || fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid() || fluid.shape == FluidVolumeShape::GerstnerOcean || fluid.waveAmplitude != 0.0f)
+u64 ComputeFluidStaticEnvSignature(const PhysicsWorld world, const FluidVolume fluid, const VectorSingle grav, const f32 invDt, const u64 geometrySignature){
+    if(!fluid.enabled || fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid() || fluid.shape == FluidVolumeShape::GerstnerOcean || fluid.waveAmplitude != 0.0f || world.m_customFilterCallback.has_value())
         return 0u;
     u64 h = PhysicsHashMixU64(cast<u64>(0x243f6a8885a308d3u), cast<u64>(fluid.shape) + 1u);
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.surfaceNormalOffset));
@@ -244,33 +244,35 @@ u64 ComputeFluidStaticEnvSignature(const FluidVolume fluid, const VectorSingle g
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.obbRotation));
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.shapeTransform.position));
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.shapeTransform.rotation));
-    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.hullVertices));
-    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.hullPlanes));
-    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.meshVertices));
-    h = PhysicsHashMixU64(h, PhysicsHashU32Sig(fluid.meshIndices));
-    h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.riverPoints));
+    h = PhysicsHashMixU64(h, geometrySignature);
+    if(fluid.shape == FluidVolumeShape::ConvexHull)
+        h = PhysicsHashMixU64(h, PhysicsHashVec4Sig(fluid.hullPlanes));
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.riverHalfWidth, fluid.riverDepth, fluid.riverFlowSpeed, fluid.sleepWrenchTolerance));
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.flowVelocity));
     h = PhysicsHashMixVec4(h, VectorSingle(fluid.density, fluid.linearDrag, fluid.angularDrag, fluid.quadraticDrag));
-    h = PhysicsHashMixVec4(h, VectorSingle(fluid.liftCoeff, fluid.addedMassCoeff, 0.0f, 0.0f));
+    h = PhysicsHashMixVec4(h, VectorSingle(fluid.liftCoeff, fluid.addedMassCoeff, fluid.densityDepthGradient, fluid.maxDensity));
     h = PhysicsHashMixU64(h, cast<u64>(fluid.filter.categoryBits));
     h = PhysicsHashMixU64(h, cast<u64>(fluid.filter.maskBits));
     h = PhysicsHashMixU64(h, cast<u64>(cast<u32>(fluid.filter.groupIndex)));
-    h = PhysicsHashMixVec4(h, VectorSingle(grav, 0.0f));
+    h = PhysicsHashMixU64(h, cast<u64>(fluid.filter.broadPhaseLayer));
+    h = PhysicsHashMixU64(h, world.m_worldGeneration);
+    h = PhysicsHashMixU64(h, world.m_topologyVersion);
+    h = PhysicsHashMixVec4(h, VectorSingle(grav, invDt));
     if(h == 0u)
         h = 1u;
     return h;
 }
 
-u64 ComputeSleepingBodyFluidPoseSig(const Body body, const BodySim sim, const BodyState state){
-    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(body.headShapeId));
-    h = PhysicsHashMixU64(h, cast<u64>(body.shapeCount));
-    h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.position));
+u64 ComputeSleepingBodyFluidPoseSig(const Body body, const BodySim sim, const BodyState state, const f32 claimed){
+    const u64 shapes = (cast<u64>(body.headShapeId) << 32u) | cast<u64>(body.shapeCount);
+    u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), shapes);
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.position, sim.maxExtent()));
     h = PhysicsHashMixVec4(h, VectorSingle(sim.transform.rotation));
     h = PhysicsHashMixVec4(h, VectorSingle(sim.centerInvMass));
-    h = PhysicsHashMixVec4(h, VectorSingle(sim.localCenterMinExtent));
-    h = PhysicsHashMixVec4(h, VectorSingle(sim.center0MaxExtent));
-    h = PhysicsHashMixVec4(h, VectorSingle(sim.gravityScale, sim.invInertiaWorld.m01, sim.invInertiaWorld.m11, sim.invInertiaWorld.m22));
+    h = PhysicsHashMixVec4(h, SymMat3PackM0(sim.invInertiaWorld));
+    h = PhysicsHashMixVec4(h, VectorSingle(sim.invInertiaWorld.m12, sim.invInertiaWorld.m22, sim.gravityScale, claimed));
+    if(Vector3Equal(VectorSingle(state.linearVelocity), VectorSingle(0.0f)) && Vector3Equal(VectorSingle(state.angularVelocity), VectorSingle(0.0f)))
+        return h;
     h = PhysicsHashMixVec4(h, VectorSingle(state.linearVelocity));
     return PhysicsHashMixVec4(h, VectorSingle(state.angularVelocity));
 }
@@ -293,7 +295,6 @@ void TryWakeFluidSleepingBody(
     const f32 timeSec,
     const f32 invDt,
     const f32 tol,
-    const b8 collectWokenSamples,
     const b8 trustPreparedCache,
     const u64 staticSig,
     const Body body,
@@ -311,13 +312,17 @@ void TryWakeFluidSleepingBody(
     mut Vector<FluidCandidateSample> outWokenSamples,
     mut FluidReconcileScratch reconcileScratch
 ){
-    if(useSubBudget && bIdx < prevClaimed.size() && prevClaimed[bIdx] >= 0.999f)
-        return;
+    f32 claimed = 0.0f;
+    if(useSubBudget && bIdx < prevClaimed.size()){
+        claimed = prevClaimed[bIdx];
+        if(claimed >= 0.999f)
+            return;
+    }
     BodyId bodyKey;
     u64 poseSig = 0u;
     if(staticSig != 0u){
         bodyKey = world.makeBodyId(bIdx);
-        poseSig = ComputeSleepingBodyFluidPoseSig(body, sSim, sSt);
+        poseSig = ComputeSleepingBodyFluidPoseSig(body, sSim, sSt, claimed);
         const auto cachedIt = reconcileScratch.settledSleepBodyPoses[fluidIndex].find(bodyKey);
         if(cachedIt != reconcileScratch.settledSleepBodyPoses[fluidIndex].end() && cachedIt.value() == poseSig)
             return;
@@ -345,18 +350,16 @@ void TryWakeFluidSleepingBody(
         wakeQueue.push_back(bIdx);
         wakeForces.push_back(f32x4(wf, 0.0f));
         wakeTorques.push_back(f32x4(wt, 0.0f));
-        if(collectWokenSamples){
-            const VectorSingle impactNorm = ResolveFluidSampleImpactNormal(fluid, surfNorm, wSub, timeSec);
-            FluidCandidateSample ws;
-            ws.bodyId = world.makeBodyId(bIdx);
-            ws.submergedFraction = wSub.submergedFraction * budgetScale;
-            ws.impactSpeed = Max(0.0f, -Dot(VectorSingle(sSt.linearVelocity).xyz, impactNorm.xyz));
-            ws.impactImpulse = bodyMass * ws.impactSpeed;
-            ws.cob = wSub.centerOfBuoyancy;
-            ws.localSurfNorm = f32x4(impactNorm, 0.0f);
-            ws.hasLocalSurfNorm = true;
-            outWokenSamples.push_back(ws);
-        }
+        const VectorSingle impactNorm = ResolveFluidSampleImpactNormal(fluid, surfNorm, wSub, timeSec);
+        FluidCandidateSample ws;
+        ws.bodyId = world.makeBodyId(bIdx);
+        ws.submergedFraction = wSub.submergedFraction * budgetScale;
+        ws.impactSpeed = Max(0.0f, -Dot(VectorSingle(sSt.linearVelocity).xyz, impactNorm.xyz));
+        ws.impactImpulse = bodyMass * ws.impactSpeed;
+        ws.cob = wSub.centerOfBuoyancy;
+        ws.localSurfNorm = f32x4(impactNorm, 0.0f);
+        ws.hasLocalSurfNorm = true;
+        outWokenSamples.push_back(ws);
         return;
     }
     if(staticSig != 0u)
@@ -387,8 +390,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
     const f32 invDt,
     const Aabb3D queryBox,
     const b8 useBroadphase,
-    const b8 collectWokenSamples,
-    const b8 useSettledSleepCache,
+    const u64 geometrySignature,
     const b8 trustPreparedCache,
     const u32 fluidIndex,
     const b8 useSubBudget,
@@ -400,8 +402,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
     mut usize outWorkCount
 ){
     outWorkCount = 0u;
-    if(collectWokenSamples)
-        outWokenSamples.clear();
+    outWokenSamples.clear();
     mut Vector<u32> wakeQueue = world.m_cpuScratch.envWakeQueue;
     mut Vector<f32x4> wakeForces = world.m_cpuScratch.envWakeForces;
     mut Vector<f32x4> wakeTorques = world.m_cpuScratch.envWakeTorques;
@@ -411,14 +412,14 @@ void PrepareFluidEnvironmentCandidatesInternal(
 
     const f32 tol = Max(0.0f, fluid.sleepWrenchTolerance);
     u64 staticSig = 0u;
-    if(useSettledSleepCache){
+    if(world.m_solverSets.size() > cast<usize>(s_AwakeSetIndex) + 1u + world.m_freeSolverSetIds.size()){
         const usize needSize = cast<usize>(fluidIndex) + 1u;
         if(reconcileScratch.lastStaticFluidSigs.size() < needSize){
             reconcileScratch.lastStaticFluidSigs.resize(needSize, 0u);
             reconcileScratch.lastStaticFluidWorldGeomStamps.resize(needSize, 0u);
             reconcileScratch.settledSleepBodyPoses.resize(needSize);
         }
-        staticSig = ComputeFluidStaticEnvSignature(fluid, grav);
+        staticSig = ComputeFluidStaticEnvSignature(world, fluid, grav, invDt, geometrySignature);
         if(staticSig == 0u || reconcileScratch.lastStaticFluidSigs[fluidIndex] != staticSig || reconcileScratch.lastStaticFluidWorldGeomStamps[fluidIndex] != world.m_geomDataStamp){
             reconcileScratch.settledSleepBodyPoses[fluidIndex].clear();
             reconcileScratch.lastStaticFluidSigs[fluidIndex] = staticSig;
@@ -452,7 +453,6 @@ void PrepareFluidEnvironmentCandidatesInternal(
                     timeSec,
                     invDt,
                     tol,
-                    collectWokenSamples,
                     trustPreparedCache,
                     staticSig,
                     b,
@@ -496,7 +496,6 @@ void PrepareFluidEnvironmentCandidatesInternal(
                 timeSec,
                 invDt,
                 tol,
-                collectWokenSamples,
                 trustPreparedCache,
                 staticSig,
                 world.m_bodies[bIdx],
@@ -850,14 +849,20 @@ void PrepareFluidStepCandidates(
     mut usize outWorkCount
 ){
     world.flushDirtyBodyMasses();
-    fluid.prepareEvaluationCaches();
-    outTrustCache = fluid.isPreparedCacheValidForBatch(surfNorm);
+    const FluidEvaluationBatch batch = fluid.prepareEvaluationCaches();
+    outTrustCache = batch.trustPreparedCache;
     outWaveT1 = VectorSingle(0.0f);
     outWaveT2 = VectorSingle(0.0f);
     fluid.computeSurfaceTangentBasis(surfNorm, outWaveT1, outWaveT2);
     outGrav = world.gravity();
     Aabb3D queryBox;
-    outUseBroadphase = TryBuildFluidQueryAabb(fluid, surfNorm, queryBox);
+    if(batch.localBounds.has_value()){
+        const Aabb3D local = batch.localBounds.value();
+        queryBox = FluidGeometryQueryBox(fluid, VectorSingle(local.lowerBound), VectorSingle(local.upperBound));
+        outUseBroadphase = true;
+    }
+    else
+        outUseBroadphase = TryBuildFluidQueryAabb(fluid, surfNorm, queryBox);
     outWorkCount = 0u;
     PrepareFluidEnvironmentCandidatesInternal(
         fluid,
@@ -869,8 +874,7 @@ void PrepareFluidStepCandidates(
         invDt,
         queryBox,
         outUseBroadphase,
-        true,
-        true,
+        batch.geometrySignature,
         outTrustCache,
         fluidIndex,
         useSubBudget,
@@ -1388,9 +1392,11 @@ class PhysicsEnvironment{
     private void prepareFluidStepPriorityOrderAndBudget(const usize bodyCount, mut b8 outUseBudget){
         const usize fluidCount = this.fluids.size();
         outUseBudget = (fluidCount > 1u);
-        this.m_sortedFluidOrder.resize(fluidCount);
-        for(usize i = 0u; i < fluidCount; ++i)
-            this.m_sortedFluidOrder[i] = cast<u32>(i);
+        if(this.m_sortedFluidOrder.size() != fluidCount){
+            this.m_sortedFluidOrder.resize(fluidCount);
+            for(usize i = 0u; i < fluidCount; ++i)
+                this.m_sortedFluidOrder[i] = cast<u32>(i);
+        }
         if(outUseBudget){
             for(usize i = 1u; i < fluidCount; ++i){
                 const u32 keyIdx = this.m_sortedFluidOrder[i];
@@ -1404,7 +1410,8 @@ class PhysicsEnvironment{
                     this.m_sortedFluidOrder[j] = prevIdx;
                     --j;
                 }
-                this.m_sortedFluidOrder[j] = keyIdx;
+                if(j != i)
+                    this.m_sortedFluidOrder[j] = keyIdx;
             }
             if(this.m_bodyClaimedSubmersion.size() < bodyCount)
                 this.m_bodyClaimedSubmersion.resize(bodyCount, 0.0f);
@@ -1430,7 +1437,6 @@ class PhysicsEnvironment{
         this.prepareFluidStepPriorityOrderAndBudget(world.m_bodies.size(), useSubBudget);
         for(usize oi = 0u; oi < this.m_sortedFluidOrder.size(); ++oi){
             const u32 fi = this.m_sortedFluidOrder[oi];
-            this.fluids[fi].prepareEvaluationCaches();
             StepFluidVolumeWithEventsBudget(
                 fi,
                 this.elapsedTimeSec,

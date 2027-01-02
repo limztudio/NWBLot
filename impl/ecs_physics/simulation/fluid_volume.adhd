@@ -180,6 +180,12 @@ f32 FluidStepDynamicWaveRowHeights(
     return Max(rowPeak, Max(Max(vPeak.x, vPeak.y), Max(vPeak.z, vPeak.w)));
 }
 
+class FluidEvaluationBatch{
+    public Optional<Aabb3D> localBounds;
+    public u64 geometrySignature = 0u;
+    public b8 trustPreparedCache = false;
+}
+
 class FluidVolume{
     public FluidVolumeShape shape = FluidVolumeShape::HalfSpacePlane;
     public f32x4 surfaceNormalOffset(0.0f, 1.0f, 0.0f, 0.0f);
@@ -308,7 +314,30 @@ class FluidVolume{
         return h;
     }
 
-    public void prepareEvaluationCaches(){
+    private void prepareLocalBounds(const Span<f32x4> points, mut FluidEvaluationBatch batch){
+        const u64 signature = PhysicsHashVec4Sig(points);
+        const u8 shapeType = cast<u8>(this.shape);
+        if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != shapeType || this.m_cachedLocalAabbCount != points.size() || this.m_cachedLocalAabbSig != signature){
+            VectorSingle lower(points[0u], 0.0f);
+            VectorSingle upper = lower;
+            for(usize i = 1u; i < points.size(); ++i){
+                const VectorSingle point(points[i], 0.0f);
+                lower = Min(lower, point);
+                upper = Max(upper, point);
+            }
+            this.m_cachedLocalAabbMin = f32x4(lower, 0.0f);
+            this.m_cachedLocalAabbMax = f32x4(upper, 0.0f);
+            this.m_cachedLocalAabbValid = true;
+            this.m_cachedLocalAabbShape = shapeType;
+            this.m_cachedLocalAabbCount = points.size();
+            this.m_cachedLocalAabbSig = signature;
+        }
+        batch.localBounds = Aabb3D(VectorSingle(this.m_cachedLocalAabbMin), VectorSingle(this.m_cachedLocalAabbMax));
+        batch.geometrySignature = signature;
+    }
+
+    public FluidEvaluationBatch prepareEvaluationCaches(){
+        FluidEvaluationBatch batch;
         if(!this.m_cachedNormShapeRotValid || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))){
             this.m_cachedNormShapeRotSrc = this.shapeTransform.rotation;
             this.m_cachedNormShapeRot = f32x4(SafeNormalizeQuat(VectorSingle(this.shapeTransform.rotation)));
@@ -321,43 +350,15 @@ class FluidVolume{
         }
 
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
-            const u64 sig = PhysicsHashVec4Sig(this.hullVertices);
-            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::ConvexHull) || this.m_cachedLocalAabbCount != this.hullVertices.size() || this.m_cachedLocalAabbSig != sig){
-                VectorSingle bMin = VectorSingle(this.hullVertices[0u], 0.0f);
-                VectorSingle bMax = bMin;
-                for(usize vi = 1u; vi < this.hullVertices.size(); ++vi){
-                    const VectorSingle v(this.hullVertices[vi], 0.0f);
-                    bMin = Min(bMin, v);
-                    bMax = Max(bMax, v);
-                }
-                this.m_cachedLocalAabbMin = f32x4(bMin, 0.0f);
-                this.m_cachedLocalAabbMax = f32x4(bMax, 0.0f);
-                this.m_cachedLocalAabbValid = true;
-                this.m_cachedLocalAabbShape = cast<u8>(FluidVolumeShape::ConvexHull);
-                this.m_cachedLocalAabbCount = this.hullVertices.size();
-                this.m_cachedLocalAabbSig = sig;
-            }
+            this.prepareLocalBounds(Span<f32x4>(this.hullVertices), batch);
+            batch.trustPreparedCache = true;
         }
         else if(this.shape == FluidVolumeShape::Mesh && !this.meshVertices.empty()){
-            const u64 vertSig = PhysicsHashVec4Sig(this.meshVertices);
-            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::Mesh) || this.m_cachedLocalAabbCount != this.meshVertices.size() || this.m_cachedLocalAabbSig != vertSig){
-                VectorSingle bMin = VectorSingle(this.meshVertices[0u], 0.0f);
-                VectorSingle bMax = bMin;
-                for(usize vi = 1u; vi < this.meshVertices.size(); ++vi){
-                    const VectorSingle v(this.meshVertices[vi], 0.0f);
-                    bMin = Min(bMin, v);
-                    bMax = Max(bMax, v);
-                }
-                this.m_cachedLocalAabbMin = f32x4(bMin, 0.0f);
-                this.m_cachedLocalAabbMax = f32x4(bMax, 0.0f);
-                this.m_cachedLocalAabbValid = true;
-                this.m_cachedLocalAabbShape = cast<u8>(FluidVolumeShape::Mesh);
-                this.m_cachedLocalAabbCount = this.meshVertices.size();
-                this.m_cachedLocalAabbSig = vertSig;
-            }
+            this.prepareLocalBounds(Span<f32x4>(this.meshVertices), batch);
+            const u64 bvhSig = PhysicsHashMixU64(batch.geometrySignature, PhysicsHashU32Sig(this.meshIndices));
+            batch.geometrySignature = bvhSig;
             const usize triCount = this.meshIndices.size() / 3u;
             if(triCount >= 8u){
-                const u64 bvhSig = PhysicsHashMixU64(vertSig, PhysicsHashU32Sig(this.meshIndices));
                 if(!this.m_cachedBvhValid || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::Mesh) || this.m_cachedBvhCount != triCount || this.m_cachedBvhSig != bvhSig || this.m_cachedBvhNodes.empty()){
                     this.m_cachedBvhPrimMins.resize(triCount);
                     this.m_cachedBvhPrimMaxs.resize(triCount);
@@ -385,25 +386,12 @@ class FluidVolume{
                     this.m_cachedBvhCount = triCount;
                     this.m_cachedBvhSig = bvhSig;
                 }
+                batch.trustPreparedCache = !this.m_cachedBvhNodes.empty();
             }
         }
         else if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
-            const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
-            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::SplineRiver) || this.m_cachedLocalAabbCount != this.riverPoints.size() || this.m_cachedLocalAabbSig != riverSig){
-                VectorSingle bMin = VectorSingle(this.riverPoints[0u], 0.0f);
-                VectorSingle bMax = bMin;
-                for(usize pi = 1u; pi < this.riverPoints.size(); ++pi){
-                    const VectorSingle rp = VectorSingle(this.riverPoints[pi], 0.0f);
-                    bMin = Min(bMin, rp);
-                    bMax = Max(bMax, rp);
-                }
-                this.m_cachedLocalAabbMin = f32x4(bMin, 0.0f);
-                this.m_cachedLocalAabbMax = f32x4(bMax, 0.0f);
-                this.m_cachedLocalAabbValid = true;
-                this.m_cachedLocalAabbShape = cast<u8>(FluidVolumeShape::SplineRiver);
-                this.m_cachedLocalAabbCount = this.riverPoints.size();
-                this.m_cachedLocalAabbSig = riverSig;
-            }
+            this.prepareLocalBounds(Span<f32x4>(this.riverPoints), batch);
+            const u64 riverSig = batch.geometrySignature;
             const usize segCount = this.riverPoints.size() - 1u;
             if(segCount >= 6u){
                 if(!this.m_cachedBvhValid || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::SplineRiver) || this.m_cachedBvhCount != segCount || this.m_cachedBvhSig != riverSig || this.m_cachedBvhNodes.empty()){
@@ -421,6 +409,7 @@ class FluidVolume{
                     this.m_cachedBvhCount = segCount;
                     this.m_cachedBvhSig = riverSig;
                 }
+                batch.trustPreparedCache = !this.m_cachedBvhNodes.empty();
             }
         }
 
@@ -501,11 +490,17 @@ class FluidVolume{
                 this.m_cachedGerstnerMaxAmp = ampSum;
                 this.m_cachedGerstnerSurfNorm = f32x4(surfN, 0.0f);
             }
+            batch.trustPreparedCache = true;
         }
         else{
             this.m_cachedGerstnerValid = false;
             this.m_cachedGerstnerMaxAmp = 0.0f;
         }
+        if(this.m_surfaceCallback.has_value()){
+            batch.localBounds.reset();
+            batch.trustPreparedCache = false;
+        }
+        return batch;
     }
 
     public f32 resolveWaveMaxAmplitude(const b8 trustPreparedCache)const{

@@ -1579,9 +1579,40 @@ void GatherDynamicEnvironmentCandidateBodyIds(mut PhysicsWorld world, const Aabb
         });
 }
 
+Aabb3D FluidGeometryQueryBox(const FluidVolume fluid, const VectorSingle lower, const VectorSingle upper){
+    if(fluid.shape == FluidVolumeShape::SplineRiver){
+        const f32 wavePad = fluid.resolveWaveMaxAmplitude(false) + 1.0e-2f + fluid.dynamicWaveMaxAmplitudePad();
+        const f32 pad = Max(Max(0.1f, fluid.riverHalfWidth), Max(0.1f, fluid.riverDepth)) + wavePad;
+        const VectorSingle padding(pad, pad, pad, 0.0f);
+        return Aabb3D(lower - padding, upper + padding);
+    }
+    VectorSingle worldMin(0.0f);
+    VectorSingle worldMax(0.0f);
+    TransformLocalAabbValuesToWorld(lower, upper, 0.0f, VectorSingle(fluid.shapeTransform.position), fluid.normalizedShapeRotation(), worldMin, worldMax);
+    return Aabb3D(worldMin, worldMax);
+}
+
 b8 TryBuildFluidQueryAabb(const FluidVolume fluid, const VectorSingle surfNorm, mut Aabb3D outQueryBox){
     if(fluid.hasSurfaceCallback())
         return false;
+
+    if(fluid.shape == FluidVolumeShape::ConvexHull || fluid.shape == FluidVolumeShape::Mesh || fluid.shape == FluidVolumeShape::SplineRiver){
+        Span<f32x4> points;
+        if(fluid.shape == FluidVolumeShape::ConvexHull)
+            points = Span<f32x4>(fluid.hullVertices);
+        else if(fluid.shape == FluidVolumeShape::Mesh)
+            points = Span<f32x4>(fluid.meshVertices);
+        else
+            points = Span<f32x4>(fluid.riverPoints);
+        if(points.empty() || (fluid.shape == FluidVolumeShape::SplineRiver && points.size() < 2u))
+            return false;
+        VectorSingle lower(0.0f);
+        VectorSingle upper(0.0f);
+        if(!fluid.tryGetCachedLocalAabb(cast<u8>(fluid.shape), points.size(), PhysicsHashVec4Sig(points), lower, upper))
+            ComputePointsAabbValues(points, lower, upper);
+        outQueryBox = FluidGeometryQueryBox(fluid, lower, upper);
+        return true;
+    }
 
     f32 wavePad = fluid.resolveWaveMaxAmplitude(false) + 1.0e-2f;
     wavePad += fluid.dynamicWaveMaxAmplitudePad();
@@ -1607,52 +1638,6 @@ b8 TryBuildFluidQueryAabb(const FluidVolume fluid, const VectorSingle surfNorm, 
         outQueryBox = Aabb3D(oMin, oMax);
         return true;
     }
-    if(fluid.shape == FluidVolumeShape::ConvexHull){
-        if(fluid.hullVertices.empty())
-            return false;
-        const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
-        const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 hullSig = PhysicsHashVec4Sig(fluid.hullVertices);
-        VectorSingle hMin(0.0f);
-        VectorSingle hMax(0.0f);
-        if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::ConvexHull), fluid.hullVertices.size(), hullSig, hMin, hMax))
-            ComputePointsAabbValues(Span<f32x4>(fluid.hullVertices), hMin, hMax);
-        VectorSingle wMin(0.0f);
-        VectorSingle wMax(0.0f);
-        TransformLocalAabbValuesToWorld(hMin, hMax, 0.0f, xPos, xRot, wMin, wMax);
-        outQueryBox = Aabb3D(wMin, wMax);
-        return true;
-    }
-    if(fluid.shape == FluidVolumeShape::Mesh){
-        if(fluid.meshVertices.empty())
-            return false;
-        const VectorSingle xPos = VectorSingle(fluid.shapeTransform.position);
-        const VectorSingle xRot = fluid.normalizedShapeRotation();
-        const u64 vertSig = PhysicsHashVec4Sig(fluid.meshVertices);
-        VectorSingle mMin(0.0f);
-        VectorSingle mMax(0.0f);
-        if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::Mesh), fluid.meshVertices.size(), vertSig, mMin, mMax))
-            ComputePointsAabbValues(Span<f32x4>(fluid.meshVertices), mMin, mMax);
-        VectorSingle wMin(0.0f);
-        VectorSingle wMax(0.0f);
-        TransformLocalAabbValuesToWorld(mMin, mMax, 0.0f, xPos, xRot, wMin, wMax);
-        outQueryBox = Aabb3D(wMin, wMax);
-        return true;
-    }
-    if(fluid.shape == FluidVolumeShape::SplineRiver){
-        if(fluid.riverPoints.size() < 2u)
-            return false;
-        const u64 riverSig = PhysicsHashVec4Sig(fluid.riverPoints);
-        VectorSingle bMin(0.0f);
-        VectorSingle bMax(0.0f);
-        if(!fluid.tryGetCachedLocalAabb(cast<u8>(FluidVolumeShape::SplineRiver), fluid.riverPoints.size(), riverSig, bMin, bMax))
-            ComputePointsAabbValues(Span<f32x4>(fluid.riverPoints), bMin, bMax);
-        const f32 pad = Max(Max(0.1f, fluid.riverHalfWidth), Max(0.1f, fluid.riverDepth)) + wavePad;
-        const VectorSingle padV(pad, pad, pad, 0.0f);
-        outQueryBox = Aabb3D(bMin - padV, bMax + padV);
-        return true;
-    }
-
     const f32 hugeBound = 1.0e9f;
     const f32 d = fluid.surfaceNormalOffset.w;
     const VectorSingle absNorm = Abs(surfNorm);

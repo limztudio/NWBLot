@@ -764,7 +764,7 @@ u64 PhysicsHashMixF32x3U32(const u64 hIn, const f32x3u v, const u32 w){
     return PhysicsHashMixU32x4(hIn, bit_cast<u32>(v.x), bit_cast<u32>(v.y), bit_cast<u32>(v.z), w);
 }
 
-u64 PhysicsHashVec4Sig(const Vector<f32x4> pts){
+u64 PhysicsHashVec4Sig(const Span<f32x4> pts){
     const usize n = pts.size();
     u64 h = PhysicsHashMixU64(cast<u64>(0xcbf29ce484222325u), cast<u64>(n));
     for(usize i = 0u; i < n; ++i)

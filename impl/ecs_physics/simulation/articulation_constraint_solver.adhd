@@ -1428,7 +1428,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, const f32 subD
             const Body bR = world.m_bodies[rc.bodyId.index];
             if(bR.setIndex >= world.m_solverSets.size() || bR.localIndex >= world.m_solverSets[bR.setIndex].sims.size())
                 continue;
-            const SolverSet ssR = world.m_solverSets[bR.setIndex];
+            const borrow SolverSet ssR = world.m_solverSets[bR.setIndex];
             const BodySim simR = ssR.sims[bR.localIndex];
             const b8 bodyCanMove = (bR.type == BodyType::Dynamic || bR.type == BodyType::Kinematic);
             const b8 bodyDyn = (bR.type == BodyType::Dynamic);
@@ -1440,6 +1440,13 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, const f32 subD
             const VectorSingle pA = TransformPointValues(VectorSingle(xfA.position), VectorSingle(xfA.rotation), rALoc);
             const VectorSingle pB = TransformPointValues(VectorSingle(simR.transform.position), SafeNormalizeQuat(VectorSingle(simR.transform.rotation)), VectorSingle(meta.rBLoc));
             const VectorSingle rBCom = pB - simR.center();
+            VectorSingle vB(0.0f);
+            VectorSingle wB(0.0f);
+            if(bodyCanMove && bR.localIndex < ssR.states.size()){
+                const BodyState stR = ssR.states[bR.localIndex];
+                wB = VectorSingle(stR.angularVelocity);
+                vB = VectorSingle(stR.linearVelocity) + Cross(wB, rBCom);
+            }
 
             for(u32 axis = 0u; axis < 3u; ++axis){
                 const f32 effInv = meta.effInv[axis];
@@ -1447,11 +1454,6 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, const f32 subD
                     continue;
                 const VectorSingle dirW = VectorSingle(wAxes[axis]);
                 const VectorSingle vA = this.linkPointWorldVelocity(rc.linkIndex, pA);
-                VectorSingle vB(0.0f);
-                if(bodyCanMove && bR.localIndex < ssR.states.size()){
-                    const BodyState stR = ssR.states[bR.localIndex];
-                    vB = VectorSingle(stR.linearVelocity) + Cross(VectorSingle(stR.angularVelocity), rBCom);
-                }
                 const f32 relV = Dot(dirW.xyz, (vA - vB).xyz);
                 const f32 bias = 0.25f * invSubDt * Dot(dirW.xyz, posErrVec.xyz);
                 const f32 prevLam = this.m_warmRbConstraintLambda[ri][axis];
@@ -1483,9 +1485,6 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, const f32 subD
                         continue;
                     const VectorSingle dirW = VectorSingle(wAxes[axis]);
                     const VectorSingle wA = Vector3Rotate(VectorSingle(this.linkStates[rc.linkIndex].spatialVelocity.ang), qA);
-                    VectorSingle wB(0.0f);
-                    if(bodyCanMove && bR.localIndex < ssR.states.size())
-                        wB = VectorSingle(ssR.states[bR.localIndex].angularVelocity);
                     const f32 relW = Dot(dirW.xyz, (wA - wB).xyz);
                     const f32 bias = 0.25f * invSubDt * (-Dot(dirW.xyz, rotErr.xyz));
                     const f32 prevLam = this.m_warmRbConstraintLambda[ri][3u + axis];

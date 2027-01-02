@@ -33,7 +33,7 @@ void Articulation::computeForwardDynamicsAbaCore(const VectorSingle gravityWorld
         || this.m_reactionForceScratch.size() != n
     ){
         this.m_rootFactors.resize(n);
-    this.m_relP2C.resize(n);
+        this.m_relP2C.resize(n);
         this.m_biasC.resize(n);
         this.m_zeroAccelBiasForce.resize(n);
         this.m_iaList.resize(n);
@@ -45,8 +45,8 @@ void Articulation::computeForwardDynamicsAbaCore(const VectorSingle gravityWorld
 
     this.ensureForwardKinematicsValid();
 
-    const Vector<Transform3D> relP2C = this.m_relP2C;
-    const Vector<ArticulationSubspace> jointS = this.m_linkSubspaces;
+    const Span<Transform3D> relP2C(this.m_relP2C);
+    const Span<ArticulationSubspace> jointS(this.m_linkSubspaces);
     mut Vector<SpatialVec> biasC = this.m_biasC;
     mut Vector<SpatialVec> zeroBias = this.m_zeroAccelBiasForce;
     mut Vector<SpatialMat6> iaList = this.m_iaList;

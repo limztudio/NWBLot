@@ -386,7 +386,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 const Body bHit = world.m_bodies[hitBodyId.index];
                 if(bHit.setIndex >= world.m_solverSets.size() || bHit.localIndex >= world.m_solverSets[bHit.setIndex].sims.size())
                     continue;
-                const SolverSet ssHit = world.m_solverSets[bHit.setIndex];
+                const borrow SolverSet ssHit = world.m_solverSets[bHit.setIndex];
                 const BodySim simHit = ssHit.sims[bHit.localIndex];
                 const VectorSingle posB = VectorSingle(simHit.transform.position);
                 const VectorSingle rotB = SafeNormalizeQuat(VectorSingle(simHit.transform.rotation));
@@ -397,8 +397,22 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                     continue;
 
                 const BodyType hitType = bHit.type;
-                const b8 hitIsDynamic = (hitType == BodyType::Dynamic);
-                const b8 hitCanMove = hitIsDynamic || (hitType == BodyType::Kinematic);
+                const b8 hitIsDynamic = hitType == BodyType::Dynamic;
+                const b8 hitCanMove = hitIsDynamic || hitType == BodyType::Kinematic;
+                const VectorSingle comHit = simHit.center();
+                VectorSingle linVelHit(0.0f);
+                VectorSingle angVelHit(0.0f);
+                if(hitCanMove && bHit.localIndex < ssHit.states.size()){
+                    const BodyState stHit = ssHit.states[bHit.localIndex];
+                    linVelHit = VectorSingle(stHit.linearVelocity);
+                    angVelHit = VectorSingle(stHit.angularVelocity);
+                }
+                f32 invMassHit = 0.0f;
+                SymMat3 invInertiaHitWorld;
+                if(hitIsDynamic){
+                    invMassHit = simHit.invMass();
+                    invInertiaHitWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(simHit.invInertiaWorld), bHit.flags));
+                }
 
                 Contact tmpContact;
                 tmpContact.manifold.materialTriangleA = m.materialTriangleA;
@@ -482,21 +496,6 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 const VectorSingle fDirCheck(effFrictionDir.x, effFrictionDir.y, effFrictionDir.z, 0.0f);
                 const b8 useAniso = (effHasAniso && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f) && Dot(fDirCheck.xyz, fDirCheck.xyz) > 1.0e-8f);
                 const VectorSingle nOut = -nA2B;
-                f32 invMassHit = 0.0f;
-                SymMat3 invInertiaHitWorld;
-                VectorSingle linVelHit(0.0f);
-                VectorSingle angVelHit(0.0f);
-                const VectorSingle comHit = simHit.center();
-                if(hitCanMove){
-                    const BodyState stHit = ssHit.states[bHit.localIndex];
-                    linVelHit = VectorSingle(stHit.linearVelocity);
-                    angVelHit = VectorSingle(stHit.angularVelocity);
-                    if(hitIsDynamic){
-                        invMassHit = simHit.invMass();
-                        invInertiaHitWorld = SymMat3FromMatrix3(Matrix3MaskAngularLocks(Matrix3FromSymMat3(simHit.invInertiaWorld), bHit.flags));
-                    }
-                }
-
                 for(u32 pi = 0u; pi < Min(pCnt, 4u); ++pi){
                     if((enabledMask & (1u << pi)) == 0u)
                         continue;

@@ -1241,6 +1241,67 @@ void VerifyPhysicsEdgeCases_FractureLookupSeparatesWorldsAndKeepsSharedClusterOw
     EXPECT_EQ(index.value(), 1u);
 }
 
+void VerifyPhysicsEdgeCases_ArticulationAnchorKeepsItsImpulseAcrossSolverSetReallocation(){
+    VectorSingle referenceLinear(0.0f);
+    VectorSingle referenceAngular(0.0f);
+    VectorSingle referenceJoint(0.0f);
+    for(u32 pass = 0u; pass < 3u; ++pass){
+        WorldDef settings;
+        settings.gravity = f32x4(0.0f);
+        PhysicsWorld world(settings);
+        BodyDef body;
+        body.type = BodyType::Dynamic;
+        body.position.x = 1.0f;
+        const auto attached = world.createBody(body);
+        const auto sphere = MakeSphereShape(VectorZero(), 0.3f);
+        ASSERT_TRUE(attached.has_value() && sphere.has_value());
+        ASSERT_TRUE(world.createSphereShape(attached.value(), ShapeDef(), sphere.value()).has_value());
+        StepPhysicsWorld(world, 0.0f, 0u);
+        ASSERT_TRUE(world.setBodyAwake(attached.value(), false));
+        for(u32 i = 0u; i < 128u * pass; ++i){
+            body.position.x = 8.0f + cast<f32>(i);
+            ASSERT_TRUE(world.createBody(body).has_value());
+        }
+        ASSERT_FALSE(world.isBodyAwake(attached.value()));
+
+        Array<ArticulationLinkDef, 2u> links;
+        links[0u].parentIndex = s_NullIndex;
+        links[1u].parentIndex = 0u;
+        links[1u].jointType = ArticulationJointType::Revolute;
+        links[1u].jointToChild.position.x = 1.0f;
+        links[1u].jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        links[1u].mass = 5.0f;
+        Articulation arm;
+        ASSERT_TRUE(arm.init(Transform3D(), true, Span<ArticulationLinkDef>(links.data(), links.size())));
+        ArticulationRigidBodyConstraint anchor;
+        anchor.linkIndex = 1u;
+        anchor.bodyId = attached.value();
+        anchor.lockOrientation = true;
+        anchor.localAnchorBody = f32x4(0.125f, 0.25f, -0.125f, 0.0f);
+        anchor.localAnchorLink = f32x4(0.125f, 0.3f, -0.125f, 0.0f);
+        arm.rigidBodyConstraints.push_back(anchor);
+        arm.linkStates[1u].qd3.x = 1.0f;
+        arm.step(world, 1.0f / 60.0f);
+        ASSERT_TRUE(world.isBodyAwake(attached.value()));
+        const auto linear = world.tryGetLinearVelocity(attached.value());
+        const auto angular = world.tryGetAngularVelocity(attached.value());
+        ASSERT_TRUE(linear.has_value() && angular.has_value());
+        const VectorSingle joint(arm.linkStates[1u].qd3);
+        ASSERT_TRUE(IsFinite(VectorSingle(linear.value())) && IsFinite(VectorSingle(angular.value())) && IsFinite(joint));
+        EXPECT_GT(LengthSq(VectorSingle(linear.value()).xyz), 0.0f);
+        if(pass == 0u){
+            referenceLinear = VectorSingle(linear.value());
+            referenceAngular = VectorSingle(angular.value());
+            referenceJoint = joint;
+        }
+        else{
+            EXPECT_TRUE(Vector3Equal(referenceLinear, VectorSingle(linear.value())));
+            EXPECT_TRUE(Vector3Equal(referenceAngular, VectorSingle(angular.value())));
+            EXPECT_TRUE(Vector3Equal(referenceJoint, joint));
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1254,6 +1315,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPh
 NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTracksMovingSupports, VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports)
 NWB_ADHD_GTEST(PhysicsEdgeCases, FractureLookupSeparatesWorldsAndKeepsSharedClusterOwnership, VerifyPhysicsEdgeCases_FractureLookupSeparatesWorldsAndKeepsSharedClusterOwnership)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ArticulationAnchorKeepsItsImpulseAcrossSolverSetReallocation, VerifyPhysicsEdgeCases_ArticulationAnchorKeepsItsImpulseAcrossSolverSetReallocation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

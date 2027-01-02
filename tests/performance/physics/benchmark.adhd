@@ -4,6 +4,7 @@
 
 #include <utilities/cli/tool_cli.adhd>
 
+#include <impl/ecs_physics/simulation/articulation_model.adhd>
 #include <impl/ecs_physics/simulation/buoyancy.adhd>
 #include <impl/ecs_physics/simulation/character_controller.adhd>
 #include <impl/ecs_physics/simulation/snapshot_restore.adhd>
@@ -42,6 +43,7 @@ enum<u8> Workload{
     Sliding,
     Stacks,
     Joints,
+    Coupling,
     Rays,
     Sweeps,
     ObliqueRays,
@@ -76,6 +78,7 @@ class Scenario{
 class PhysicsWorkload{
     public PhysicsWorld world;
     public PhysicsEnvironment environment;
+    public Vector<Articulation> articulations;
     public Vector<CharacterController> characters;
     public Vector<VehicleController> vehicles;
     public BodyId sharedBody;
@@ -269,6 +272,27 @@ class PhysicsWorkload{
             return false;
         if(queries)
             this.world.optimizeBroadPhase(false);
+        if(spec.mode == Workload::Coupling){
+            StepPhysicsWorld(this.world, 0.0f, 0u);
+            Array<ArticulationLinkDef, 2u> links;
+            links[0u].parentIndex = s_NullIndex;
+            links[1u].parentIndex = 0u;
+            links[1u].jointType = ArticulationJointType::Revolute;
+            links[1u].jointToChild.position.x = 1.0f;
+            links[1u].jointAxisLocal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+            links[1u].mass = 5.0f;
+            this.articulations.resize(1u);
+            const Transform3D base(VectorSingle(-1.0f, 0.5f, 0.0f, 0.0f), QuaternionIdentity());
+            if(!this.articulations[0u].init(base, true, Span<ArticulationLinkDef>(links.data(), links.size())))
+                return false;
+            ArticulationRigidBodyConstraint joint;
+            joint.linkIndex = 1u;
+            joint.bodyId = this.ids.front();
+            joint.localAnchorBody = f32x4(0.125f, 0.25f, -0.125f, 0.0f);
+            joint.localAnchorLink = joint.localAnchorBody;
+            joint.lockOrientation = true;
+            this.articulations[0u].rigidBodyConstraints.push_back(joint);
+        }
         if(spec.mode == Workload::Crosswind){
             ForceField wind;
             wind.initVectorFieldGrid(Aabb3D(VectorSingle(-8.0f, -8.0f, -8.0f, 0.0f), VectorSingle(80.0f, 8.0f, 520.0f, 0.0f)), 32u, 8u, 32u);
@@ -315,6 +339,10 @@ class PhysicsWorkload{
     }
 
     public b8 run(const Workload mode){
+        if(mode == Workload::Coupling){
+            this.articulations[0u].step(this.world, s_StepSeconds);
+            return true;
+        }
         if(mode == Workload::Swimmers){
             for(mut CharacterController character : this.characters)
                 character.applyEnvironment(this.world, s_StepSeconds, this.environment);
@@ -483,6 +511,18 @@ class PhysicsWorkload{
             }
             return sink.hash;
         }
+        if(spec.mode == Workload::Coupling){
+            const ArticulationLinkState link = this.articulations[0u].linkStates[1u];
+            if(!IsFinite(VectorSingle(link.q3)) || !IsFinite(VectorSingle(link.qd3)))
+                return MakeUnexpected(Failure());
+            SnapshotFnv1a64Sink sink;
+            sink.writeU64(ComputePhysicsWorldStateHash(this.world));
+            SnapWriteVec3(sink, VectorSingle(link.q3));
+            SnapWriteVec3(sink, VectorSingle(link.qd3));
+            SnapWriteVec3(sink, VectorSingle(link.worldTransform.position));
+            SnapWriteVec4(sink, VectorSingle(link.worldTransform.rotation));
+            return sink.hash;
+        }
         const WorldStepStats stats = this.world.lastStepStats();
         if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.awakeBodyCount + stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
@@ -593,7 +633,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 42u> scenarios = Array<Scenario, 42u>(
+    const Array<Scenario, 43u> scenarios = Array<Scenario, 43u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -621,6 +661,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("sliding", Workload::Sliding, 256u, 12u, false),
         Scenario("stacks", Workload::Stacks, 256u, 12u, false),
         Scenario("joints", Workload::Joints, 256u, 32u, false),
+        Scenario("coupling", Workload::Coupling, 256u, 8u, false),
         Scenario("rays", Workload::Rays, 1024u, 32u, false),
         Scenario("sweeps", Workload::Sweeps, 1024u, 16u, false),
         Scenario("obliqueRays", Workload::ObliqueRays, 1024u, 32u, false),

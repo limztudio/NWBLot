@@ -98,29 +98,43 @@ Specialized workflows such as `pipeline`, `smoke`, and the A/B runners have thei
 To build their CMake targets without running the workflow, use the generic `build` command. The Python `ui-skin` generator
 also owns a `launch.py` entry point and is available as `python -m launcher ui-skin`; see [its guide](../utilities/ui_skin/README.md).
 
-## Create and update an external solution
+## Create and update a solution
 
-Use `python -m launcher solution <path>` to create or refresh an independent workspace outside this NWBLot checkout:
+Use `python -m launcher solution <path>` to create or refresh either an in-tree catalog project under `CoolStuff/<Name>` or an independent workspace outside this NWBLot checkout:
 
 ```powershell
-python -m launcher solution C:/Work/MyGame
-python -m launcher solution C:/Work/MyGame --subsystems renderer mesh physics ui --filesystem volume
+python -m launcher solution CoolStuff/ProjectG
+python -m launcher solution ../MyGame --subsystems renderer mesh physics ui --filesystem volume
 ```
 
-On first creation, the command scaffolds a minimal runnable NWBLot project (`<project-dir>/assets/project.nwb`, `<project-dir>/assets/scenes/main.nwb`, starter subsystem and shader sources, `.gitignore`) alongside managed build and launcher files (`nwb_solution.json`, `CMakeLists.txt`, `<project-dir>/CMakeLists.txt`, `CMakePresets.json`, `launch.py`), then configures CMake automatically. On subsequent runs, it updates `nwb_solution.json` and the managed CMake/preset/launcher files without overwriting or recreating starter assets, scripts, or optional `custom.cmake` hooks in the solution root or `<project-dir>/`.
+Both modes accept relative paths. When the solution and engine live on the same drive, `nwb_solution.json`, `CMakeLists.txt`, `CMakePresets.json`, and `launch.py` store relative engine paths (`../..`, `../NWBLot`, or `deps/NWBLot`), falling back to an absolute engine path only across different drives.
+
+- **In-tree `CoolStuff/<Name>` catalog projects** use a flat layout matching [Testbed](../CoolStuff/Testbed): `nwb_solution.json`, `CMakeLists.txt`, `launch.py`, and starter `assets/`, `logics/`, `shaders/`, and `subsystems/` directly under `CoolStuff/<Name>/`, with no separate `CMakePresets.json` or `.gitignore`. Root `CMakeLists.txt` discovers and builds them automatically when `NWB_BUILD_COOLSTUFF_PROJECTS=ON` (enabled by default for `full` and `namesym` presets), isolating each project's executable and cooked `res/` assets under `__exec/<platform>/<arch>/<domain>/<config>/<target>/`. Their `launch.py` binds automatically to `CoolStuff/launch.py` and `python -m launcher <name>`.
+- **External standalone workspaces** outside NWBLot scaffold `<project-dir>/assets/project.nwb`, `<project-dir>/assets/scenes/main.nwb`, starter subsystem and shader sources, and `.gitignore` alongside managed build and launcher files (`nwb_solution.json`, `CMakeLists.txt`, `<project-dir>/CMakeLists.txt`, `CMakePresets.json`, `launch.py`), then configure CMake automatically.
+
+On subsequent runs, `python -m launcher solution <path>` refreshes only `nwb_solution.json` and the managed CMake, preset, and `launch.py` files without overwriting or recreating starter assets, scripts, or optional `custom.cmake` hooks. Existing directories containing unmanaged project files (`CMakeLists.txt`, `CMakePresets.json`, or `launch.py`) without `nwb_solution.json` (such as `CoolStuff/Testbed`) are rejected rather than overwritten.
 
 Available options:
 
 - `--name <Name>` sets the CMake project name (default derived from the target directory name).
 - `--target <target>` sets the executable target name (default `lower_snake_case` without the `nwb_` prefix).
 - `--namespace <Ns>` sets the C++ namespace passed to `nwb_target_adhd_sources`.
-- `--filesystem <name>` selects the runtime and gatherer filesystem backend (defaults to `volume`; custom packages live under `<project-dir>/fs_<name>/`).
+- `--filesystem <name>` selects the runtime and gatherer filesystem backend (defaults to `volume`; custom packages live under `<project-dir>/fs_<name>/`, or `CoolStuff/<Name>/fs_<name>/` for catalog projects).
 - `--subsystems <list...>` chooses linked engine subsystems from `renderer`, `mesh`, `skinning`, `physics`, `ui`, `particles`, `audio`, and `csg` (defaults to `renderer mesh`).
 - `--window-title <Title>` sets the starter `project.nwb` window title.
-- `--project-dir <dir>` chooses the project subdirectory inside the solution (defaults to `project`).
-- Build options such as `--arch`, `--domain` (`full` or `namesym`), `--configure-preset`, `--build-dir`, `--configure` (`always` by default, `auto`, or `never`), `-D KEY=VALUE`, and `--dry-run` apply to the solution configure step.
+- `--project-dir <dir>` chooses the project subdirectory inside an external workspace (defaults to `project`; not accepted for catalog projects, which always use a flat layout).
+- Build options such as `--arch`, `--domain` (`full` or `namesym`), `--configure-preset`, `--build-dir`, `--configure` (`always` by default, `auto`, or `never`), `-D KEY=VALUE`, and `--dry-run` apply to the CMake configure step (`NWB_BUILD_COOLSTUFF_PROJECTS=ON` is set automatically for catalog projects).
 
-From the generated workspace directory, build, run, or refresh CMake files using its `launch.py` or CMake presets:
+For an in-tree `CoolStuff/ProjectG` catalog project, build, run, or refresh its generated files through the repository launcher, `CoolStuff/launch.py`, or `CoolStuff/ProjectG/launch.py`:
+
+```powershell
+python -m launcher projectg --config dbg
+python CoolStuff/launch.py projectg --config dbg
+python CoolStuff/ProjectG/launch.py --config dbg
+python -m launcher projectg update
+```
+
+From an external workspace directory, build, run, or refresh CMake files using its `launch.py` or CMake presets:
 
 ```powershell
 python launch.py --config dbg

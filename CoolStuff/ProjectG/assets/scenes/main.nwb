@@ -1,0 +1,12 @@
+scene asset;
+
+asset.subsystems = [
+    "renderer",
+    "mesh",
+    "deferred",
+    "project_g"
+];
+
+asset.entities = [
+    "project/entities/ground_plane"
+];

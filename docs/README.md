@@ -6,7 +6,7 @@ Start with [the project README](../readme.md) for prerequisites or [follow the T
 
 | Task | Guides |
 | --- | --- |
-| Choose a build or launch a program | [Launcher](../launcher/README.md) · [Test selection](../tests/README.md) |
+| Choose a build, create a project or launch a program | [Launcher](../launcher/README.md) · [Create or update a solution](../launcher/README.md#create-and-update-a-solution) · [Test selection](../tests/README.md) |
 | Read or write a `.nwb` declaration | [MetaScript](../core/metascript/readme.md) · [Asset pipeline](../pipeline/readme.md) · [Filesystems](filesystem.md) |
 | Write shared CPU and GPU code | [ADHD language](adhd_language_design.md) · [Authoring rules](../.helper/adhd.md) · [Numeric and bit conversions](adhd_language_design.md#numeric-conversion-and-bit-patterns) |
 | Review an API or dependency | [Coding standard](../.helper/standard.md) · [Expected results](expected_results.md) · [Ownership boundaries](../.helper/exception.md) · [Engineering notes](../.helper/note.md) |

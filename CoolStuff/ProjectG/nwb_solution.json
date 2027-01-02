@@ -1,0 +1,17 @@
+{
+  "name": "ProjectG",
+  "target": "project_g",
+  "namespace": "NWB::Projects::ProjectG",
+  "subsystem_nickname": "project_g",
+  "engine_dir": "../..",
+  "filesystem": "volume",
+  "window_title": "ProjectG",
+  "window_size": [
+    1280,
+    720
+  ],
+  "subsystems": [
+    "renderer",
+    "mesh"
+  ]
+}

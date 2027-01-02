@@ -32,14 +32,16 @@
       "name": "variant-engine",
       "hidden": true,
       "cacheVariables": {
-        "NWB_BUILD_TESTBED": "OFF"
+        "NWB_BUILD_TESTBED": "OFF",
+        "NWB_BUILD_COOLSTUFF_PROJECTS": "OFF"
       }
     },
     {
       "name": "variant-testbed",
       "hidden": true,
       "cacheVariables": {
-        "NWB_BUILD_TESTBED": "ON"
+        "NWB_BUILD_TESTBED": "ON",
+        "NWB_BUILD_COOLSTUFF_PROJECTS": "OFF"
       }
     },
     {
@@ -47,6 +49,7 @@
       "hidden": true,
       "cacheVariables": {
         "NWB_BUILD_TESTBED": "ON",
+        "NWB_BUILD_COOLSTUFF_PROJECTS": "ON",
         "NWB_BUILD_TESTS": "ON"
       }
     },

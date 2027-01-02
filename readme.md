@@ -74,6 +74,8 @@ The repository launcher configures when needed, builds the selected target, and 
 
 ```powershell
 python -m launcher testbed --config dbg
+python -m launcher solution CoolStuff/ProjectG
+python -m launcher projectg --config dbg
 python -m launcher pipeline --help
 python -m launcher nwb-mesh -- --help
 python -m launcher ui-skin --help
@@ -82,6 +84,8 @@ python -m launcher pipeline --config dbg --filesystem volume --asset-root impl/a
 python -m launcher smoke --profiles
 python -m launcher profiles
 ```
+
+Use `python -m launcher solution <path>` to create or update either an in-tree catalog project under `CoolStuff/<Name>` (such as [ProjectG](CoolStuff/ProjectG)) or an external standalone workspace with relative engine paths on the same drive. Catalog projects bind automatically through `CoolStuff/launch.py` and `python -m launcher <name>`. See [the launcher guide](launcher/README.md#create-and-update-a-solution) for options and layouts.
 
 The root launcher discovers the `pipeline` command from `pipeline/launch.py`, using the same `launch.py` entry-point convention as projects and utilities. The pipeline launcher accepts build and asset options together, builds the `nwb_pipeline` target by default (which builds `adhd_compiler`, `dependency_computer`, `asset_builder`, and `asset_gatherer`, plus `slangc` via `nwb_vendor_slangc` when defined), and runs `dependency_computer`, `asset_builder`, and `asset_gatherer` in order. The standard gatherer automatically discovers filesystem packages under `impl/fs_*` and `CoolStuff/<project>/fs_*`. Use `--list-filesystems` to see their names and `--filesystem <name>` to choose one. Use `--skip-build` with existing tools or `--dry-run` to preview the workflow. Use `--help` to list all options without building. The tools build with `NWB_BUILD_PIPELINE=ON` (the default). See [the pipeline guide](pipeline/readme.md) for direct stage commands and [the filesystem guide](docs/filesystem.md) for project filesystem customization.
 
@@ -113,7 +117,7 @@ Configure trees are written below `__cmake/build/<configure-preset>/`. Runtime a
 - Testbed-only: `__exec/<platform>/<arch>/testbed/<config>/`
 - Name-symbol: `__exec/<platform>/<arch>/namesym/<config>/`
 
-Building `testbed` also cooks its required assets into the matching runtime `res` directory.
+Building `testbed` also cooks its required assets into the matching runtime `res` directory. The `full` and `namesym` presets enable `NWB_BUILD_COOLSTUFF_PROJECTS=ON` (disabled in `engine` and `testbed` variants), building catalog projects under `CoolStuff/` into isolated per-target runtime directories `__exec/<platform>/<arch>/<domain>/<config>/<target>/` with their runtime DLLs and cooked `res/` volumes.
 
 Shader stages are authored in ADHD and collected in the generated shader list. Cooking assigns each stage its concrete asset type, such as `ComputeShader` or `PixelShader`. Runtime code uses typed references and loaders through the shared `IShader` entry-point and bytecode contract. See [the shader asset guide](impl/assets_shader/README.md) for all stage types, authored fields, and archive roles.
 
@@ -244,7 +248,7 @@ Project-owned abstract interfaces retain the lowercase `interface` annotation su
 | [Core](core) | Engine contracts and services. [Graphics](core/graphics) owns the selected backend, [GPU tasks](core/task/gpu) schedule work, and [telemetry](core/telemetry) reports frame execution. |
 | [Asset formats](impl) | Each `assets_*` module owns its payload and runtime reader. Its `cook/` directory owns build-time metadata, conversions and volume entries. [Shared cook services](core/assets/cook) handle registries and dependencies. |
 | [Graphics](impl/graphics) | Shared GPU math, bindless bindings and dispatch. [Mesh](impl/ecs_mesh/gpu) owns GPU geometry layouts and decoding. [Rendering](impl/ecs_render) owns passes, materials and optics. |
-| [Projects](CoolStuff) | Project-specific scenes, logic and subsystem registration. The [loader](loader) starts the selected project. |
+| [Projects](CoolStuff) | Catalog projects ([Testbed](CoolStuff/Testbed), [ProjectG](CoolStuff/ProjectG)) with project-specific scenes, logic, shaders, and subsystem registration. The [loader](loader) starts the selected project. |
 | [Tests](tests/README.md) | Unit and integration cases, shared fixtures, capture workflows and benchmarks |
 
 The ADHD compiler includes [`global/gpu_span.h`](global/gpu_span.h) for generated CPU/GPU launches. Native consumers include [resource handles](global/gpu/handles.h), [binding records](global/gpu/bindings.h), or the relevant [CPU execution module](global/gpu/cpu/) directly.

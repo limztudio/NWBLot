@@ -104,6 +104,7 @@ independent builds. Conflicting records or other different payloads for the same
 Gathering performs no source parsing or compilation.
 
 The build discovers ADHD filesystem packages under `impl/fs_*` and `CoolStuff/<project>/fs_*`.
+External standalone solutions can also register project directories via `NWB_EXTERNAL_FILESYSTEM_PROJECT_DIRS` so `<project-dir>/fs_*` packages are discovered identically.
 For example, `CoolStuff/MyGame/fs_patch/filesystem.adhd` can define `PatchFilesystem` with a
 default constructor. Run `python -m launcher pipeline --list-filesystems` to rebuild the gatherer
 and list all names, including `patch`. Use `--filesystem patch` to select it when cooking.

@@ -1,0 +1,16 @@
+material asset;
+
+asset.surface_param = "surface";
+asset.surface = "default";
+asset.bxdf = "lambert";
+asset.transparent = 0;
+asset.two_sided = 0;
+asset.refractive = 0;
+asset.parameters = {
+    "surface": {
+        "base_color": "f16x4(0.85h, 0.85h, 0.85h, 1.0h)",
+    },
+    "runtime": {
+        "color_tint": "f16x4(1.0h, 1.0h, 1.0h, 1.0h)",
+    },
+};

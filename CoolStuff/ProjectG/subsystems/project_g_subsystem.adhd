@@ -1,0 +1,61 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_scene/camera.adhd>
+#include <impl/ecs_scene/lighting.adhd>
+#include <impl/ecs_scene/module.adhd>
+#include <impl/ecs_render/module.adhd>
+#include <impl/subsystems/renderer.adhd>
+#include <impl/subsystems/mesh.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_StarterCameraHeight = 1.6f;
+const f32 s_StarterCameraDistance = 4.0f;
+const f32 s_StarterLightPitch = s_Pi * 0.25f;
+const f32 s_StarterLightYaw = s_Pi * 0.25f;
+const f32x4 s_StarterLightColor(1.0f, 0.98f, 0.95f, 0.0f);
+
+[subsystem("project_g"), subsystem_depends("renderer", "mesh")]
+class ProjectGSubsystem : ISubsystem{
+    private b8 m_initialized = false;
+    private b8 m_hasRuntime = false;
+
+    public b8 initialize(mut SubsystemContext context)override{
+        if(!context.hasSubsystem<RendererSubsystem>())
+            return false;
+        this.m_initialized = true;
+        if(!context.hasRuntime())
+            return true;
+        this.m_hasRuntime = true;
+        mut World world = context.world();
+        Entity activeCameraEntity = world.createEntity();
+        mut ActiveCameraComponent activeCamera = activeCameraEntity.addComponent<ActiveCameraComponent>();
+        activeCamera.camera = CreateSceneCameraEntity(world, VectorSingle(0.0f, s_StarterCameraHeight, s_StarterCameraDistance, 0.0f));
+        if(!activeCamera.camera.valid())
+            return false;
+        Entity cameraEntity = world.entity(activeCamera.camera);
+        mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
+        cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
+        const EntityID directionalLight = CreateDirectionalLightEntity(world, s_StarterLightPitch, s_StarterLightYaw, 0.0f, VectorSingle(s_StarterLightColor), 1.0f);
+        if(!directionalLight.valid())
+            return false;
+        [essential] info("ProjectG: startup scene created");
+        return true;
+    }
+
+    public void deinitialize(mut SubsystemContext context)override{
+        const b8 hadRuntime = this.m_hasRuntime;
+        this.m_hasRuntime = false;
+        this.m_initialized = false;
+        if(hadRuntime)
+            [essential] info("ProjectG: shutdown");
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

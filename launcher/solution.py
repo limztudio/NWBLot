@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,8 @@ from launcher.constants import (
     CONFIGURE_ALWAYS,
     CONFIGURE_NEVER,
     DEFAULT_DOMAIN,
+    LAUNCHER_ARTIFACT_DIRECTORIES,
+    LAUNCHER_SCRIPT_NAME,
     LOG_PREFIX,
     SOLUTION_CMAKE_ENGINE_DIR_VAR,
     SOLUTION_DEFAULT_FILESYSTEM,
@@ -23,6 +26,7 @@ from launcher.constants import (
     SOLUTION_DEFAULT_WINDOW_SIZE,
     SOLUTION_MANIFEST_NAME,
 )
+from launcher.discovery import LauncherDiscovery
 
 
 @dataclass(frozen=True)
@@ -38,7 +42,7 @@ class SolutionManifest:
     namespace: str
     subsystem_nickname: str
     engine_dir: str
-    project_dir: str
+    project_dir: Optional[str]
     filesystem: str
     window_title: str
     window_size: Tuple[int, int]
@@ -99,19 +103,21 @@ RESERVED_SCRIPT_NICKNAMES = frozenset(("asset_bunch", "metadata", "scene", "enti
 ENGINE_SUBSYSTEM_NICKNAMES = frozenset(("renderer", "mesh", "deferred", "bvh", "shadow", "gi", "reflection", "transparent", "refractive", "skinning", "physics", "ui", "particles", "audio", "csg"))
 RESERVED_SUBSYSTEM_NICKNAMES = RESERVED_SCRIPT_NICKNAMES | ENGINE_SUBSYSTEM_NICKNAMES
 GENERATED_PRESET_DOMAINS = frozenset(("full", "namesym"))
+COOLSTUFF_DIR_NAME = "CoolStuff"
+SOLUTION_CMAKE_COOLSTUFF_VAR = "NWB_BUILD_COOLSTUFF_PROJECTS"
 
-MANIFEST_ALLOWED_KEYS = frozenset((
+CATALOG_MANIFEST_KEYS = frozenset((
     "name",
     "target",
     "namespace",
     "subsystem_nickname",
     "engine_dir",
-    "project_dir",
     "filesystem",
     "window_title",
     "window_size",
     "subsystems",
 ))
+EXTERNAL_MANIFEST_KEYS = CATALOG_MANIFEST_KEYS | frozenset(("project_dir",))
 
 NAME_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 TARGET_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
@@ -256,12 +262,57 @@ def _validate_subsystems(values: Sequence[str]) -> Tuple[str, ...]:
 
 
 def _resolve_engine_dir_string(solution_root: Path, engine_root: Path) -> str:
-    if engine_root.is_relative_to(solution_root):
-        return engine_root.relative_to(solution_root).as_posix()
-    return engine_root.as_posix()
+    try:
+        relative = os.path.relpath(engine_root, solution_root)
+    except ValueError:
+        return engine_root.as_posix()
+    return Path(relative).as_posix()
 
 
-def _load_existing_manifest(manifest_path: Path) -> Dict[str, object]:
+def _check_unmanaged_existing_solution(solution_root: Path, is_catalog: bool) -> None:
+    if not solution_root.exists() or (solution_root / SOLUTION_MANIFEST_NAME).exists():
+        return
+    managed_names = ("CMakeLists.txt", LAUNCHER_SCRIPT_NAME) if is_catalog else ("CMakeLists.txt", "CMakePresets.json", LAUNCHER_SCRIPT_NAME)
+    existing_managed = [name for name in managed_names if (solution_root / name).exists()]
+    if existing_managed:
+        raise SystemExit(
+            f"solution path '{solution_root}' already contains unmanaged project files ({', '.join(existing_managed)}) without '{SOLUTION_MANIFEST_NAME}'"
+        )
+
+
+def _validate_solution_destination(solution_root: Path, engine_root: Path) -> bool:
+    if solution_root.exists() and not solution_root.is_dir():
+        raise SystemExit(f"solution path '{solution_root}' exists and is not a directory")
+    if solution_root == engine_root:
+        raise SystemExit(f"solution path '{solution_root}' must not be NWBLot engine root '{engine_root}'")
+    if not solution_root.is_relative_to(engine_root):
+        _check_unmanaged_existing_solution(solution_root, False)
+        return False
+
+    coolstuff_root = (engine_root / COOLSTUFF_DIR_NAME).resolve()
+    if solution_root.parent != coolstuff_root:
+        raise SystemExit(f"solution path '{solution_root}' inside NWBLot engine root '{engine_root}' must be a direct subdirectory of '{COOLSTUFF_DIR_NAME}/'")
+    if solution_root.name in LAUNCHER_ARTIFACT_DIRECTORIES:
+        raise SystemExit(f"solution path '{solution_root}' conflicts with reserved artifact directory '{solution_root.name}'")
+
+    coolstuff_launcher = coolstuff_root / LAUNCHER_SCRIPT_NAME
+    if not coolstuff_launcher.is_file():
+        raise SystemExit(f"missing category launcher: {coolstuff_launcher}")
+
+    launch_script = solution_root / LAUNCHER_SCRIPT_NAME
+    command = LauncherDiscovery.validate_launch_command(
+        LauncherDiscovery.launch_command_from_directory(launch_script),
+        launch_script,
+    )
+    existing_launchers = LauncherDiscovery.discover_repo_launchers(engine_root)
+    existing = existing_launchers.get(command)
+    if existing is not None and (engine_root / existing.script).resolve() != launch_script.resolve():
+        raise SystemExit(f"solution path '{solution_root}' conflicts with existing launcher command '{command}' ({existing.script})")
+    _check_unmanaged_existing_solution(solution_root, True)
+    return True
+
+
+def _load_existing_manifest(manifest_path: Path, is_catalog: bool) -> Dict[str, object]:
     if manifest_path.is_dir():
         raise SystemExit(f"invalid solution manifest path '{manifest_path}': expected a file")
     if not manifest_path.exists():
@@ -273,13 +324,17 @@ def _load_existing_manifest(manifest_path: Path) -> Dict[str, object]:
         raise SystemExit(f"failed to read solution manifest '{manifest_path}': {error}") from error
     if not isinstance(data, dict):
         raise SystemExit(f"invalid solution manifest '{manifest_path}': expected JSON object")
-    unknown_keys = sorted(set(data) - MANIFEST_ALLOWED_KEYS)
+    allowed_keys = CATALOG_MANIFEST_KEYS if is_catalog else EXTERNAL_MANIFEST_KEYS
+    unknown_keys = sorted(set(data) - allowed_keys)
     if unknown_keys:
         raise SystemExit(f"invalid solution manifest '{manifest_path}': unknown keys {', '.join(unknown_keys)}")
-    missing_keys = sorted(MANIFEST_ALLOWED_KEYS - set(data))
+    missing_keys = sorted(allowed_keys - set(data))
     if missing_keys:
         raise SystemExit(f"invalid solution manifest '{manifest_path}': missing keys {', '.join(missing_keys)}")
-    for string_key in ("name", "target", "namespace", "subsystem_nickname", "engine_dir", "project_dir", "filesystem", "window_title"):
+    string_keys = ("name", "target", "namespace", "subsystem_nickname", "engine_dir", "filesystem", "window_title")
+    if not is_catalog:
+        string_keys = (*string_keys, "project_dir")
+    for string_key in string_keys:
         if not isinstance(data[string_key], str):
             raise SystemExit(f"invalid solution manifest '{manifest_path}': '{string_key}' must be a string")
     if not isinstance(data["subsystems"], list):
@@ -287,7 +342,7 @@ def _load_existing_manifest(manifest_path: Path) -> Dict[str, object]:
     return data
 
 
-def _build_manifest(args: argparse.Namespace, solution_root: Path, engine_root: Path, existing: Dict[str, object]) -> SolutionManifest:
+def _build_manifest(args: argparse.Namespace, solution_root: Path, engine_root: Path, existing: Dict[str, object], is_catalog: bool) -> SolutionManifest:
     default_name = _derive_project_name(solution_root.name)
     raw_name = args.name if args.name is not None else (existing["name"] if existing else default_name)
     name = _validate_project_name(str(raw_name))
@@ -303,8 +358,13 @@ def _build_manifest(args: argparse.Namespace, solution_root: Path, engine_root: 
     raw_nickname = existing["subsystem_nickname"] if existing else _derive_subsystem_nickname(target)
     subsystem_nickname = _validate_subsystem_nickname(str(raw_nickname))
 
-    raw_project_dir = args.project_dir if args.project_dir is not None else (existing["project_dir"] if existing else SOLUTION_DEFAULT_PROJECT_DIR)
-    project_dir = _validate_project_dir(str(raw_project_dir))
+    if is_catalog:
+        if args.project_dir is not None:
+            raise SystemExit(f"invalid --project-dir '{args.project_dir}': CoolStuff catalog projects always use a flat layout")
+        project_dir: Optional[str] = None
+    else:
+        raw_project_dir = args.project_dir if args.project_dir is not None else (existing["project_dir"] if existing else SOLUTION_DEFAULT_PROJECT_DIR)
+        project_dir = _validate_project_dir(str(raw_project_dir))
 
     raw_filesystem = args.filesystem if args.filesystem is not None else (existing["filesystem"] if existing else SOLUTION_DEFAULT_FILESYSTEM)
     filesystem = _validate_filesystem(str(raw_filesystem))
@@ -320,9 +380,11 @@ def _build_manifest(args: argparse.Namespace, solution_root: Path, engine_root: 
 
     engine_dir = _check_safe_cmake_text(_resolve_engine_dir_string(solution_root, engine_root), "engine directory")
 
-    project_abs = (solution_root / project_dir).resolve()
-    if project_abs == engine_root or engine_root.is_relative_to(project_abs) or project_abs.is_relative_to(engine_root):
-        raise SystemExit(f"project directory '{project_dir}' overlaps engine directory '{engine_root}'")
+    if not is_catalog:
+        assert project_dir is not None
+        project_abs = (solution_root / project_dir).resolve()
+        if project_abs == engine_root or engine_root.is_relative_to(project_abs) or (engine_root.is_relative_to(solution_root) and project_abs.is_relative_to(engine_root)):
+            raise SystemExit(f"project directory '{project_dir}' overlaps engine directory '{engine_root}'")
 
     return SolutionManifest(
         name=name,
@@ -338,35 +400,49 @@ def _build_manifest(args: argparse.Namespace, solution_root: Path, engine_root: 
     )
 
 
-def _render_manifest_json(manifest: SolutionManifest) -> str:
-    payload = {
+def _render_manifest_json(manifest: SolutionManifest, is_catalog: bool) -> str:
+    payload: Dict[str, object] = {
         "name": manifest.name,
         "target": manifest.target,
         "namespace": manifest.namespace,
         "subsystem_nickname": manifest.subsystem_nickname,
         "engine_dir": manifest.engine_dir,
-        "project_dir": manifest.project_dir,
+    }
+    if not is_catalog:
+        assert manifest.project_dir is not None
+        payload["project_dir"] = manifest.project_dir
+    payload.update({
         "filesystem": manifest.filesystem,
         "window_title": manifest.window_title,
         "window_size": list(manifest.window_size),
         "subsystems": list(manifest.subsystems),
-    }
+    })
     return json.dumps(payload, indent=2) + "\n"
 
 
 def _render_root_cmake(manifest: SolutionManifest) -> str:
-    engine_path = manifest.engine_dir if Path(manifest.engine_dir).is_absolute() else f"${{CMAKE_CURRENT_LIST_DIR}}/{manifest.engine_dir}"
+    if Path(manifest.engine_dir).is_absolute():
+        engine_dir_lines = [
+            f'set({SOLUTION_CMAKE_ENGINE_DIR_VAR} "{manifest.engine_dir}" CACHE PATH "Path to the NWBLot engine repository.")',
+        ]
+    else:
+        engine_dir_lines = [
+            f'get_filename_component(_nwb_default_engine_dir "${{CMAKE_CURRENT_LIST_DIR}}/{manifest.engine_dir}" ABSOLUTE)',
+            f'set({SOLUTION_CMAKE_ENGINE_DIR_VAR} "${{_nwb_default_engine_dir}}" CACHE PATH "Path to the NWBLot engine repository.")',
+            "unset(_nwb_default_engine_dir)",
+        ]
     return "\n".join([
         "cmake_minimum_required(VERSION 3.25)",
         "",
         f"project({manifest.name} LANGUAGES C CXX)",
         "",
-        f'set({SOLUTION_CMAKE_ENGINE_DIR_VAR} "{engine_path}" CACHE PATH "Path to the NWBLot engine repository.")',
+        *engine_dir_lines,
         f'if(NOT EXISTS "${{{SOLUTION_CMAKE_ENGINE_DIR_VAR}}}/CMakeLists.txt")',
         f'    message(FATAL_ERROR "NWBLot engine repository not found at \'${{{SOLUTION_CMAKE_ENGINE_DIR_VAR}}}\'. Set {SOLUTION_CMAKE_ENGINE_DIR_VAR} or run \'python -m launcher solution\'.")',
         "endif()",
         "",
         'option(NWB_BUILD_TESTBED "Build the engine testbed app." OFF)',
+        f'option({SOLUTION_CMAKE_COOLSTUFF_VAR} "Build catalog projects under CoolStuff/." OFF)',
         'option(NWB_BUILD_TESTS "Build engine internal validation executables." OFF)',
         'option(NWB_BUILD_UTILITIES "Build standalone engine utility tools." OFF)',
         "",
@@ -420,12 +496,43 @@ def _collect_target_libraries(manifest: SolutionManifest) -> Tuple[List[str], Li
     return whole_archive, link
 
 
-def _render_project_cmake(manifest: SolutionManifest) -> str:
+def _render_project_cmake(manifest: SolutionManifest, isolated_runtime_dir: bool = False) -> str:
     whole_archive, link = _collect_target_libraries(manifest)
     whole_lines = [f"    {lib}" for lib in whole_archive]
     link_lines = " ".join(link)
     target = manifest.target
     fs_name = manifest.filesystem
+    if isolated_runtime_dir:
+        runtime_dir_lines = [
+            f'set(_nwb_project_runtime_root "${{NWB_OUTPUT_ROOT}}/$<CONFIG>/{target}")',
+            "foreach(_nwb_cfg IN LISTS NWB_BUILD_CONFIGURATIONS)",
+            '    string(TOUPPER "${_nwb_cfg}" _nwb_cfg_upper)',
+            f'    set_target_properties({target} PROPERTIES "RUNTIME_OUTPUT_DIRECTORY_${{_nwb_cfg_upper}}" "${{NWB_OUTPUT_ROOT}}/${{_nwb_cfg}}/{target}")',
+            "endforeach()",
+            "unset(_nwb_cfg)",
+            "unset(_nwb_cfg_upper)",
+            f'set_target_properties({target} PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${{_nwb_project_runtime_root}}")',
+            "if(NOT WIN32)",
+            f'    set_target_properties({target} PROPERTIES BUILD_RPATH "$ORIGIN:$ORIGIN/..")',
+            "endif()",
+        ]
+        runtime_dll_lines = [
+            "if(WIN32)",
+            f"    add_custom_command(TARGET {target} POST_BUILD",
+            f'        COMMAND "${{CMAKE_COMMAND}}" -E copy_if_different $<TARGET_RUNTIME_DLLS:{target}> "$<TARGET_FILE_DIR:{target}>"',
+            "        COMMAND_EXPAND_LISTS",
+            f'        COMMENT "Copying runtime DLLs next to {target}"',
+            "        VERBATIM",
+            "    )",
+            "endif()",
+            "",
+        ]
+    else:
+        runtime_dir_lines = [
+            'set(_nwb_project_runtime_root "${NWB_OUTPUT_ROOT}/$<CONFIG>")',
+            f'set_target_properties({target} PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${{_nwb_project_runtime_root}}")',
+        ]
+        runtime_dll_lines = []
     return "\n".join([
         "if(TARGET nwb_impl_adhd_headers)",
         "    set(NWB_ADHD_HEADER_BUNDLE nwb_impl_adhd_headers)",
@@ -441,7 +548,7 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         f'    target_include_directories({target} PRIVATE "${{CMAKE_CURRENT_LIST_DIR}}/source")',
         "endif()",
         "unset(_nwb_project_native_sources)",
-        f'set_target_properties({target} PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${{NWB_OUTPUT_ROOT}}/$<CONFIG>")',
+        *runtime_dir_lines,
         "set(_nwb_project_whole_archive_libs",
         *whole_lines,
         ")",
@@ -471,7 +578,7 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         'nwb_register_shader_hot_reload_include_dir("${CMAKE_CURRENT_SOURCE_DIR}/shaders")',
         "",
         f"nwb_copy_aftermath_runtime({target})",
-        "",
+        *runtime_dll_lines,
         "if(TARGET nwb_logserver)",
         f"    add_dependencies({target} nwb_logserver)",
         "endif()",
@@ -486,9 +593,9 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         '    file(GLOB_RECURSE _nwb_project_subsystem_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${NWB_ENGINE_ROOT}/impl/subsystems/*.adhd" "${CMAKE_CURRENT_LIST_DIR}/subsystems/*.adhd")',
         '    file(GLOB_RECURSE _nwb_project_shader_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${NWB_ENGINE_ROOT}/impl/shaders/*.adhd" "${CMAKE_CURRENT_LIST_DIR}/shaders/*.adhd")',
         "",
-        f'    set(_nwb_project_asset_stamp "${{NWB_OUTPUT_ROOT}}/$<CONFIG>/res/.nwb_{target}_assets.stamp")',
+        f'    set(_nwb_project_asset_stamp "${{_nwb_project_runtime_root}}/res/.nwb_{target}_assets.stamp")',
         '    add_custom_command(OUTPUT "${_nwb_project_asset_stamp}"',
-        '        COMMAND "${CMAKE_COMMAND}" -E make_directory "${NWB_OUTPUT_ROOT}/$<CONFIG>/res"',
+        '        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_nwb_project_runtime_root}/res"',
         '        COMMAND "${Python3_EXECUTABLE}" "${NWB_ENGINE_ROOT}/pipeline/launch.py" --skip-build',
         '            --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>"',
         '            --repo-root "${NWB_ENGINE_ROOT}"',
@@ -498,7 +605,7 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         '            --shader-root "${NWB_ENGINE_ROOT}/impl/shaders" --shader-root "${CMAKE_CURRENT_LIST_DIR}/shaders"',
         '            --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list"',
         f"            --filesystem {fs_name}",
-        '            --output "${NWB_OUTPUT_ROOT}/$<CONFIG>/res"',
+        '            --output "${_nwb_project_runtime_root}/res"',
         '            --configuration "$<OUTPUT_CONFIG:$<IF:$<CONFIG:tooldbg>,dbg,$<CONFIG>>>"',
         '            --depfile "${_nwb_project_asset_stamp}.d"',
         '            --depfile-target "${_nwb_project_asset_stamp}"',
@@ -507,7 +614,7 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         "        DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer",
         '            "${NWB_ENGINE_ROOT}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list"',
         "            ${_nwb_project_asset_inputs} ${_nwb_project_logic_inputs} ${_nwb_project_subsystem_inputs} ${_nwb_project_shader_inputs}",
-        '        WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}/$<CONFIG>"',
+        '        WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"',
         f'        COMMENT "Cooking NWB assets for {target} ($<CONFIG>)..."',
         "        VERBATIM",
         "        USES_TERMINAL",
@@ -521,6 +628,7 @@ def _render_project_cmake(manifest: SolutionManifest) -> str:
         "    unset(_nwb_project_subsystem_inputs)",
         "    unset(_nwb_project_shader_inputs)",
         "endif()",
+        "unset(_nwb_project_runtime_root)",
         "",
     ])
 
@@ -652,6 +760,71 @@ def _render_solution_launch_py(manifest: SolutionManifest) -> str:
         "",
         "    discovered = tuple(LauncherDiscovery.discover_repo_launchers(ENGINE_ROOT))",
         "    return LauncherCli.main(_build_forwarded_args(argv, discovered))",
+        "",
+        "",
+        "if __name__ == MAIN_ENTRY:",
+        "    raise SystemExit(main(sys.argv[1:]))",
+        "",
+    ])
+
+
+def _render_catalog_launch_py(manifest: SolutionManifest) -> str:
+    if Path(manifest.engine_dir).is_absolute():
+        engine_expr = f"Path({json.dumps(manifest.engine_dir)})"
+    else:
+        engine_expr = f"(PROJECT_ROOT / {json.dumps(manifest.engine_dir)}).resolve()"
+    target_literal = json.dumps(manifest.target)
+    return "\n".join([
+        "#!/usr/bin/env python3",
+        "",
+        "from __future__ import annotations",
+        "",
+        "import sys",
+        "from pathlib import Path",
+        "from typing import List, Sequence",
+        "",
+        "",
+        "PROJECT_ROOT = Path(__file__).resolve().parent",
+        f"ENGINE_ROOT = {engine_expr}",
+        f"DEFAULT_TARGET = {target_literal}",
+        'MAIN_ENTRY = "__main__"',
+        'COMMAND_SEPARATOR = "--"',
+        'REPO_ROOT_FLAG = "--repo-root"',
+        "",
+        "",
+        "def _has_repo_root_flag(args: Sequence[str]) -> bool:",
+        "    for arg in args:",
+        "        if arg == COMMAND_SEPARATOR:",
+        "            return False",
+        '        if arg == REPO_ROOT_FLAG or arg.startswith(REPO_ROOT_FLAG + "="):',
+        "            return True",
+        "    return False",
+        "",
+        "",
+        "def _build_forwarded_args(argv: Sequence[str]) -> List[str]:",
+        "    values = list(argv)",
+        "    if values:",
+        "        head = values[0]",
+        '        if head == "update":',
+        "            rest = values[1:]",
+        "            if _has_repo_root_flag(rest):",
+        '                return ["solution", str(PROJECT_ROOT), *rest]',
+        '            return ["solution", str(PROJECT_ROOT), REPO_ROOT_FLAG, str(ENGINE_ROOT), *rest]',
+        '        if head in ("build", "run", "solution"):',
+        "            return values",
+        '    return ["run", DEFAULT_TARGET, *values]',
+        "",
+        "",
+        "def main(argv: Sequence[str]) -> int:",
+        "    if not ENGINE_ROOT.is_dir():",
+        '        print(f"NWBLot engine directory not found: {ENGINE_ROOT}", file=sys.stderr)',
+        "        return 1",
+        "    engine_text = str(ENGINE_ROOT)",
+        "    if engine_text not in sys.path:",
+        "        sys.path.insert(0, engine_text)",
+        "    from launcher.cli import LauncherCli  # noqa: E402",
+        "",
+        "    return LauncherCli.main(_build_forwarded_args(argv))",
         "",
         "",
         "if __name__ == MAIN_ENTRY:",
@@ -835,7 +1008,6 @@ def _render_surface_adhd(manifest: SolutionManifest) -> str:
     guard = f"{manifest.target.upper()}_SURFACE_INTERFACE_ADHD"
     sep = "/" * 128
     return "\n".join([
-        "// limztudio@gmail.com",
         sep,
         "",
         "",
@@ -884,7 +1056,6 @@ def _render_surface_adhd(manifest: SolutionManifest) -> str:
 def _render_surface_provider_adhd() -> str:
     sep = "/" * 128
     return "\n".join([
-        "// limztudio@gmail.com",
         sep,
         "",
         "",
@@ -920,7 +1091,6 @@ def _render_surface_provider_adhd() -> str:
 def _render_lambert_bxdf_adhd() -> str:
     sep = "/" * 128
     return "\n".join([
-        "// limztudio@gmail.com",
         sep,
         "",
         "",
@@ -971,7 +1141,6 @@ def _render_3d_subsystem_adhd(manifest: SolutionManifest) -> str:
     sep = "/" * 128
     class_name = _derive_subsystem_class_name(manifest.name)
     return "\n".join([
-        "// limztudio@gmail.com",
         sep,
         "",
         "",
@@ -1040,7 +1209,6 @@ def _render_generic_subsystem_adhd(manifest: SolutionManifest) -> str:
     sep = "/" * 128
     class_name = _derive_subsystem_class_name(manifest.name)
     return "\n".join([
-        "// limztudio@gmail.com",
         sep,
         "",
         "",
@@ -1091,22 +1259,30 @@ def _plan_write(path: Path, content: str, managed: bool) -> PlannedFileWrite:
     return PlannedFileWrite(path=path, content=content, managed=managed, action="create")
 
 
-def _plan_solution_files(solution_root: Path, manifest: SolutionManifest, is_update: bool) -> List[PlannedFileWrite]:
-    project_root = solution_root / manifest.project_dir
-    plans: List[PlannedFileWrite] = [
-        _plan_write(solution_root / SOLUTION_MANIFEST_NAME, _render_manifest_json(manifest), True),
-        _plan_write(solution_root / "CMakeLists.txt", _render_root_cmake(manifest), True),
-        _plan_write(project_root / "CMakeLists.txt", _render_project_cmake(manifest), True),
-        _plan_write(solution_root / "CMakePresets.json", _render_cmake_presets(manifest), True),
-        _plan_write(solution_root / "launch.py", _render_solution_launch_py(manifest), True),
-    ]
+def _plan_solution_files(solution_root: Path, manifest: SolutionManifest, is_update: bool, is_catalog: bool) -> List[PlannedFileWrite]:
+    if is_catalog:
+        project_root = solution_root
+        plans: List[PlannedFileWrite] = [
+            _plan_write(solution_root / SOLUTION_MANIFEST_NAME, _render_manifest_json(manifest, True), True),
+            _plan_write(solution_root / "CMakeLists.txt", _render_project_cmake(manifest, isolated_runtime_dir=True), True),
+            _plan_write(solution_root / LAUNCHER_SCRIPT_NAME, _render_catalog_launch_py(manifest), True),
+        ]
+    else:
+        assert manifest.project_dir is not None
+        project_root = solution_root / manifest.project_dir
+        plans = [
+            _plan_write(solution_root / SOLUTION_MANIFEST_NAME, _render_manifest_json(manifest, False), True),
+            _plan_write(solution_root / "CMakeLists.txt", _render_root_cmake(manifest), True),
+            _plan_write(project_root / "CMakeLists.txt", _render_project_cmake(manifest, isolated_runtime_dir=False), True),
+            _plan_write(solution_root / "CMakePresets.json", _render_cmake_presets(manifest), True),
+            _plan_write(solution_root / LAUNCHER_SCRIPT_NAME, _render_solution_launch_py(manifest), True),
+        ]
     if is_update:
         return plans
 
-    plans.extend([
-        _plan_write(solution_root / ".gitignore", _render_gitignore(), False),
-        _plan_write(project_root / "assets" / "project.nwb", _render_project_nwb(manifest), False),
-    ])
+    if not is_catalog:
+        plans.append(_plan_write(solution_root / ".gitignore", _render_gitignore(), False))
+    plans.append(_plan_write(project_root / "assets" / "project.nwb", _render_project_nwb(manifest), False))
     if "renderer" in manifest.subsystems and "mesh" in manifest.subsystems:
         plans.extend([
             _plan_write(project_root / "assets" / "scenes" / "main.nwb", _render_3d_scene_nwb(manifest), False),
@@ -1147,37 +1323,42 @@ class SolutionController:
 
         solution_root = args.path.expanduser().resolve()
         _check_safe_cmake_text(solution_root.as_posix(), "solution path")
-        if solution_root == engine_root or solution_root.is_relative_to(engine_root):
-            raise SystemExit(f"solution path '{solution_root}' must be outside NWBLot engine root '{engine_root}'")
-        if solution_root.exists() and not solution_root.is_dir():
-            raise SystemExit(f"solution path '{solution_root}' exists and is not a directory")
+        is_catalog = _validate_solution_destination(solution_root, engine_root)
 
         manifest_path = solution_root / SOLUTION_MANIFEST_NAME
-        existing_manifest = _load_existing_manifest(manifest_path) if solution_root.exists() else {}
-        manifest = _build_manifest(args, solution_root, engine_root, existing_manifest)
+        existing_manifest = _load_existing_manifest(manifest_path, is_catalog) if solution_root.exists() else {}
+        manifest = _build_manifest(args, solution_root, engine_root, existing_manifest, is_catalog)
 
-        if not args.configure_preset:
+        if not is_catalog and not args.configure_preset:
             if args.platform not in ("windows", "linux"):
                 raise SystemExit(f"unsupported solution platform '{args.platform}'; external presets support windows and linux")
             requested_domain = args.domain or DEFAULT_DOMAIN
             if requested_domain not in GENERATED_PRESET_DOMAINS:
                 raise SystemExit(f"unsupported solution domain '{requested_domain}'; external presets support full and namesym")
 
+        configure_root = engine_root if is_catalog else solution_root
         solution_args = argparse.Namespace(**vars(args))
-        solution_args.repo_root = solution_root
+        solution_args.repo_root = configure_root
         settings = CmakeSettings.resolve_launch_settings(solution_args, DEFAULT_DOMAIN)
         _check_safe_cmake_text(settings.build_dir.as_posix(), "build directory")
 
-        project_root = solution_root / manifest.project_dir
+        if is_catalog:
+            project_root = solution_root
+        else:
+            assert manifest.project_dir is not None
+            project_root = solution_root / manifest.project_dir
         is_update = bool(existing_manifest) or (project_root / "assets" / "project.nwb").is_file()
-        planned_writes = _plan_solution_files(solution_root, manifest, is_update)
+        planned_writes = _plan_solution_files(solution_root, manifest, is_update, is_catalog)
         managed_cmake_changed = any(
             item.action != "unchanged" and item.path.name in ("CMakeLists.txt", "CMakePresets.json")
             for item in planned_writes
         )
 
         required_defines: Dict[str, str] = {}
-        if SOLUTION_CMAKE_ENGINE_DIR_VAR not in user_defines:
+        if is_catalog:
+            if SOLUTION_CMAKE_COOLSTUFF_VAR not in user_defines:
+                required_defines[SOLUTION_CMAKE_COOLSTUFF_VAR] = "ON"
+        elif SOLUTION_CMAKE_ENGINE_DIR_VAR not in user_defines:
             required_defines[SOLUTION_CMAKE_ENGINE_DIR_VAR] = engine_root.as_posix()
 
         build_dir_was_configured = (settings.build_dir / "CMakeCache.txt").exists()
@@ -1211,5 +1392,5 @@ class SolutionController:
         env = BuildController.build_environment(args)
         merged_defines = CmakeSettings.merged_required_defines(user_defines, required_defines)
         command = CmakeSettings.configure_command(settings, build_dir_was_configured, merged_defines)
-        CmakeSettings.run_checked(command, solution_root, env, args.dry_run)
+        CmakeSettings.run_checked(command, configure_root, env, args.dry_run)
         return 0

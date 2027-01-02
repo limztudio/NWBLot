@@ -22,6 +22,7 @@ Create a folder named `fs_<name>` under `CoolStuff/<project>/` or `impl/`. Put a
 default-constructible `IFilesystem` implementation in `filesystem.adhd`. The next normal build
 discovers the package, generates its gatherer registration and links it into `asset_gatherer`.
 Adding or removing packages requires no CMake edits or separate executable.
+External standalone solutions register their `<project-dir>` via `NWB_EXTERNAL_FILESYSTEM_PROJECT_DIRS`, discovering `<project-dir>/fs_<name>/` packages the same way as `CoolStuff/<project>/fs_<name>/`.
 
 | Source path | Class | `--filesystem` name |
 | --- | --- | --- |

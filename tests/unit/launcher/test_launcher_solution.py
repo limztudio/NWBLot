@@ -34,6 +34,7 @@ from launcher.cli import LauncherCli
 from launcher.cmake_file_api import CmakeFileApi
 from launcher.cmake_settings import CmakeSettings
 from launcher.constants import SOLUTION_MANIFEST_NAME
+from launcher.discovery import LauncherDiscovery
 from launcher.host import HostProbe
 
 LIT_SOLUTION = "solution"
@@ -103,8 +104,10 @@ class LauncherSolutionTests(LauncherTestCase):
         existing_file = self.temp_root / "regular_file"
         existing_file.write_text("occupied", encoding=LIT_UTF_8)
         nested_inside_engine = self.engine_root / "NestedSolution"
+        coolstuff_root = self.engine_root / LIT_COOLSTUFF
+        coolstuff_project = coolstuff_root / "ProjectG"
 
-        for bad_dest in (self.engine_root, nested_inside_engine, existing_file):
+        for bad_dest in (self.engine_root, nested_inside_engine, existing_file, coolstuff_project):
             with self.subTest(destination=bad_dest):
                 with self.assertRaises(SystemExit):
                     LauncherCli.main([LIT_SOLUTION, str(bad_dest), *self.base_arguments])
@@ -112,7 +115,65 @@ class LauncherSolutionTests(LauncherTestCase):
                 self.process.assert_not_called()
                 self.popen.assert_not_called()
         self.assertFalse(nested_inside_engine.exists())
+        self.assertFalse(coolstuff_project.exists())
         self.assertEqual("occupied", existing_file.read_text(encoding=LIT_UTF_8))
+
+        coolstuff_root.mkdir(parents=True, exist_ok=True)
+        (coolstuff_root / LIT_LAUNCH_PY).write_text("", encoding=LIT_UTF_8)
+        testbed_root = coolstuff_root / "Testbed"
+        testbed_root.mkdir(parents=True, exist_ok=True)
+        (testbed_root / "CMakeLists.txt").write_text("add_executable(testbed)\n", encoding=LIT_UTF_8)
+        (testbed_root / LIT_LAUNCH_PY).write_text("", encoding=LIT_UTF_8)
+        manual_coolstuff = coolstuff_root / "ManualProject"
+        manual_coolstuff.mkdir(parents=True, exist_ok=True)
+        (manual_coolstuff / "CMakeLists.txt").write_text("add_executable(manual_project)\n", encoding=LIT_UTF_8)
+        unmanaged_external = self.temp_root / "UnmanagedExternal"
+        unmanaged_external.mkdir(parents=True, exist_ok=True)
+        (unmanaged_external / "CMakeLists.txt").write_text("project(Manual)\n", encoding=LIT_UTF_8)
+        tests_root = self.engine_root / "tests"
+        (tests_root / "smoke").mkdir(parents=True, exist_ok=True)
+        (tests_root / LIT_LAUNCH_PY).write_text("", encoding=LIT_UTF_8)
+        (tests_root / "smoke" / LIT_LAUNCH_PY).write_text("", encoding=LIT_UTF_8)
+
+        preexisting_unmanaged = {
+            testbed_root,
+            coolstuff_root / "testbed",
+            manual_coolstuff,
+            unmanaged_external,
+        }
+        forbidden_destinations = (
+            coolstuff_root,
+            testbed_root,
+            coolstuff_root / "testbed",
+            manual_coolstuff,
+            unmanaged_external,
+            coolstuff_root / "Group" / "ProjectG",
+            coolstuff_root / "__cmake",
+            coolstuff_root / "build",
+            coolstuff_root / "Bad Name!",
+            coolstuff_root / "smoke",
+        )
+        for bad_dest in forbidden_destinations:
+            with self.subTest(forbidden_destination=bad_dest):
+                with self.assertRaises(SystemExit):
+                    LauncherCli.main([LIT_SOLUTION, str(bad_dest), *self.base_arguments])
+                self.query.assert_not_called()
+                self.process.assert_not_called()
+                self.popen.assert_not_called()
+                if bad_dest != coolstuff_root and bad_dest not in preexisting_unmanaged:
+                    self.assertFalse(bad_dest.exists())
+                if bad_dest in preexisting_unmanaged:
+                    self.assertFalse((bad_dest / SOLUTION_MANIFEST_NAME).exists())
+
+        self.assertEqual("add_executable(testbed)\n", (testbed_root / "CMakeLists.txt").read_text(encoding=LIT_UTF_8))
+        self.assertEqual("add_executable(manual_project)\n", (manual_coolstuff / "CMakeLists.txt").read_text(encoding=LIT_UTF_8))
+        self.assertEqual("project(Manual)\n", (unmanaged_external / "CMakeLists.txt").read_text(encoding=LIT_UTF_8))
+
+        for bad_project_dir in ("nested", "."):
+            with self.subTest(bad_project_dir=bad_project_dir):
+                with self.assertRaisesRegex(SystemExit, "flat layout"):
+                    LauncherCli.main([LIT_SOLUTION, str(coolstuff_project), "--project-dir", bad_project_dir, *self.base_arguments])
+                self.assertFalse(coolstuff_project.exists())
 
         invalid_engine = self.temp_root / "broken_engine"
         invalid_engine.mkdir()
@@ -226,7 +287,14 @@ class LauncherSolutionTests(LauncherTestCase):
             "mesh",
             "physics",
         ]))
-        self.assertIn(new_engine.as_posix(), root_cmake.read_text(encoding=LIT_UTF_8))
+        root_cmake_text = root_cmake.read_text(encoding=LIT_UTF_8)
+        updated_manifest = json.loads(manifest_path.read_text(encoding=LIT_UTF_8))
+        updated_presets = json.loads(presets_json.read_text(encoding=LIT_UTF_8))
+        windows_base = next(item for item in updated_presets["configurePresets"] if item["name"] == "windows-clang-base")
+        self.assertIn("${CMAKE_CURRENT_LIST_DIR}/../engine_v2", root_cmake_text)
+        self.assertNotIn(new_engine.as_posix(), root_cmake_text)
+        self.assertEqual("../engine_v2", updated_manifest["engine_dir"])
+        self.assertEqual("${sourceDir}/../engine_v2/configuration/toolchains/windows-clang.cmake", windows_base["toolchainFile"])
         project_cmake_text = project_cmake.read_text(encoding=LIT_UTF_8)
         self.assertIn("nwb_subsystem_physics", project_cmake_text)
         self.assertIn("nwb_ecs_physics", project_cmake_text)
@@ -266,11 +334,15 @@ class LauncherSolutionTests(LauncherTestCase):
             LIT_ARCH,
             LIT_X64,
         ]))
+        sub_manifest = json.loads((submodule_solution / SOLUTION_MANIFEST_NAME).read_text(encoding=LIT_UTF_8))
         sub_root_cmake = (submodule_solution / "CMakeLists.txt").read_text(encoding=LIT_UTF_8)
         sub_presets = json.loads((submodule_solution / "CMakePresets.json").read_text(encoding=LIT_UTF_8))
+        sub_launch = (submodule_solution / LIT_LAUNCH_PY).read_text(encoding=LIT_UTF_8)
+        self.assertEqual("deps/NWBLot", sub_manifest["engine_dir"])
         self.assertIn("${CMAKE_CURRENT_LIST_DIR}/deps/NWBLot", sub_root_cmake)
         windows_base = next(item for item in sub_presets["configurePresets"] if item["name"] == "windows-clang-base")
         self.assertEqual("${sourceDir}/deps/NWBLot/configuration/toolchains/windows-clang.cmake", windows_base["toolchainFile"])
+        self.assertIn('(SOLUTION_ROOT / "deps/NWBLot").resolve()', sub_launch)
 
         external_solution = self.temp_root / "ExternalSolution"
         self.process.reset_mock()
@@ -279,24 +351,166 @@ class LauncherSolutionTests(LauncherTestCase):
             str(external_solution),
             *self.base_arguments,
         ]))
+        ext_manifest = json.loads((external_solution / SOLUTION_MANIFEST_NAME).read_text(encoding=LIT_UTF_8))
         ext_root_cmake = (external_solution / "CMakeLists.txt").read_text(encoding=LIT_UTF_8)
-        self.assertIn(self.engine_root.as_posix(), ext_root_cmake)
+        ext_presets = json.loads((external_solution / "CMakePresets.json").read_text(encoding=LIT_UTF_8))
+        ext_launch = (external_solution / LIT_LAUNCH_PY).read_text(encoding=LIT_UTF_8)
+        ext_windows_base = next(item for item in ext_presets["configurePresets"] if item["name"] == "windows-clang-base")
+        self.assertEqual("../engine", ext_manifest["engine_dir"])
+        self.assertIn("${CMAKE_CURRENT_LIST_DIR}/../engine", ext_root_cmake)
+        self.assertNotIn(self.engine_root.as_posix(), ext_root_cmake)
+        self.assertEqual("${sourceDir}/../engine/configuration/toolchains/windows-clang.cmake", ext_windows_base["toolchainFile"])
+        self.assertIn('(SOLUTION_ROOT / "../engine").resolve()', ext_launch)
+        self.assertNotIn(self.engine_root.as_posix(), ext_launch)
         cmd = self.process.call_args.args[0]
         self.assertIn(f"-DNWB_ENGINE_DIR={self.engine_root.as_posix()}", cmd)
 
-        with self.assertRaisesRegex(SystemExit, "overlaps engine directory"):
-            LauncherCli.main([
+        cross_drive_solution = self.temp_root / "CrossDriveSolution"
+        self.process.reset_mock()
+        with mock.patch("launcher.solution.os.path.relpath", side_effect=ValueError("different mount")):
+            self.assertEqual(0, LauncherCli.main([
                 LIT_SOLUTION,
-                str(submodule_solution),
-                LIT_REPO_ROOT,
-                str(submodule_engine),
-                "--project-dir",
-                "deps",
-                LIT_PLATFORM,
-                LIT_WINDOWS,
-                LIT_ARCH,
-                LIT_X64,
+                str(cross_drive_solution),
+                *self.base_arguments,
+            ]))
+        cross_manifest = json.loads((cross_drive_solution / SOLUTION_MANIFEST_NAME).read_text(encoding=LIT_UTF_8))
+        cross_root_cmake = (cross_drive_solution / "CMakeLists.txt").read_text(encoding=LIT_UTF_8)
+        cross_presets = json.loads((cross_drive_solution / "CMakePresets.json").read_text(encoding=LIT_UTF_8))
+        cross_launch = (cross_drive_solution / LIT_LAUNCH_PY).read_text(encoding=LIT_UTF_8)
+        cross_windows_base = next(item for item in cross_presets["configurePresets"] if item["name"] == "windows-clang-base")
+        self.assertEqual(self.engine_root.as_posix(), cross_manifest["engine_dir"])
+        self.assertIn(f'set(NWB_ENGINE_DIR "{self.engine_root.as_posix()}" CACHE PATH', cross_root_cmake)
+        self.assertEqual(f"{self.engine_root.as_posix()}/configuration/toolchains/windows-clang.cmake", cross_windows_base["toolchainFile"])
+        self.assertIn(f'Path("{self.engine_root.as_posix()}")', cross_launch)
+
+        for overlapping_dir in ("deps", "deps/NWBLot/nested"):
+            with self.subTest(overlapping_dir=overlapping_dir), self.assertRaisesRegex(SystemExit, "overlaps engine directory"):
+                LauncherCli.main([
+                    LIT_SOLUTION,
+                    str(submodule_solution),
+                    LIT_REPO_ROOT,
+                    str(submodule_engine),
+                    "--project-dir",
+                    overlapping_dir,
+                    LIT_PLATFORM,
+                    LIT_WINDOWS,
+                    LIT_ARCH,
+                    LIT_X64,
+                ])
+
+    def test_coolstuff_catalog_project_layout_relative_paths_and_launch_py_binding(self):
+        coolstuff_root = self.engine_root / LIT_COOLSTUFF
+        coolstuff_root.mkdir(parents=True, exist_ok=True)
+        (coolstuff_root / LIT_LAUNCH_PY).write_text("", encoding=LIT_UTF_8)
+
+        destination = coolstuff_root / "ProjectG"
+        self.process.reset_mock()
+        self.assertEqual(0, LauncherCli.main([LIT_SOLUTION, str(destination), *self.base_arguments]))
+
+        manifest_path = destination / SOLUTION_MANIFEST_NAME
+        project_cmake = destination / "CMakeLists.txt"
+        launch_py = destination / LIT_LAUNCH_PY
+        project_nwb = destination / "assets" / "project.nwb"
+        scene_nwb = destination / "assets" / "scenes" / "main.nwb"
+        surface_adhd = destination / "shaders" / "surface.adhd"
+        lambert_bxdf = destination / "shaders" / "lambert_bxdf.adhd"
+        subsystem_adhd = destination / "subsystems" / "project_g_subsystem.adhd"
+
+        self.assertTrue(manifest_path.is_file())
+        self.assertTrue(project_cmake.is_file())
+        self.assertTrue(launch_py.is_file())
+        self.assertTrue(project_nwb.is_file())
+        self.assertTrue(scene_nwb.is_file())
+        self.assertTrue(surface_adhd.is_file())
+        self.assertTrue(lambert_bxdf.is_file())
+        self.assertTrue(subsystem_adhd.is_file())
+        self.assertFalse((destination / "CMakePresets.json").exists())
+        self.assertFalse((destination / ".gitignore").exists())
+        self.assertFalse((destination / "project").exists())
+
+        manifest = json.loads(manifest_path.read_text(encoding=LIT_UTF_8))
+        self.assertEqual("ProjectG", manifest["name"])
+        self.assertEqual("project_g", manifest["target"])
+        self.assertEqual("NWB::Projects::ProjectG", manifest["namespace"])
+        self.assertEqual("../..", manifest["engine_dir"])
+        self.assertNotIn("project_dir", manifest)
+
+        cmake_text = project_cmake.read_text(encoding=LIT_UTF_8)
+        self.assertIn('set(_nwb_project_runtime_root "${NWB_OUTPUT_ROOT}/$<CONFIG>/project_g")', cmake_text)
+        self.assertIn('"RUNTIME_OUTPUT_DIRECTORY_${_nwb_cfg_upper}" "${NWB_OUTPUT_ROOT}/${_nwb_cfg}/project_g"', cmake_text)
+        self.assertIn("$<TARGET_RUNTIME_DLLS:project_g>", cmake_text)
+        self.assertIn('--output "${_nwb_project_runtime_root}/res"', cmake_text)
+
+        launch_text = launch_py.read_text(encoding=LIT_UTF_8)
+        self.assertIn('(PROJECT_ROOT / "../..").resolve()', launch_text)
+        for generated_file in (manifest_path, project_cmake, launch_py, project_nwb, scene_nwb, surface_adhd, subsystem_adhd):
+            self.assertNotIn(self.engine_root.as_posix(), generated_file.read_text(encoding=LIT_UTF_8))
+
+        self.process.assert_called_once()
+        configure_call = self.process.call_args
+        self.assertEqual(self.engine_root, configure_call.kwargs["cwd"])
+        self.assertIn("-DNWB_BUILD_COOLSTUFF_PROJECTS=ON", configure_call.args[0])
+        self.assertFalse(any(arg.startswith("-DNWB_ENGINE_DIR=") for arg in configure_call.args[0]))
+
+        direct = LauncherDiscovery.discover_directory_launchers(Path(LIT_COOLSTUFF), self.engine_root)
+        repo = LauncherDiscovery.discover_repo_launchers(self.engine_root)
+        self.assertIn("projectg", direct)
+        self.assertIn("projectg", repo)
+        self.assertEqual(Path(LIT_COOLSTUFF) / "ProjectG" / LIT_LAUNCH_PY, direct["projectg"].script)
+        self.assertEqual(Path(LIT_COOLSTUFF) / "ProjectG" / LIT_LAUNCH_PY, repo["projectg"].script)
+        self.assertEqual((Path(LIT_COOLSTUFF) / LIT_LAUNCH_PY,), repo["projectg"].route)
+
+        launch_module = self.load_launch_module(launch_py)
+        resolved_dest = str(destination.resolve())
+        self.assertEqual(self.engine_root, launch_module.ENGINE_ROOT)
+        with mock.patch.object(LauncherCli, "main", return_value=0) as cli_main:
+            self.assertEqual(0, launch_module.main(["--config", "dbg", "--build-only"]))
+            cli_main.assert_called_once_with([
+                "run",
+                "project_g",
+                "--config",
+                "dbg",
+                "--build-only",
             ])
+
+            cli_main.reset_mock()
+            self.assertEqual(0, launch_module.main(["update", "--subsystems", "renderer", "mesh", "ui"]))
+            cli_main.assert_called_once_with([
+                "solution",
+                resolved_dest,
+                "--repo-root",
+                str(self.engine_root),
+                "--subsystems",
+                "renderer",
+                "mesh",
+                "ui",
+            ])
+
+        project_nwb.write_text('project asset;\r\nasset.window_title = "Catalog Custom Title";\r\n', encoding=LIT_UTF_8)
+        lambert_bxdf.unlink()
+        self.process.reset_mock()
+        self.assertEqual(0, LauncherCli.main([
+            LIT_SOLUTION,
+            str(destination),
+            *self.base_arguments,
+            "--subsystems",
+            "renderer",
+            "mesh",
+            "physics",
+        ]))
+        self.assertIn("nwb_subsystem_physics", project_cmake.read_text(encoding=LIT_UTF_8))
+        self.assertIn("Catalog Custom Title", project_nwb.read_text(encoding=LIT_UTF_8))
+        self.assertFalse(lambert_bxdf.exists())
+
+        saved_manifest = manifest_path.read_bytes()
+        manifest_with_project_dir = dict(json.loads(saved_manifest.decode(LIT_UTF_8)))
+        manifest_with_project_dir["project_dir"] = "."
+        manifest_path.write_text(json.dumps(manifest_with_project_dir, indent=2) + "\n", encoding=LIT_UTF_8)
+        self.process.reset_mock()
+        with self.assertRaisesRegex(SystemExit, "unknown keys project_dir"):
+            LauncherCli.main([LIT_SOLUTION, str(destination), *self.base_arguments])
+        self.process.assert_not_called()
+        manifest_path.write_bytes(saved_manifest)
 
     def test_configure_never_skips_and_configure_failure_propagates_exit_code(self):
         destination = self.temp_root / "ConfigureControlApp"

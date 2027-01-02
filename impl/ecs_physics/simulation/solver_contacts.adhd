@@ -488,7 +488,7 @@ u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, const usize r
 void CollectActiveAwakeJointIds(const PhysicsWorld world, mut Vector<u32> visitStamps, mut u32 visitStamp, mut Vector<u32> outJointIds){
     outJointIds.clear();
     const Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
-    if(awakeSims.empty() || world.m_joints.empty())
+    if(awakeSims.empty() || world.activeJointCount() == 0u)
         return;
 
     const u32 stamp = NextPhysicsStamp(visitStamps, visitStamp, world.m_joints.size());
@@ -653,10 +653,10 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     mut Vector<u32> pruneContactIds = world.m_cpuScratch.pruneContactIds;
     activeContactIds.clear();
     pruneContactIds.clear();
-    const Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+    const usize awakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     const usize contactCount = world.m_contacts.size();
     const b8 allowStaticStaticSensors = world.m_def.enableStaticStaticSensorEvents;
-    if(contactCount == 0u || (awakeSims.empty() && !allowStaticStaticSensors))
+    if(world.m_pairContactMap.empty() || (awakeCount == 0u && !allowStaticStaticSensors))
         return;
 
     const VectorSingle gravity = VectorSingle(world.m_def.gravity);
@@ -671,7 +671,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
         world.clearAllExtraManifolds();
 
     const b8 parEnabled = IsPhysicsCpuParallelEnabled(world);
-    if(parEnabled && !hasCustomFilter && !hasTriFilter && !hasMatCombine && !hasPreSolve && contactCount >= 128u && contactCount <= awakeSims.size() * 16u){
+    if(parEnabled && !hasCustomFilter && !hasTriFilter && !hasMatCombine && !hasPreSolve && contactCount >= 128u && contactCount <= awakeCount * 16u){
         mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
         collectFlags.resize(contactCount);
         mut Vector<u32> evaluatedExtraSlots = world.m_cpuScratch.evaluatedExtraSlots;
@@ -817,7 +817,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
         }
         return;
     }
-    if(!parEnabled && !hasCustomFilter && !hasPreSolve && contactCount <= awakeSims.size() * 16u){
+    if(!parEnabled && !hasCustomFilter && !hasPreSolve && contactCount <= awakeCount * 16u){
         mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
         collectFlags.resize(contactCount);
         mut Vector<u32> txContactIds = world.m_cpuScratch.parContactTxIds;
@@ -899,9 +899,9 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
         return;
     }
 
-    activeContactIds.reserve(awakeSims.size() * 4u);
+    activeContactIds.reserve(Min(contactCount, awakeCount * 4u));
     b8 collectDone = false;
-    if(parEnabled && !hasCustomFilter && contactCount >= 128u && contactCount <= awakeSims.size() * 16u){
+    if(parEnabled && !hasCustomFilter && contactCount >= 128u && contactCount <= awakeCount * 16u){
         mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
         collectFlags.resize(contactCount);
         const borrow PhysicsWorld worldRef = world;
@@ -948,8 +948,18 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     if(!collectDone){
         const u32 visitStamp = NextPhysicsStamp(world.m_cpuScratch.contactVisitStamps, world.m_cpuScratch.contactVisitStamp, contactCount);
         mut Vector<u32> contactVisitStamps = world.m_cpuScratch.contactVisitStamps;
-        for(usize bi = 0u; bi < awakeSims.size(); ++bi){
-            const u32 awakeBodyId = awakeSims[bi].bodyId;
+        Vector<u32> filteredBodyIds;
+        if(hasCustomFilter){
+            filteredBodyIds.reserve(awakeCount);
+            for(const BodySim sim : world.m_solverSets[s_AwakeSetIndex].sims)
+                filteredBodyIds.push_back(sim.bodyId);
+        }
+        for(usize bi = 0u; bi < awakeCount; ++bi){
+            u32 awakeBodyId = s_NullIndex;
+            if(hasCustomFilter)
+                awakeBodyId = filteredBodyIds[bi];
+            else
+                awakeBodyId = world.m_solverSets[s_AwakeSetIndex].sims[bi].bodyId;
             if(!world.m_bodies[awakeBodyId].alive)
                 continue;
             u32 cKey = world.m_bodies[awakeBodyId].headContactKey;

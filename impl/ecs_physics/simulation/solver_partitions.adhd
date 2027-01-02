@@ -509,7 +509,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     dynAwakeIndices.reserve(bodyCount);
 
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-    const Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
+    const Span<BodyState> statesView = Span<BodyState>(world.m_solverSets[s_AwakeSetIndex].states);
     for(usize i = 0u; i < bodyCount; ++i){
         const u32 awakeIdx = awakeIndices[i];
         if(awakeIdx >= totalAwake)
@@ -527,7 +527,7 @@ b8 TrySolvePartitionComponentsParallelCpu(
     if(dynCount < 2u)
         return false;
 
-    const Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Span<BodySim> simsView = Span<BodySim>(world.m_solverSets[s_AwakeSetIndex].sims);
     b8 canTryIslandFastPath = (bodyCount == totalAwake && awakeIslandCount >= 2u);
     mut Vector<u64> crossIslandEdges = world.m_cpuScratch.parCrossIslandEdges;
     crossIslandEdges.clear();

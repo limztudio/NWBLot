@@ -316,7 +316,7 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
     const Vector<u32> awakeIslands = world.m_solverSets[s_AwakeSetIndex].islands;
     for(usize i = 0u; i < awakeIslands.size(); ++i){
         const u32 islandId = awakeIslands[i];
-        const Island island = world.m_islands[islandId];
+        const borrow Island island = world.m_islands[islandId];
         if(!island.alive || island.bodies.empty())
             continue;
 
@@ -337,7 +337,7 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
 
     for(usize i = 0u; i < islandsToSleep.size(); ++i){
         const u32 islandId = islandsToSleep[i];
-        const Island island = world.m_islands[islandId];
+        const borrow Island island = world.m_islands[islandId];
         for(usize bi = 0u; bi < island.bodies.size(); ++bi){
             const u32 bId = island.bodies[bi];
             const Body body = world.m_bodies[bId];

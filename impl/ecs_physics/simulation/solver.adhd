@@ -26,11 +26,11 @@ void ClearAwakeLastStepGpuSolvedFlags(mut PhysicsWorld world){
 }
 
 void MarkAwakeDynamicLastStepGpuSolvedFlags(mut PhysicsWorld world){
-    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
+    const Span<BodySim> awakeSims = Span<BodySim>(world.m_solverSets[s_AwakeSetIndex].sims);
     const u32 setBit = cast<u32>(BodyFlags::LastStepGpuSolved);
     const usize bodyCount = world.m_bodies.size();
-    for(usize i = 0u; i < awakeSet.sims.size(); ++i){
-        const u32 bId = awakeSet.sims[i].bodyId;
+    for(const BodySim sim : awakeSims){
+        const u32 bId = sim.bodyId;
         if(cast<usize>(bId) < bodyCount && world.m_bodies[bId].type == BodyType::Dynamic)
             world.m_bodies[bId].flags |= setBit;
     }

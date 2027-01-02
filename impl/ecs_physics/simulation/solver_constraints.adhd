@@ -188,7 +188,7 @@ void StoreExtraConstraintsToWorld(const Span<ContactConstraint> extraConstraints
 
 void StoreSolvedPartitionImpulsesAndEventsCpu(const Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints, const f32 invH, mut PhysicsWorld world, mut Vector<JointConstraint> jointConstraints, mut Vector<u32> outBrokenJointIds){
     if(!world.m_cpuScratch.parImpulsesStored){
-        const Vector<JointConstraintStepCache> jCaches = world.m_cpuScratch.jointConstraintCaches;
+        const Span<JointConstraintStepCache> jCaches = Span<JointConstraintStepCache>(world.m_cpuScratch.jointConstraintCaches);
         for(usize ji = 0u; ji < jointConstraints.size(); ++ji){
             mut JointConstraint jc = jointConstraints[ji];
             mut Joint joint = world.m_joints[jc.jointId];
@@ -219,7 +219,7 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(const Array<Vector<ContactConstrai
 
     if(world.m_breakableJointCount > 0u){
         for(usize b = 0u; b < usedBuckets; ++b){
-            const Vector<u32> bJoints = world.m_cpuScratch.parBucketScratch[b].brokenJointSlotIndices;
+            const Span<u32> bJoints = Span<u32>(world.m_cpuScratch.parBucketScratch[b].brokenJointSlotIndices);
             for(usize k = 0u; k < bJoints.size(); ++k){
                 const u32 ji = bJoints[k];
                 const JointConstraint jc = jointConstraints[ji];
@@ -231,7 +231,7 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(const Array<Vector<ContactConstrai
 
     if(world.m_hitEventShapeCount > 0u){
         for(usize b = 0u; b < usedBuckets; ++b){
-            const Vector<CpuContactSlotRef> hSlots = world.m_cpuScratch.parBucketScratch[b].hitSlots;
+            const Span<CpuContactSlotRef> hSlots = Span<CpuContactSlotRef>(world.m_cpuScratch.parBucketScratch[b].hitSlots);
             for(usize k = 0u; k < hSlots.size(); ++k){
                 const CpuContactSlotRef slot = hSlots[k];
                 const ContactConstraint cc = colorConstraints[slot.color][slot.index];

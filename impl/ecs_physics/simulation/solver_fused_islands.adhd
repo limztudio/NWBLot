@@ -298,7 +298,7 @@ b8 ResolveFusedIslandEdgeLocation(const PhysicsWorld world, const Span<u32> awak
 b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJointIds, mut b8 outHandled, const f32 dt, const u32 subStepCount){
     outHandled = false;
     const usize totalAwake = world.m_solverSets[s_AwakeSetIndex].states.size();
-    const Vector<u32> awakeIslIds = world.m_solverSets[s_AwakeSetIndex].islands;
+    const Span<u32> awakeIslIds = Span<u32>(world.m_solverSets[s_AwakeSetIndex].islands);
     const usize awakeIslandCount = awakeIslIds.size();
     if(totalAwake == 0u || dt <= 0.0f || subStepCount == 0u || awakeIslandCount == 0u)
         return true;
@@ -333,8 +333,8 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJoin
     }
 
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-    const Vector<BodyState> statesView = world.m_solverSets[s_AwakeSetIndex].states;
-    const Vector<BodySim> simsView = world.m_solverSets[s_AwakeSetIndex].sims;
+    const Span<BodyState> statesView = Span<BodyState>(world.m_solverSets[s_AwakeSetIndex].states);
+    const Span<BodySim> simsView = Span<BodySim>(world.m_solverSets[s_AwakeSetIndex].sims);
 
     mut Vector<u32> awakeBodyIslLoc = world.m_cpuScratch.parAwakeToLocal;
     awakeBodyIslLoc.clear();
@@ -345,7 +345,7 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJoin
     kinAwakeIndices.clear();
     dynAwakeIndices.reserve(totalAwake);
 
-    const b8 checkJoints = !world.m_joints.empty();
+    const b8 checkJoints = world.activeJointCount() != 0u;
     u32 jointStamp = 0u;
     mut Vector<u32> visitStamps = world.m_cpuScratch.jointVisitStamps;
     mut Vector<u32> activeJointIds = world.m_cpuScratch.activeJointIds;
@@ -416,7 +416,7 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJoin
     const u32 cAliveBit = cast<u32>(ContactFlags::Alive);
     const u32 cSensorBit = cast<u32>(ContactFlags::Sensor);
     for(usize c = 0u; c < s_GraphColorCount; ++c){
-        const Vector<u32> cIds = world.m_graph.colors[c].contactIds;
+        const Span<u32> cIds = Span<u32>(world.m_graph.colors[c].contactIds);
         for(usize idx = 0u; idx < cIds.size(); ++idx){
             const u32 cId = cIds[idx];
             const Contact contact = world.m_contacts[cId];
@@ -802,7 +802,7 @@ b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJoin
     const usize prevBreakCount = world.m_jointBreakEvents.size();
     const usize prevBrokenCount = outBrokenJointIds.size();
     for(usize b = 0u; b < usedBuckets; ++b){
-        const CpuBucketSolverScratch bs = world.m_cpuScratch.parBucketScratch[b];
+        const borrow CpuBucketSolverScratch bs = world.m_cpuScratch.parBucketScratch[b];
         for(usize k = 0u; k < bs.hitEvents.size(); ++k)
             world.m_contactHitEvents.push_back(bs.hitEvents[k]);
         for(usize k = 0u; k < bs.breakEvents.size(); ++k)

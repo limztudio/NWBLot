@@ -322,11 +322,11 @@ b8 NwbPhysicsSolveContactBlockLcp4(
 }
 
 f32 NwbPhysicsStepContactNormalPoint(const f32 vn, const f32 bias, const f32 normalMass, const f32 massScale, const f32 impulseScale, const f32 maxNormalImpulse, mut f32 ioNormalImpulse){
-    const f32 oldImpulse = ioNormalImpulse;
-    const f32 impulse = -normalMass * massScale * (vn + bias) - impulseScale * oldImpulse;
-    const f32 newImpulse = Clamp(oldImpulse + impulse, 0.0f, maxNormalImpulse);
-    ioNormalImpulse = newImpulse;
-    return newImpulse - oldImpulse;
+    const VectorSingle previous(ioNormalImpulse);
+    const VectorSingle impulse = -VectorSingle(normalMass) * massScale * (VectorSingle(vn) + bias) - previous * impulseScale;
+    const VectorSingle next = Min(VectorSingle(maxNormalImpulse), Max(previous + impulse, VectorSingle(0.0f)));
+    ioNormalImpulse = next.x;
+    return (next - previous).x;
 }
 
 VectorSingle NwbPhysicsStepContactFriction2D(
@@ -359,12 +359,11 @@ VectorSingle NwbPhysicsStepContactFriction2D(
     if(hasB)
         velB = vB + Cross(wB.xyz, rB.xyz);
     const VectorSingle dv = velB - velA;
-    const f32 vt1 = Dot(dv.xyz, t1.xyz) - tangentVelocity1;
-    const f32 vt2 = Dot(dv.xyz, t2.xyz) - tangentVelocity2;
-
-    const f32 deltaFx = -(m00 * vt1 + m01 * vt2);
-    const f32 deltaFy = -(m01 * vt1 + m11 * vt2);
-    VectorSingle newF = VectorSingle(ioFrictionImpulse.x + deltaFx, ioFrictionImpulse.y + deltaFy, 0.0f, 0.0f);
+    const VectorSingle tangentSpeed = VectorSingle(Dot(dv.xyz, t1.xyz), Dot(dv.xyz, t2.xyz), 0.0f, 0.0f) - VectorSingle(tangentVelocity1, tangentVelocity2, 0.0f, 0.0f);
+    if(All(VectorSingle(tangentSpeed.xy, ioFrictionImpulse.xy) == VectorSingle(0.0f)))
+        return VectorSingle(0.0f);
+    const VectorSingle delta = -(VectorSingle(m00, m01, 0.0f, 0.0f) * tangentSpeed.x + VectorSingle(m01, m11, 0.0f, 0.0f) * tangentSpeed.y);
+    VectorSingle newF = VectorSingle(ioFrictionImpulse.xy, 0.0f, 0.0f) + delta;
     NwbPhysicsClampAnisoFrictionImpulse(frictionScale1, frictionScale2, friction, staticFriction, normalImpulse, newF);
 
     const VectorSingle applied = newF - ioFrictionImpulse;
@@ -378,14 +377,13 @@ f32 NwbPhysicsStepContactTwist(const VectorSingle wA, const VectorSingle wB, con
     const f32 posNormal = Max(totalNormalImpulse, 0.0f);
     const f32 dynF = Max(friction, 0.0f);
     const f32 effF = Max(dynF, staticFriction);
-    const f32 maxDynT = dynF * maxLeverArm * posNormal;
-    const f32 maxStatT = effF * maxLeverArm * posNormal;
+    const VectorSingle limits = VectorSingle(dynF, effF, 0.0f, 0.0f) * maxLeverArm * posNormal;
     const f32 oldT = ioTwistImpulse;
     f32 newT = oldT + deltaT;
-    if(maxStatT <= 0.0f)
+    if(limits.y <= 0.0f)
         newT = 0.0f;
-    else if(Abs(newT) > maxStatT)
-        newT = Clamp(newT, -maxDynT, maxDynT);
+    else if(Abs(newT) > limits.y)
+        newT = Clamp(newT, -limits.x, limits.x);
     ioTwistImpulse = newT;
     return newT - oldT;
 }

@@ -12,13 +12,13 @@ void NwbPhysicsClampAnisoFrictionImpulse(const f32 auxScale1, const f32 auxScale
     const f32 posNormal = Max(normalImpulse, 0.0f);
     if(auxScale1 == 1.0f && auxScale2 == 1.0f && staticFriction <= friction){
         const f32 maxF = Max(friction, 0.0f) * posNormal;
-        const f32 fLenSq = inoutNewF.x * inoutNewF.x + inoutNewF.y * inoutNewF.y;
+        const f32 fLenSq = Dot(inoutNewF.xy, inoutNewF.xy);
         if(maxF <= 0.0f){
             inoutNewF = VectorSingle(0.0f);
         }
         else if(fLenSq > maxF * maxF && fLenSq > 1.0e-18f){
             const f32 invLen = maxF * Rsqrt(fLenSq);
-            inoutNewF = VectorSingle(inoutNewF.x * invLen, inoutNewF.y * invLen, 0.0f, 0.0f);
+            inoutNewF = VectorSingle(inoutNewF.xy, 0.0f, 0.0f) * invLen;
         }
         else{
             inoutNewF = VectorSingle(inoutNewF.xy, 0.0f, 0.0f);

@@ -1138,7 +1138,6 @@ b8 SolveContactNormalBlock(
     const b8 enableSplitImpulse,
     const b8 enableXpbdContacts,
     const f32 xpbdAlpha,
-    const Array<f32, 4u> pointSeps,
     const u32 flagsA,
     const u32 flagsB,
     mut ContactConstraintStepCache cache,
@@ -1163,7 +1162,7 @@ b8 SolveContactNormalBlock(
 
     for(u32 i = 0u; i < pc; ++i){
         const ManifoldConstraintPoint pt = c.points[i];
-        const f32 sep = pointSeps[i];
+        const f32 sep = cache.points[i].normalJacobianAAndSeparation.w;
         oldImpArr[i] = pt.normalImpulse;
         f32 bias = 0.0f;
         f32 massScale = 1.0f;
@@ -1458,56 +1457,40 @@ void SolveContactConstraintCachedWithKinematics(
     if(dynB)
         stepInvMassSum += c.invMassB;
 
-    f32 baseDeltaPosN = 0.0f;
-    b8 hasRotDelta = false;
-    VectorSingle rotDeltaNA(0.0f);
-    VectorSingle rotDeltaNB(0.0f);
     if(!reuseCachedSep){
-        baseDeltaPosN = Dot(VectorSingle(deltaPosB - deltaPosA, 0.0f).xyz, n.xyz);
+        const f32 baseDeltaPosN = Dot(VectorSingle(deltaPosB - deltaPosA, 0.0f).xyz, n.xyz);
         const b8 hasRotDeltaA = hasA && LengthSq(VectorSingle(deltaRotA, 0.0f).xyz) > 1.0e-12f;
         const b8 hasRotDeltaB = hasB && LengthSq(VectorSingle(deltaRotB, 0.0f).xyz) > 1.0e-12f;
-        hasRotDelta = hasRotDeltaA || hasRotDeltaB;
+        VectorSingle rotDeltaNA(0.0f);
+        VectorSingle rotDeltaNB(0.0f);
         if(hasRotDeltaA)
             rotDeltaNA = Vector3InverseRotate(n, deltaRotA) - n;
         if(hasRotDeltaB)
             rotDeltaNB = Vector3InverseRotate(n, deltaRotB) - n;
+        for(u32 i = 0u; i < c.pointCount; ++i){
+            const ManifoldConstraintPoint pt = c.points[i];
+            f32 currentSep = pt.rABaseSep.w + baseDeltaPosN;
+            if(hasRotDeltaA || hasRotDeltaB){
+                const VectorSingle rA = VectorSingle(pt.rABaseSep, 0.0f);
+                const VectorSingle rB = VectorSingle(pt.rBRelVel, 0.0f);
+                currentSep += Dot(rB.xyz, rotDeltaNB.xyz) - Dot(rA.xyz, rotDeltaNA.xyz);
+            }
+            cache.points[i].normalJacobianAAndSeparation.w = currentSep;
+        }
     }
 
     b8 anyApplied = false;
     f32 totalNormalImpulse = 0.0f;
     f32 vnLin = Dot(VectorSingle(vB - vA, 0.0f).xyz, n.xyz);
-
-    Array<f32, 4u> pointSeps;
-    for(u32 i = 0u; i < 4u; ++i)
-        pointSeps[i] = 0.0f;
-    for(u32 i = 0u; i < c.pointCount; ++i){
-        const ManifoldConstraintPoint pt = c.points[i];
-        mut ContactPointStepCache ptCache = cache.points[i];
-        f32 currentSep = 0.0f;
-        if(reuseCachedSep){
-            currentSep = ptCache.normalJacobianAAndSeparation.w;
-        }
-        else{
-            currentSep = pt.rABaseSep.w + baseDeltaPosN;
-            if(hasRotDelta){
-                const VectorSingle rA = VectorSingle(pt.rABaseSep, 0.0f);
-                const VectorSingle rB = VectorSingle(pt.rBRelVel, 0.0f);
-                currentSep += Dot(rB.xyz, rotDeltaNB.xyz) - Dot(rA.xyz, rotDeltaNA.xyz);
-            }
-            ptCache.normalJacobianAAndSeparation.w = currentSep;
-        }
-        pointSeps[i] = currentSep;
-    }
-
     b8 blockSolved = false;
     if(enableBlockSolver && c.pointCount >= 2u && !linLocked)
-        blockSolved = SolveContactNormalBlock(dynA, dynB, stepInvMassSum, n, vnLin, wA, wB, hasA, hasB, useBias, invH, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, pointSeps, flagsA, flagsB, cache, c, vA, wA, vB, wB, totalNormalImpulse, anyApplied);
+        blockSolved = SolveContactNormalBlock(dynA, dynB, stepInvMassSum, n, vnLin, wA, wB, hasA, hasB, useBias, invH, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, flagsA, flagsB, cache, c, vA, wA, vB, wB, totalNormalImpulse, anyApplied);
 
     if(!blockSolved){
         for(u32 i = 0u; i < c.pointCount; ++i){
             mut ManifoldConstraintPoint pt = c.points[i];
             const ContactPointStepCache ptCache = cache.points[i];
-            const f32 currentSep = pointSeps[i];
+            const f32 currentSep = ptCache.normalJacobianAAndSeparation.w;
 
             f32 bias = 0.0f;
             f32 massScale = 1.0f;

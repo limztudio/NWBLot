@@ -30,6 +30,8 @@ enum<u8> Workload{
     Bullets,
     Spheres,
     Boxes,
+    BlockBoxes,
+    Sliding,
     Stacks,
     Joints,
     Rays,
@@ -76,6 +78,7 @@ class PhysicsWorkload{
     public Vector<Aabb3D> bounds;
     public Vector<ShapeId> overlapping;
     public Vector<u32> overlapIds;
+    public b8 reverseSliding = false;
 
 
     private b8 addSensor(const u32 count){
@@ -93,13 +96,16 @@ class PhysicsWorkload{
     }
 
     public b8 prepare(const Scenario spec){
-        const b8 grounded = spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::Stacks;
+        const b8 hulls = spec.mode == Workload::Boxes || spec.mode == Workload::BlockBoxes || spec.mode == Workload::Sliding || spec.mode == Workload::Stacks;
+        const b8 grounded = spec.mode == Workload::Spheres || hulls;
         const b8 oblique = spec.mode == Workload::ObliqueRays || spec.mode == Workload::ObliqueSweeps;
         const b8 sweepQuery = spec.mode == Workload::Sweeps || spec.mode == Workload::ObliqueSweeps;
         const b8 queries = sweepQuery || spec.mode == Workload::Rays || spec.mode == Workload::ObliqueRays || spec.mode == Workload::Closest || spec.mode == Workload::Overlap;
         const b8 sleepingChain = spec.mode == Workload::Field || spec.mode == Workload::Fluid;
         WorldDef settings;
         settings.enableSleep = sleepingChain || spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
+        settings.enableBlockSolver = spec.mode == Workload::BlockBoxes;
+        settings.enablePerPointFriction = spec.mode == Workload::Sliding;
         if(!grounded)
             settings.gravity = f32x4(0.0f);
         if(!this.world.setWorldDef(settings))
@@ -196,7 +202,7 @@ class PhysicsWorkload{
             if(!id.has_value())
                 return false;
             this.ids.push_back(id.value());
-            if(spec.mode == Workload::Boxes || spec.mode == Workload::Stacks){
+            if(hulls){
                 if(!this.world.createHullShape(id.value(), ShapeDef(), box.value()).has_value())
                     return false;
             }
@@ -258,6 +264,16 @@ class PhysicsWorkload{
                 return false;
             StepPhysicsWorld(this.world, 0.0f, 0u);
             return this.world.sensorEndEvents().size() == this.ids.size() && this.world.lastStepStats().contactCount == 0u;
+        }
+        if(mode == Workload::Sliding){
+            VectorSingle velocity(3.0f, 0.0f, 1.0f, 0.0f);
+            if(this.reverseSliding)
+                velocity = -velocity;
+            this.reverseSliding = !this.reverseSliding;
+            for(const BodyId id : this.ids){
+                if(!this.world.setLinearVelocity(id, velocity))
+                    return false;
+            }
         }
         if(mode == Workload::Wake){
             for(const BodyId id : this.ids){
@@ -351,7 +367,7 @@ class PhysicsWorkload{
                     return MakeUnexpected(Failure());
             }
         }
-        if((spec.mode == Workload::Boxes || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
+        if((spec.mode == Workload::Boxes || spec.mode == Workload::BlockBoxes || spec.mode == Workload::Sliding || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
             return MakeUnexpected(Failure());
         if(spec.mode == Workload::Immersed && (this.environment.activeImmersions().size() != spec.bodies || !this.environment.stepSplashEvents.empty()))
             return MakeUnexpected(Failure());
@@ -432,7 +448,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 33u> scenarios = Array<Scenario, 33u>(
+    const Array<Scenario, 35u> scenarios = Array<Scenario, 35u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -449,6 +465,8 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("bullets", Workload::Bullets, 256u, 16u, false),
         Scenario("spheres", Workload::Spheres, 256u, 24u, false),
         Scenario("boxes", Workload::Boxes, 256u, 12u, false),
+        Scenario("blockBoxes", Workload::BlockBoxes, 256u, 12u, false),
+        Scenario("sliding", Workload::Sliding, 256u, 12u, false),
         Scenario("stacks", Workload::Stacks, 256u, 12u, false),
         Scenario("joints", Workload::Joints, 256u, 32u, false),
         Scenario("rays", Workload::Rays, 1024u, 32u, false),
@@ -474,7 +492,7 @@ i32 RunConsole(const ConsoleArguments args){
             if(args.count == 3){
                 const auto count = ParseU64(args.text(2));
                 u32 limit = 8192u;
-                if(spec.mode == Workload::Spheres || spec.mode == Workload::Boxes)
+                if(spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::BlockBoxes || spec.mode == Workload::Sliding)
                     limit = 1024u;
                 if(spec.bodies == 0u || !count.has_value() || count.value() == 0u || count.value() > limit){
                     error("Expected a nonempty physics case with a body count from 1 to {}", limit);

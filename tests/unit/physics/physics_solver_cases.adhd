@@ -1518,6 +1518,64 @@ void VerifyPhysicsEdgeCases_CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChang
     }
 }
 
+void VerifyPhysicsEdgeCases_CachedTwoPointSeparationClipsAndReleasesWarmImpulses(){
+    for(u32 block = 0u; block < 2u; ++block){
+        Vector<BodyState> states;
+        states.resize(1u);
+        states[0u].setFlags(cast<u32>(BodyFlags::Dynamic));
+        states[0u].linearVelocity.y = -2.0f;
+        ContactConstraint contact;
+        contact.pointCount = 2u;
+        contact.indexB = 0u;
+        contact.invMassB = 1.0f;
+        contact.normalFriction.w = 0.0f;
+        contact.maxNormalImpulse = 0.75f;
+        ContactConstraintStepCache cache;
+        for(u32 i = 0u; i < 2u; ++i){
+            const f32 x = 2.0f * cast<f32>(i) - 1.0f;
+            contact.points[i].normalMass = 0.5f;
+            contact.points[i].rBRelVel.x = x;
+            cache.points[i].normalJacobianB.z = x;
+            cache.points[i].normalImpulseAngularResponseB.z = x;
+        }
+        cache.points[0u].normalJacobianAAndSeparation.w = 0.5f;
+        SolveContactConstraintCachedWithMode(states, contact, cache, 8.0f, true, true, block != 0u, false, false, 0.0f);
+        EXPECT_NEAR(contact.points[0u].normalImpulse, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(contact.points[1u].normalImpulse, 0.75f, 1.0e-5f);
+        EXPECT_NEAR(states[0u].angularVelocity.z, 0.75f, 1.0e-5f);
+        states[0u].setDeltaPosition(VectorSingle(0.0f, -0.25f, 0.0f, 0.0f));
+        SolveContactConstraintCachedWithMode(states, contact, cache, 8.0f, true, false, block != 0u, false, false, 0.0f);
+        EXPECT_NEAR(contact.points[0u].normalImpulse, 0.75f, 1.0e-5f);
+        EXPECT_NEAR(contact.points[1u].normalImpulse, 0.75f, 1.0e-5f);
+        EXPECT_NEAR(states[0u].linearVelocity.y, -0.5f, 1.0e-5f);
+        EXPECT_NEAR(states[0u].angularVelocity.z, 0.0f, 1.0e-5f);
+        states[0u].setDeltaPosition(VectorSingle(0.0f, 0.5f, 0.0f, 0.0f));
+        SolveContactConstraintCachedWithMode(states, contact, cache, 8.0f, false, false, block != 0u, false, false, 0.0f);
+        EXPECT_NEAR(contact.points[0u].normalImpulse, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(contact.points[1u].normalImpulse, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(states[0u].linearVelocity.y, -2.0f, 1.0e-5f);
+        EXPECT_NEAR(states[0u].angularVelocity.z, 0.0f, 1.0e-5f);
+    }
+}
+
+void VerifyPhysicsEdgeCases_CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse(){
+    const VectorSingle zero(0.0f);
+    const VectorSingle t1(1.0f, 0.0f, 0.0f, 0.0f);
+    const VectorSingle t2(0.0f, 0.0f, 1.0f, 0.0f);
+    const VectorSingle slip(3.0f, 0.0f, -1.0f, 0.0f);
+    VectorSingle impulse(0.125f, -0.75f, 0.0f, 0.0f);
+    const VectorSingle applied = NwbPhysicsStepContactFriction2D(false, true, zero, zero, slip, zero, zero, zero, t1, t2, 1.0f, 1.0f, 2.0f, 0.5f, 1.0f, 0.25f, 0.5f, 0.0f, 1.0f, 2.0f, impulse);
+    EXPECT_EQ(applied.x, -0.125f);
+    EXPECT_EQ(applied.y, 1.0f);
+    EXPECT_EQ(impulse.x, 0.0f);
+    EXPECT_EQ(impulse.y, 0.25f);
+    const VectorSingle released = NwbPhysicsStepContactFriction2D(false, true, zero, zero, slip, zero, zero, zero, t1, t2, 1.0f, 1.0f, 2.0f, 0.5f, 1.0f, 0.25f, 0.25f, 1.0f, 1.0f, 0.0f, impulse);
+    EXPECT_EQ(released.x, 0.0f);
+    EXPECT_EQ(released.y, -0.25f);
+    EXPECT_EQ(impulse.x, 0.0f);
+    EXPECT_EQ(impulse.y, 0.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1538,6 +1596,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, GearReferencesDoNotFollowReusedHinges, VerifyPh
 NWB_ADHD_GTEST(PhysicsEdgeCases, ParallelContactTailPreservesTransitionsAndMoves, VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves)
 NWB_ADHD_GTEST(PhysicsEdgeCases, UnevenIslandBatchesPublishEveryJointBreakInOrder, VerifyPhysicsEdgeCases_UnevenIslandBatchesPublishEveryJointBreakInOrder)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange, VerifyPhysicsEdgeCases_CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CachedTwoPointSeparationClipsAndReleasesWarmImpulses, VerifyPhysicsEdgeCases_CachedTwoPointSeparationClipsAndReleasesWarmImpulses)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse, VerifyPhysicsEdgeCases_CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

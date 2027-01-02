@@ -57,7 +57,7 @@ u32 NwbLightSpaceHwTryOpaqueOccludedStreamPreloaded(
     const VectorSingle direction,
     const f32 minimum,
     const f32 maximum,
-    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+    mut RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> sharedQuery
 ){
     const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
     if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
@@ -179,6 +179,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
 
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> csgQuery;
     if(g_NwbHwFastHasSharedCutter == 0u){
         const u32 opaqueActiveCount = g_NwbHwFastOpaqueActiveCount;
         if(opaqueActiveCount == 0u)
@@ -224,7 +225,6 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
         const f32 aabbPad = 1.0e-4f;
         const VectorSingle minBias3 = (VectorSingle(-aabbPad, -aabbPad, -aabbPad, 0.0f) - o3) * invDir3;
         const VectorSingle maxBias3 = (VectorSingle(aabbPad, aabbPad, aabbPad, 0.0f) - o3) * invDir3;
-        RayQuery<RAY_FLAG_NONE> csgQuery;
         b8 anyAmbiguous = false;
         [loop] while(candMask != 0u){
             const u32 curAi = cast<u32>(CountTrailingZeros(candMask));
@@ -383,8 +383,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
         ray.TMin = Max(minimum, c0 - 2.0f * c0Eps);
         ray.TMax = Min(Min(maximum, c1 + 2.0f * c1Eps), maxP0Exit + 2.0f * c1Eps);
     }
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> q;
-    q.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, ray);
+    csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, ray);
 
     u32 p0CutHits0 = 0u;
     u32 p0CutHits1 = 0u;
@@ -397,15 +396,15 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
     u32 resultStatus = 0u;
     b8 sawBoundaryTie = false;
 
-    while(q.Proceed()){
-        if(q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
+    while(csgQuery.Proceed()){
+        if(csgQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
             continue;
-        const f32 t = q.CandidateTriangleRayT();
-        const u32 inst = q.CandidateInstanceID();
+        const f32 t = csgQuery.CandidateTriangleRayT();
+        const u32 inst = csgQuery.CandidateInstanceID();
         if(slabOnly && inst != p0Inst0 && inst != p0Inst1)
             continue;
 #if !NWB_LIGHT_SPACE_ALL_OPAQUE_CLOSED
-        const u32 prim = q.CandidatePrimitiveIndex();
+        const u32 prim = csgQuery.CandidatePrimitiveIndex();
 #endif
         if((cast<u32>(t > minimum) & cast<u32>(t < maximum) & cast<u32>(t <= s_FloatMax)) == 0u){
             sawBoundaryTie = true;
@@ -413,7 +412,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
         }
         const b8 nearCutEdge = hasCut && ((hasNearCapBand && NwbCsgRaySameDistance(t, c0)) || NwbCsgRaySameDistance(t, c1));
         if(!nearCutEdge && (!hasCut || (hasNearCapBand && t < c0) || t > c1)){
-            q.Abort();
+            csgQuery.Abort();
             resultStatus = 1u;
             break;
         }
@@ -425,7 +424,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
             continue;
 
         i32 wDelta = -1;
-        if(q.CandidateTriangleFrontFace())
+        if(csgQuery.CandidateTriangleFrontFace())
             wDelta = 1;
         if(inst == p0Inst0){
 #if !NWB_LIGHT_SPACE_ALL_OPAQUE_CLOSED
@@ -483,12 +482,19 @@ class LightSpaceDirectHwStreamPipeline{
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
         u32x2u pixel = u32x2u(0u);
+        u32 inSlotFallbackMask = 0u;
+        u32 inSlotReadExistingMask = 0u;
         b8 active = false;
         if(itemIndex < fallbackCount)
-            active = NwbLightSpaceDecodeFallbackPixel(fallbackList.loadUniform(itemIndex), params.width, params.height, receiverFactor, pixel);
+            active = NwbLightSpaceDecodeFallbackPixelMasks(fallbackList.loadUniform(itemIndex), params.width, params.height, receiverFactor, pixel, inSlotFallbackMask, inSlotReadExistingMask);
 
         b8 anyDeferred = false;
+        u32 packedDeferredPixel = 0u;
         if(active){
+            packedDeferredPixel = NwbPackU16x2(pixel);
+            u32 outSlotDeferredMask = 0u;
+            u32 outSlotReadExistingMask = 0u;
+            b8 outSlotOverflow = false;
             const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
             b8 unusedBackground = false;
             VectorSingle position = VectorSingle(0.0f);
@@ -520,7 +526,15 @@ class LightSpaceDirectHwStreamPipeline{
                 const NwbSceneLight light = lights.loadUniform(index);
                 if(light.params.z < 0.0f)
                     continue;
-                const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
+                const u32 slotIndex = cast<u32>(light.params.z);
+                if(slotIndex < s_LightSpaceFallbackMaskSlotCount && (inSlotFallbackMask & (1u << slotIndex)) == 0u)
+                    continue;
+                if(receiverValid && fastCapable && slotIndex < s_LightSpaceFallbackMaskSlotCount && (inSlotReadExistingMask & (1u << slotIndex)) == 0u){
+                    outSlotDeferredMask |= (1u << slotIndex);
+                    anyDeferred = true;
+                    continue;
+                }
+                const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, slotIndex);
                 const VectorSingle existing = VectorSingle(outputStorage.loadUniform(outputPixel));
                 if(existing.w > 0.0f)
                     continue;
@@ -532,6 +546,10 @@ class LightSpaceDirectHwStreamPipeline{
                 if(!fastCapable || existing.w == 0.0f){
                     if(!fastCapable && existing.w < 0.0f)
                         outputStorage.storeUniform(outputPixel, f32x4(existing.x, existing.x, existing.x, existing.w));
+                    if(!fastCapable || slotIndex >= s_LightSpaceFallbackMaskSlotCount)
+                        outSlotOverflow = true;
+                    else
+                        outSlotDeferredMask |= (1u << slotIndex);
                     anyDeferred = true;
                     continue;
                 }
@@ -572,19 +590,33 @@ class LightSpaceDirectHwStreamPipeline{
 
                 if(fullDeferred){
                     outputStorage.storeUniform(outputPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+                    if(slotIndex < s_LightSpaceFallbackMaskSlotCount)
+                        outSlotDeferredMask |= (1u << slotIndex);
+                    else
+                        outSlotOverflow = true;
                     anyDeferred = true;
                     continue;
                 }
                 if(nextDeferredMask != 0u){
                     outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(nextDeferredMask)));
+                    if(slotIndex < s_LightSpaceFallbackMaskSlotCount){
+                        const u32 slotBit = 1u << slotIndex;
+                        outSlotDeferredMask |= slotBit;
+                        outSlotReadExistingMask |= slotBit;
+                    }
+                    else{
+                        outSlotOverflow = true;
+                    }
                     anyDeferred = true;
                     continue;
                 }
                 outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f));
             }
+            if(anyDeferred && !outSlotOverflow)
+                packedDeferredPixel = NwbLightSpaceEncodeFallbackPixel(pixel, outSlotDeferredMask, outSlotReadExistingMask);
         }
 
-        NwbLightSpaceHwFastAppendDeferred(GpuGroupIndex(), anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
+        NwbLightSpaceHwFastAppendDeferredPacked(GpuGroupIndex(), anyDeferred, packedDeferredPixel, deferredFallbackList, deferredFallbackArgs);
     }
 }
 

@@ -157,6 +157,14 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(
     return NwbCsgRayTryOpaqueOccludedStreamingHwFromHeaderWithSkip(tlas, contextSlot, csgHeader, materialSlot, instanceIndex, origin, direction, minimum, maximum, false);
 }
 
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+f32 NwbCsgRayStreamCapNearTol(const VectorSingle origin, const f32 farT){
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const f32 oMax = Max(Max(Abs(o3.x), Abs(o3.y)), Abs(o3.z));
+    return Max(4.0e-6f, 16.0f * s_FloatEpsilon * Max(1.0f, oMax + Max(Abs(farT), 1.0f)));
+}
+#endif
+
 u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, const b8 allowOriginOutsideUncut>(
     const GpuAccelStruct tlas,
     const u32 contextSlot,
@@ -336,7 +344,15 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
             checkTotalWinding = false;
         if(cuts.cutCount >= 1u && cuts.cut0.x < minimum - minTieMargin && minimum < cuts.cut0.y){
             const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
-            ray.TMin = Max(ray.TMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+            f32 effCutFarMargin = cutFarTieMargin;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+            if(isTransparent){
+                const f32 preCapNearTol = NwbCsgRayStreamCapNearTol(origin, segment.y);
+                if(cuts.cut0.y - cuts.cut0.x > preCapNearTol * 1.25f)
+                    effCutFarMargin = Max(cutFarTieMargin, preCapNearTol * 1.25f);
+            }
+#endif
+            ray.TMin = Max(ray.TMin, Max(0.0f, cuts.cut0.y - effCutFarMargin));
         }
     }
     if(noCutsFast){
@@ -363,10 +379,18 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
                 return 0u;
             if(cuts.cutCount >= 1u && cuts.cut0.x < fastHitT - fastTieMargin && fastHitT + fastTieMargin < cuts.cut0.y){
                 const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+                f32 effCutFarMargin = cutFarTieMargin;
+#if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
+                if(isTransparent){
+                    const f32 preCapNearTol = NwbCsgRayStreamCapNearTol(origin, segment.y);
+                    if(cuts.cut0.y - cuts.cut0.x > preCapNearTol * 1.25f)
+                        effCutFarMargin = Max(cutFarTieMargin, preCapNearTol * 1.25f);
+                }
+#endif
                 if(cuts.cut0.y >= segEnd + cutoffMargin)
                     return 0u;
-                if(cuts.cut0.y - cutFarTieMargin < segEnd){
-                    ray.TMin = Max(segment.x, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+                if(cuts.cut0.y - effCutFarMargin < segEnd){
+                    ray.TMin = Max(segment.x, Max(0.0f, cuts.cut0.y - effCutFarMargin));
                     checkTotalWinding = false;
                     finalizeMin = Max(minimum, cuts.cut0.x);
                 }
@@ -383,9 +407,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHwFromHeader<const b8 unlimitedQueries, 
     sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
 
 #if NWB_CSG_STREAM_CAP_CLEAR_TRACKING
-    const VectorSingle o3Cap = VectorSingle(origin.xyz, 0.0f);
-    const f32 oMaxCap = Max(Max(Abs(o3Cap.x), Abs(o3Cap.y)), Abs(o3Cap.z));
-    const f32 capNearTol = Max(4.0e-6f, 16.0f * s_FloatEpsilon * Max(1.0f, oMaxCap + Max(Abs(ray.TMax), 1.0f)));
+    const f32 capNearTol = NwbCsgRayStreamCapNearTol(origin, ray.TMax);
     u32 triNearCutMask = 0u;
 #endif
 

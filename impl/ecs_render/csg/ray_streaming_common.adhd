@@ -383,7 +383,7 @@ u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
 #endif
 }
 
-#if !NWB_CSG_FAST_POINT_CUT_CHECK
+#if !NWB_CSG_RAY_HARDWARE
 u32 NwbCsgRayLoadTwoAnalyticCutIntervalsOnlyFromHeader(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,

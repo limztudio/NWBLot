@@ -485,6 +485,9 @@ NwbGiTraceHit NwbGiHwTraceClosest(
 }
 
 b8 NwbGiHwTraceOccluded(const GpuAccelStruct tlas, const NwbRayTraceMaterialContextSlots slots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counterBuffer){
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+    return false;
+#else
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
@@ -511,6 +514,7 @@ b8 NwbGiHwTraceOccluded(const GpuAccelStruct tlas, const NwbRayTraceMaterialCont
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, ray);
     while(query.Proceed()){}
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+#endif
 #endif
 }
 

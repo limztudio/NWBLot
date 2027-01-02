@@ -17,6 +17,9 @@ const u32 s_ShaderLightSpaceEventChunkSize = 4u;
 const u32 s_ShaderLightSpaceEventChunkWords = s_ShaderLightSpaceEventWords * s_ShaderLightSpaceEventChunkSize;
 const u32 s_ShaderLightSpaceEventPrimaryWords = 4u;
 const u32 s_ShaderLightSpaceEventChunkPrimaryWords = s_ShaderLightSpaceEventChunkSize * s_ShaderLightSpaceEventPrimaryWords;
+const u32 s_LightSpaceFallbackTaggedFlag = 0x80000000u;
+const u32 s_LightSpaceFallbackCoordLimit = 2048u;
+const u32 s_LightSpaceFallbackMaskSlotCount = 4u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -119,10 +122,32 @@ u32x2u NwbLightSpaceUnpackTexelCoord(const u32 packed){
     return u32x2u(packed & 0x7ffu, (packed >> 11u) & 0x7ffu);
 }
 
-b8 NwbLightSpaceDecodeFallbackPixel(const u32 packedPixel, const u32 width, const u32 height, const u32 receiverFactor, out u32x2u outPixel){
-    outPixel = NwbUnpackU16x2(packedPixel);
+u32 NwbLightSpaceEncodeFallbackPixel(const u32x2u pixel, const u32 slotFallbackMask, const u32 slotReadExistingMask){
+    if(pixel.x < s_LightSpaceFallbackCoordLimit && pixel.y < s_LightSpaceFallbackCoordLimit)
+        return s_LightSpaceFallbackTaggedFlag | pixel.x | (pixel.y << 11u) | ((slotFallbackMask & 0xfu) << 22u) | ((slotReadExistingMask & 0xfu) << 26u);
+    return NwbPackU16x2(pixel);
+}
+
+b8 NwbLightSpaceDecodeFallbackPixelMasks(const u32 packedPixel, const u32 width, const u32 height, const u32 receiverFactor, out u32x2u outPixel, out u32 outSlotFallbackMask, out u32 outSlotReadExistingMask){
+    outPixel = u32x2u(0u);
+    outSlotFallbackMask = 0xffffffffu;
+    outSlotReadExistingMask = 0xffffffffu;
+    if((packedPixel & s_LightSpaceFallbackTaggedFlag) != 0u){
+        outPixel = u32x2u(packedPixel & 0x7ffu, (packedPixel >> 11u) & 0x7ffu);
+        outSlotFallbackMask = (packedPixel >> 22u) & 0xfu;
+        outSlotReadExistingMask = (packedPixel >> 26u) & 0xfu;
+    }
+    else{
+        outPixel = NwbUnpackU16x2(packedPixel);
+    }
     const u32x2u halfExtent = u32x2u((width + receiverFactor - 1u) / receiverFactor, (height + receiverFactor - 1u) / receiverFactor);
     return outPixel.x < halfExtent.x && outPixel.y < halfExtent.y;
+}
+
+b8 NwbLightSpaceDecodeFallbackPixel(const u32 packedPixel, const u32 width, const u32 height, const u32 receiverFactor, out u32x2u outPixel){
+    u32 unusedFallbackMask = 0u;
+    u32 unusedReadExistingMask = 0u;
+    return NwbLightSpaceDecodeFallbackPixelMasks(packedPixel, width, height, receiverFactor, outPixel, unusedFallbackMask, unusedReadExistingMask);
 }
 
 NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){

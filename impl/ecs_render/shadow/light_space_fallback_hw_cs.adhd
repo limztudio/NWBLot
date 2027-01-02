@@ -54,7 +54,9 @@ class LightSpaceFallbackHwPipeline{
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
         u32x2u pixel = u32x2u(0u);
-        if(!NwbLightSpaceDecodeFallbackPixel(packedPixel, params.width, params.height, receiverFactor, pixel))
+        u32 inSlotFallbackMask = 0u;
+        u32 inSlotReadExistingMask = 0u;
+        if(!NwbLightSpaceDecodeFallbackPixelMasks(packedPixel, params.width, params.height, receiverFactor, pixel, inSlotFallbackMask, inSlotReadExistingMask))
             return;
 
         const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
@@ -88,12 +90,10 @@ class LightSpaceFallbackHwPipeline{
             const NwbSceneLight light = lights.loadUniform(index);
             if(light.params.z < 0.0f)
                 continue;
-            const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
-            const VectorSingle existing = VectorSingle(outputStorage.loadUniform(outputPixel));
-            const f32 composeWallVis = existing.x;
-            if(existing.w > 0.0f)
+            const u32 slotIndex = cast<u32>(light.params.z);
+            if(slotIndex < s_LightSpaceFallbackMaskSlotCount && (inSlotFallbackMask & (1u << slotIndex)) == 0u)
                 continue;
-
+            const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, slotIndex);
             b8 compose = NwbCsgShadowHardwareCompose(params.csgFlags);
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
             if((params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u)
@@ -101,6 +101,12 @@ class LightSpaceFallbackHwPipeline{
 #else
             compose = compose && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
 #endif
+            VectorSingle existing = VectorSingle(0.0f);
+            if(compose || slotIndex >= s_LightSpaceFallbackMaskSlotCount || (inSlotReadExistingMask & (1u << slotIndex)) != 0u)
+                existing = VectorSingle(outputStorage.loadUniform(outputPixel));
+            const f32 composeWallVis = existing.x;
+            if(existing.w > 0.0f)
+                continue;
             u32 activeMask = allSampleMask;
             VectorHalf result = VectorHalf(0.0h);
             if(existing.w < 0.0f){

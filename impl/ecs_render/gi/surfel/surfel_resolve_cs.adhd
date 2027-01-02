@@ -102,7 +102,7 @@ class SurfelResolvePipeline{
                 spanY = tileMaxY - tileMinY + 1;
                 spanZ = tileMaxZ - tileMinZ + 1;
             }
-            b8 canUseTile = tileOrdered && spanX <= 16 && spanY <= 16 && spanZ <= 16 && (spanX * spanY * spanZ) <= 128;
+            b8 canUseTile = tileOrdered && spanX <= 16 && spanY <= 16 && spanZ <= 16 && (spanX * spanY * spanZ) <= 256;
             i32 c0MinX = tileMinX;
             i32 c0MinY = tileMinY;
             i32 c0MinZ = tileMinZ;
@@ -209,7 +209,7 @@ class SurfelResolvePipeline{
                     if(s0X <= 16 && s0Y <= 16 && s0Z <= 16 && s1X <= 16 && s1Y <= 16 && s1Z <= 16){
                         const i32 n0 = s0X * s0Y * s0Z;
                         const i32 n1 = s1X * s1Y * s1Z;
-                        if(n0 + n1 <= 128){
+                        if(n0 + n1 <= 256){
                             canUseTile = true;
                             c0SpanX = cast<u32>(s0X);
                             c0SpanXY = c0SpanX * cast<u32>(s0Y);

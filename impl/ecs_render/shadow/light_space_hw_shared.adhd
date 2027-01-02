@@ -202,6 +202,10 @@ void NwbLightSpaceHwRecordSeenCut4(const f32 signedT, const u32 index, mut Vecto
     seen = Select(VectorSingle(cast<f32>(index)) == VectorSingle(0.0f, 1.0f, 2.0f, 3.0f), VectorSingle(signedT), seen);
 }
 
+void NwbLightSpaceHwFastAppendDeferredPacked(const u32 localIndex, const b8 anyDeferred, const u32 packedPixel, mut GpuBuffer<u32> deferredFallbackList, mut GpuBuffer<u32> deferredFallbackArgs){
+    NwbLightSpaceAppendDeferredWorkgroupPacked(localIndex, anyDeferred, packedPixel, deferredFallbackList, deferredFallbackArgs);
+}
+
 void NwbLightSpaceHwFastAppendDeferred(const u32 localIndex, const b8 anyDeferred, const u32x2u pixel, mut GpuBuffer<u32> deferredFallbackList, mut GpuBuffer<u32> deferredFallbackArgs){
     NwbLightSpaceAppendDeferredWorkgroup(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
 }

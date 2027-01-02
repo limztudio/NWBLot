@@ -145,6 +145,47 @@ VectorHalf NwbCausticResolveWaveletFilter(const NwbCausticResolveParams params, 
     if(hasActivity && (inputActivityMask & relevantMask) == 0u)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
+    u32 positiveTapMask = 0u;
+    if(hasActivity && !smallStep){
+        u32 activeBits = inputActivityMask & 0x1ffffffu;
+        [loop] while(activeBits != 0u){
+            const u32 bit = cast<u32>(CountTrailingZeros(activeBits));
+            activeBits &= activeBits - 1u;
+            const i32 ky = cast<i32>(bit / 5u) - s_CausticResolveKernelRadius;
+            const i32 kx = cast<i32>(bit % 5u) - s_CausticResolveKernelRadius;
+            const i32x2u tap = i32x2u(texel.x + kx * step, texel.y + ky * step);
+            if(tap.x < 0 || tap.y < 0 || tap.x >= hw || tap.y >= hh)
+                continue;
+            const VectorSingle sampledColor = VectorSingle(inputColorTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
+            if(sampledColor.x > 0.0f || sampledColor.y > 0.0f || sampledColor.z > 0.0f)
+                positiveTapMask |= (1u << bit);
+        }
+    }
+    else{
+        [force_unroll] for(i32 ky = -s_CausticResolveKernelRadius; ky <= s_CausticResolveKernelRadius; ++ky){
+            [force_unroll] for(i32 kx = -s_CausticResolveKernelRadius; kx <= s_CausticResolveKernelRadius; ++kx){
+                const i32x2u tap = i32x2u(texel.x + kx * step, texel.y + ky * step);
+                if(tap.x < 0 || tap.y < 0 || tap.x >= hw || tap.y >= hh)
+                    continue;
+                const u32 tapBit = cast<u32>((ky + s_CausticResolveKernelRadius) * 5 + (kx + s_CausticResolveKernelRadius));
+                b8 tapActive = !hasActivity;
+                if(hasActivity){
+                    const i32 dxTile = (tap.x / cast<i32>(s_ShaderCausticResolveGroupSize)) - cast<i32>(groupID.x);
+                    const i32 dyTile = (tap.y / cast<i32>(s_ShaderCausticResolveGroupSize)) - cast<i32>(groupID.y);
+                    const u32 tileBit = cast<u32>((dyTile + 1) * 3 + (dxTile + 1));
+                    tapActive = (inputActivityMask & (1u << tileBit)) != 0u;
+                }
+                if(tapActive){
+                    const VectorSingle sampledColor = VectorSingle(inputColorTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
+                    if(sampledColor.x > 0.0f || sampledColor.y > 0.0f || sampledColor.z > 0.0f)
+                        positiveTapMask |= (1u << tapBit);
+                }
+            }
+        }
+    }
+    if(positiveTapMask == 0u)
+        return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
+
     const VectorHalf centerGeom = NwbCausticResolveGeometryAtHalf(geometryTex, texel);
     if(centerGeom.w <= s_CausticResolveValidThreshold)
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
@@ -154,7 +195,6 @@ VectorHalf NwbCausticResolveWaveletFilter(const NwbCausticResolveParams params, 
     const VectorSingle rightWorld = NwbCausticResolveWorldHalfToSingle(NwbCausticResolveWorldAtHalf(geometryTex, rightTexel));
     const f32 invTwoSigmaLog2 = NwbCausticWaveletDistanceScale(centerWorld, rightWorld, step);
 
-    b8 anyPositiveColor = false;
     VectorHalf sum = VectorHalf(0.0h);
     f16 weightSum = 0.0h;
     [force_unroll] for(i32 ky = -s_CausticResolveKernelRadius; ky <= s_CausticResolveKernelRadius; ++ky){
@@ -171,30 +211,15 @@ VectorHalf NwbCausticResolveWaveletFilter(const NwbCausticResolveParams params, 
             }
             const f16 weight = NwbCausticWaveletTapWeight(kx, ky, kyWeight, tapGeom, centerWorld, invTwoSigmaLog2);
             weightSum += weight;
-            b8 tapActive = !hasActivity;
-            if(hasActivity){
-                u32 tileBit = 0u;
-                if(smallStep){
-                    const i32 dxTile = (tap.x / cast<i32>(s_ShaderCausticResolveGroupSize)) - cast<i32>(groupID.x);
-                    const i32 dyTile = (tap.y / cast<i32>(s_ShaderCausticResolveGroupSize)) - cast<i32>(groupID.y);
-                    tileBit = cast<u32>((dyTile + 1) * 3 + (dxTile + 1));
-                }
-                else{
-                    tileBit = cast<u32>((ky + s_CausticResolveKernelRadius) * 5 + (kx + s_CausticResolveKernelRadius));
-                }
-                tapActive = (inputActivityMask & (1u << tileBit)) != 0u;
-            }
-            if(tapActive){
+            const u32 tapBit = cast<u32>((ky + s_CausticResolveKernelRadius) * 5 + (kx + s_CausticResolveKernelRadius));
+            if((positiveTapMask & (1u << tapBit)) != 0u){
                 const VectorSingle sampledColor = VectorSingle(inputColorTex.loadUniform(i32x3u(tap.x, tap.y, 0)));
-                if(sampledColor.x > 0.0f || sampledColor.y > 0.0f || sampledColor.z > 0.0f){
-                    anyPositiveColor = true;
-                    const VectorHalf tapColor = VectorHalf(cast<f16>(sampledColor.x), cast<f16>(sampledColor.y), cast<f16>(sampledColor.z), 0.0h);
-                    sum += tapColor * weight;
-                }
+                const VectorHalf tapColor = VectorHalf(cast<f16>(sampledColor.x), cast<f16>(sampledColor.y), cast<f16>(sampledColor.z), 0.0h);
+                sum += tapColor * weight;
             }
         }
     }
-    if(anyPositiveColor && weightSum > 0.0h)
+    if(weightSum > 0.0h)
         return VectorHalf((sum / weightSum).xyz, 1.0h);
     return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 }

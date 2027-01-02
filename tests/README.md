@@ -52,6 +52,8 @@ The `blockBoxes` case solves the normal impulses on each box face as a block. Th
 
 The `moving` case moves a grid of kinematic colliders back and forth by 0.75 units. Each iteration includes the pose updates and a collision-only step. The `sensorFirst` and `sensorLast` cases move one sensor across every rigid body and back. Each iteration measures two collision-only steps and checks all entry and exit notifications. The cases differ in whether the sensor is created before or after the other colliders.
 
+The `bullets` case sweeps through empty space. The `impacts` case places each sphere above a thin slab and launches it toward the slab at 240 units per second. Each timed step includes the pose and velocity resets. The final check requires a time of impact on the near side of the slab for every sphere.
+
 The parallel cases allow the shared CPU scheduler to distribute work. Scene construction, validation and checksums run outside the timed loop. Compare matching names and checksums with the same build settings, worker configuration and system load. Simulation checksums cover the final world snapshot payload, including contact and island ordering. The separate `motionChecksum` covers positions, rotations and velocities in body creation order. Query checksums cover the ordered hit shapes after checking the hit and miss pattern. Casts and nearest-point queries also include fractions or distances, points and normals.
 
 ## Interpret a smoke result

@@ -921,45 +921,25 @@ b8 EvalBulletContinuousCandidateShapeB(
 void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx, mut BulletToiQueryResult outRes, mut Vector<u32> queryStack){
     outRes.found = false;
     outRes.bestT = 1.0f;
-    outRes.bestRestitution = -1.0f;
-    outRes.bestFriction = -1.0f;
-    outRes.bestTangentSpeed = 0.0f;
-    outRes.bestRollingResistance = 0.0f;
-    outRes.bestStaticFriction = -1.0f;
-    outRes.bestSurfaceVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-    outRes.bestAnisotropicFriction = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
-    outRes.bestFrictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-    outRes.bestHasSurfaceVelocity = false;
-    outRes.bestHasAnisotropicFriction = false;
-    outRes.bestInvMassScaleA = 1.0f;
-    outRes.bestInvMassScaleB = 1.0f;
-    outRes.bestInvInertiaScaleA = 1.0f;
-    outRes.bestInvInertiaScaleB = 1.0f;
-    outRes.bestMaxNormalImpulse = s_MaxF32;
-    outRes.bestSeparation = 0.0f;
-    outRes.awakeIdx = cast<u32>(idx);
-    outRes.bestShapeIdxA = s_NullIndex;
-    outRes.bestShapeIdxB = s_NullIndex;
-    outRes.bestMaterialTriangleA = s_NullIndex;
-    outRes.bestMaterialTriangleB = s_NullIndex;
-    outRes.bestMaterialSubShapeA = s_NullIndex;
-    outRes.bestMaterialSubShapeB = s_NullIndex;
-    outRes.bestManifold = Manifold();
-
     const BodySim simInit = worldRef.m_solverSets[s_AwakeSetIndex].sims[idx];
     const u32 bodyIdA = simInit.bodyId;
-    outRes.bodyIdA = bodyIdA;
     const borrow Body bodyInit = worldRef.m_bodies[bodyIdA];
 
     const VectorSingle initCenter = simInit.center();
     const VectorSingle initCenter0 = simInit.center0();
     const VectorSingle initLocalCenter = simInit.localCenter();
     const VectorSingle dispA(initCenter - initCenter0, 0.0f);
-    VectorSingle qDeltaA = QuaternionMultiply(VectorSingle(simInit.transform.rotation), QuaternionConjugate(VectorSingle(simInit.rotation0)));
-    if(qDeltaA.w < 0.0f)
-        qDeltaA = -qDeltaA;
-    const f32 sinHalfA = Length(qDeltaA.xyz);
-    const f32 angDispA = 2.0f * ATan2(VectorSingle(sinHalfA), VectorSingle(Clamp(qDeltaA.w, -1.0f, 1.0f))).x * simInit.maxExtent();
+    const VectorSingle rotStart(simInit.rotation0);
+    const VectorSingle rotEnd(simInit.transform.rotation);
+    const b8 sweepANonRotating = All(rotStart == rotEnd);
+    f32 angDispA = 0.0f;
+    if(!sweepANonRotating){
+        VectorSingle qDeltaA = QuaternionMultiply(rotEnd, QuaternionConjugate(rotStart));
+        if(qDeltaA.w < 0.0f)
+            qDeltaA = -qDeltaA;
+        const f32 sinHalfA = Length(qDeltaA.xyz);
+        angDispA = 2.0f * ATan2(VectorSingle(sinHalfA), VectorSingle(Clamp(qDeltaA.w, -1.0f, 1.0f))).x * simInit.maxExtent();
+    }
     if(LengthSq(dispA.xyz) <= s_LinearSlop * s_LinearSlop && angDispA <= s_LinearSlop)
         return;
 
@@ -969,7 +949,6 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
     sweepA.q0 = simInit.rotation0;
     sweepA.q1 = simInit.transform.rotation;
     sweepA.localCenter = f32x4(initLocalCenter, 0.0f);
-    outRes.sweepA = sweepA;
 
     const b8 hasRotSweep = angDispA > s_LinearSlop;
     VectorSingle midPos(0.0f);
@@ -983,10 +962,10 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
     b8 hasCollider = false;
     u64 bodyQueryMask = 0u;
     u32 bodyQueryLayerMask = 0u;
-    const VectorSingle rotStart(simInit.rotation0);
-    const VectorSingle posStart = initCenter0 - Vector3Rotate(initLocalCenter, rotStart);
+    VectorSingle posStart = initCenter0;
+    if(!Vector3Equal(initLocalCenter, VectorZero()))
+        posStart = initCenter0 - Vector3Rotate(initLocalCenter, rotStart);
     const VectorSingle posEnd(simInit.transform.position);
-    const VectorSingle rotEnd(simInit.transform.rotation);
     while(shapeCheckIdx != s_NullIndex){
         const Shape sA = worldRef.m_shapes[shapeCheckIdx];
         if(sA.alive() && !sA.isSensor()){
@@ -1038,8 +1017,6 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
         }
     }
 
-    const b8 sweepANonRotating = sweepARef.q0.x == sweepARef.q1.x && sweepARef.q0.y == sweepARef.q1.y && sweepARef.q0.z == sweepARef.q1.z && sweepARef.q0.w == sweepARef.q1.w;
-
     for(usize t = 0u; t < s_TreeCount; ++t){
         if(worldRef.m_broadPhase.trees[t].root() == s_NullIndex)
             continue;
@@ -1071,8 +1048,11 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
             });
     }
 
-    if(!outRes.found || outRes.bestShapeIdxA == s_NullIndex || outRes.bestShapeIdxB == s_NullIndex)
-        outRes.found = false;
+    if(!outRes.found)
+        return;
+    outRes.awakeIdx = cast<u32>(idx);
+    outRes.bodyIdA = bodyIdA;
+    outRes.sweepA = sweepA;
 }
 
 

@@ -263,8 +263,8 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
         }
         else if(sA.type == ShapeType::Mesh && sB.type == ShapeType::Mesh){
             if(sA.geometryIndex < world.m_meshShapes.size() && sB.geometryIndex < world.m_meshShapes.size()){
-                const MeshShape meshA = world.m_meshShapes[sA.geometryIndex];
-                const MeshShape meshB = world.m_meshShapes[sB.geometryIndex];
+                const borrow MeshShape meshA = world.m_meshShapes[sA.geometryIndex];
+                const borrow MeshShape meshB = world.m_meshShapes[sB.geometryIndex];
                 if(!meshA.triangles.empty() && !meshB.triangles.empty() && !meshA.nodes.empty() && !meshB.nodes.empty()){
                     const VectorSingle dA(VectorSingle(sweepA.c1) - VectorSingle(sweepA.c0), 0.0f);
                     const VectorSingle dB(VectorSingle(sweepB.c1) - VectorSingle(sweepB.c0), 0.0f);
@@ -435,38 +435,36 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
     }
 }
 
-void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<BulletToiQueryResult> results, const f32 dt){
+void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const usize initialCount, const f32 dt){
+    mut Vector<BulletToiQueryResult> currentResults = world.m_cpuScratch.parBulletResults;
+    mut Vector<usize> hitIndices = world.m_cpuScratch.bulletHitIndices;
+    hitIndices.clear();
+    for(usize i = 0u; i < initialCount; ++i){
+        if(!currentResults[i].found)
+            continue;
+        if(hitIndices.empty())
+            hitIndices.reserve(initialCount);
+        hitIndices.push_back(i);
+    }
+    if(hitIndices.empty())
+        return;
+
     usize awakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     mut Vector<f32> remFracs = world.m_cpuScratch.bulletRemFracs;
     remFracs.resize(awakeCount, 1.0f);
-    for(usize i = 0u; i < awakeCount; ++i)
-        remFracs[i] = 1.0f;
     mut Vector<u8> hadAnyToi = world.m_cpuScratch.bulletHadAnyToi;
     hadAnyToi.resize(awakeCount, 0u);
-    for(usize i = 0u; i < awakeCount; ++i)
-        hadAnyToi[i] = 0u;
     mut Vector<u32> touchedAwakeIndices = world.m_cpuScratch.bulletTouchedAwakeIndices;
     touchedAwakeIndices.clear();
-    mut Vector<u32> activeAwakeIndices = world.m_cpuScratch.bulletActiveAwakeIndices;
-    activeAwakeIndices.clear();
-    mut Vector<BulletToiQueryResult> currentResults = world.m_cpuScratch.bulletCurrentResults;
-    currentResults.clear();
-    currentResults.reserve(results.size());
-    for(usize i = 0u; i < results.size(); ++i)
-        currentResults.push_back(results[i]);
-
     const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);
     mut Vector<u32> queryStack = world.m_cpuScratch.bulletQueryStack;
-    mut Vector<usize> hitIndices = world.m_cpuScratch.bulletHitIndices;
     mut Vector<u32> bouncedAwakeIndices = world.m_cpuScratch.bulletBouncedAwakeIndices;
     bouncedAwakeIndices.clear();
 
     for(u32 bounceIter = 0u; bounceIter < s_MaxBulletToiIterations; ++bounceIter){
         if(bounceIter > 0u){
-            if(activeAwakeIndices.empty())
-                break;
-            for(usize ai = 0u; ai < activeAwakeIndices.size(); ++ai){
-                const u32 idxA = activeAwakeIndices[ai];
+            for(usize ai = 0u; ai < bouncedAwakeIndices.size(); ++ai){
+                const u32 idxA = bouncedAwakeIndices[ai];
                 mut BodySim s = world.m_solverSets[s_AwakeSetIndex].sims[idxA];
                 mut BodyState st = world.m_solverSets[s_AwakeSetIndex].states[idxA];
                 mut Body b = world.m_bodies[s.bodyId];
@@ -476,19 +474,18 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
             }
             if(world.m_cpuBroadphaseDirty)
                 BuildDirtyAwakeBulletShapeEntries(world, world.m_cpuScratch.parBulletAwakeShapes);
-            currentResults.resize(activeAwakeIndices.size());
-            for(usize ai = 0u; ai < activeAwakeIndices.size(); ++ai)
-                QueryBulletContinuousCandidate(world, cast<usize>(activeAwakeIndices[ai]), currentResults[ai], queryStack);
+            const usize resultCount = bouncedAwakeIndices.size();
+            if(currentResults.size() < resultCount)
+                currentResults.resize(resultCount);
+            hitIndices.clear();
+            for(usize ai = 0u; ai < resultCount; ++ai){
+                QueryBulletContinuousCandidate(world, cast<usize>(bouncedAwakeIndices[ai]), currentResults[ai], queryStack);
+                if(currentResults[ai].found)
+                    hitIndices.push_back(ai);
+            }
+            if(hitIndices.empty())
+                break;
         }
-
-        hitIndices.clear();
-        hitIndices.reserve(currentResults.size());
-        for(usize i = 0u; i < currentResults.size(); ++i){
-            if(currentResults[i].found)
-                hitIndices.push_back(i);
-        }
-        if(hitIndices.empty())
-            break;
 
         const b8 deterministic = world.m_def.deterministicMode;
         const Span<BulletToiQueryResult> resultsRef = Span<BulletToiQueryResult>(currentResults);
@@ -506,20 +503,18 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
         mut Vector<u32> bouncedStamp = world.m_cpuScratch.bulletBouncedStamp;
 
         for(usize ki = 0u; ki < hitIndices.size(); ++ki){
-            const BulletToiQueryResult hit = currentResults[hitIndices[ki]];
-            if(hit.bodyIdA >= world.m_bodies.size() || hit.bestShapeIdxB >= world.m_shapes.size())
+            mut BulletToiQueryResult activeHit = currentResults[hitIndices[ki]];
+            if(activeHit.bodyIdA >= world.m_bodies.size() || activeHit.bestShapeIdxB >= world.m_shapes.size())
                 continue;
-            if((world.m_bodies[hit.bodyIdA].flags & toiBit) != 0u)
+            if((world.m_bodies[activeHit.bodyIdA].flags & toiBit) != 0u)
                 continue;
 
-            BulletToiQueryResult activeHit = hit;
-            const u32 bodyIdB = world.m_shapes[hit.bestShapeIdxB].bodyId;
+            const u32 bodyIdB = world.m_shapes[activeHit.bestShapeIdxB].bodyId;
             if(bodyIdB < world.m_bodies.size() && (world.m_bodies[bodyIdB].flags & toiBit) != 0u){
-                BulletToiQueryResult refreshed;
-                QueryBulletContinuousCandidate(world, cast<usize>(hit.awakeIdx), refreshed, queryStack);
-                if(!refreshed.found)
+                const usize awakeIdx = cast<usize>(activeHit.awakeIdx);
+                QueryBulletContinuousCandidate(world, awakeIdx, activeHit, queryStack);
+                if(!activeHit.found)
                     continue;
-                activeHit = refreshed;
             }
 
             const u32 idxA = activeHit.awakeIdx;
@@ -536,7 +531,6 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
                 remFracs.resize(awakeCount, 1.0f);
                 hadAnyToi.resize(awakeCount, 0u);
                 bouncedStamp.resize(awakeCount, 0u);
-                world.m_cpuScratch.bulletBouncedStamp = bouncedStamp;
             }
             if(hadAnyToi[idxA] == 0u){
                 hadAnyToi[idxA] = 1u;
@@ -588,7 +582,7 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
             }
         }
 
-        if(bouncedAwakeIndices.empty())
+        if(bouncedAwakeIndices.empty() || bounceIter + 1u == s_MaxBulletToiIterations)
             break;
 
         if(world.m_sensorEventShapeCount > 0u)
@@ -624,10 +618,6 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, const Span<Bul
             const VectorSingle dQ = IntegrateDeltaQuaternion(VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), w, remDt);
             ApplyBodyPoseDelta(dP, dQ, world.m_def.enableDoublePrecisionPositions, sim);
         }
-
-        activeAwakeIndices.clear();
-        for(usize bi = 0u; bi < bouncedAwakeIndices.size(); ++bi)
-            activeAwakeIndices.push_back(bouncedAwakeIndices[bi]);
     }
 
     const b8 mutatedPose = !touchedAwakeIndices.empty();
@@ -708,7 +698,8 @@ void SolveBulletContinuousCpu(mut PhysicsWorld world, const f32 dt){
                     BuildDirtyAwakeBulletShapeEntries(world, world.m_cpuScratch.parBulletAwakeShapes);
             }
             mut Vector<BulletToiQueryResult> results = world.m_cpuScratch.parBulletResults;
-            results.resize(bulletCount);
+            if(results.size() < bulletCount)
+                results.resize(bulletCount);
             const b8 hasPairs = !world.m_pairContactMap.empty();
             const b8 parallelWork = bulletCount >= 192u || (hasPairs && bulletCount >= 8u);
             if(parallelWork && IsPhysicsCpuParallelEnabled(world) && !world.m_customFilterCallback.has_value() && !world.m_preSolveCallback.has_value() && !world.m_triangleFilterCallback.has_value() && !world.m_subShapeFilterCallback.has_value()){
@@ -736,15 +727,7 @@ void SolveBulletContinuousCpu(mut PhysicsWorld world, const f32 dt){
                 for(usize bi = 0u; bi < bulletCount; ++bi)
                     QueryBulletContinuousCandidate(world, cast<usize>(bulletBodyIndices[bi]), results[bi], queryStack);
             }
-            b8 anyHit = false;
-            for(usize bi = 0u; bi < bulletCount; ++bi){
-                if(results[bi].found){
-                    anyHit = true;
-                    break;
-                }
-            }
-            if(anyHit)
-                ResolveSortedBulletToiResultsForStep(world, Span<BulletToiQueryResult>(results), dt);
+            ResolveSortedBulletToiResultsForStep(world, bulletCount, dt);
         }
     }
     EmitContinuousSensorPassThroughEvents(world);

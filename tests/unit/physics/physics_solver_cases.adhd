@@ -1576,6 +1576,117 @@ void VerifyPhysicsEdgeCases_CoupledFrictionReleasesDisabledAxisAndExpiredNormalI
     EXPECT_EQ(impulse.y, 0.0f);
 }
 
+void VerifyPhysicsEdgeCases_BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth(){
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    settings.maxLinearVelocity = 400.0f;
+    settings.enableSleep = false;
+    settings.enableContinuous = true;
+    settings.deterministicMode = true;
+    PhysicsWorld world(settings);
+    world.setCpuParallelEnabled(true);
+    BodyDef body;
+    const auto wall = world.createBody(body);
+    const auto slab = MakeBoxHull(0.02f, 64.0f, 4.0f, 0.0f);
+    ASSERT_TRUE(wall.has_value() && slab.has_value());
+    ASSERT_TRUE(world.createHullShape(wall.value(), ShapeDef(), slab.value()).has_value());
+    const auto sphere = MakeSphereShape(VectorSingle(0.0f), 0.2f);
+    ASSERT_TRUE(sphere.has_value());
+    body.type = BodyType::Dynamic;
+    body.isBullet = true;
+    body.position.x = -1.5f;
+    body.linearVelocity.x = 240.0f;
+    Array<BodyId, 33u> ids;
+    for(u32 i = 0u; i < ids.size(); ++i){
+        body.position.y = cast<f32>(i);
+        const auto id = world.createBody(body);
+        ASSERT_TRUE(id.has_value());
+        ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), sphere.value()).has_value());
+        ids[i] = id.value();
+    }
+    const f32 dt = 1.0f / 60.0f;
+    StepPhysicsWorld(world, dt, 4u);
+    for(const BodyId id : ids)
+        EXPECT_TRUE(world.didBodyHaveTimeOfImpact(id));
+    for(u32 i = 0u; i < ids.size(); ++i){
+        ASSERT_TRUE(world.setBodyBullet(ids[i], i < 2u));
+        ASSERT_TRUE(world.setBodyTransform(ids[i], VectorSingle(-1.5f, cast<f32>(i), 0.0f, 0.0f), QuaternionIdentity()));
+        ASSERT_TRUE(world.setLinearVelocity(ids[i], VectorZero()));
+    }
+    ASSERT_TRUE(world.setLinearVelocity(ids[1u], VectorSingle(240.0f, 0.0f, 0.0f, 0.0f)));
+    StepPhysicsWorld(world, dt, 4u);
+    for(u32 i = 0u; i < ids.size(); ++i){
+        EXPECT_EQ(world.didBodyHaveTimeOfImpact(ids[i]), i == 1u);
+        if(i != 1u){
+            const auto pose = world.tryGetBodyTransform(ids[i]);
+            ASSERT_TRUE(pose.has_value());
+            EXPECT_EQ(pose.value().position.x, -1.5f);
+        }
+        ASSERT_TRUE(world.setBodyBullet(ids[i], true));
+        ASSERT_TRUE(world.setLinearVelocity(ids[i], VectorZero()));
+    }
+    ASSERT_TRUE(world.setLinearVelocity(ids.back(), VectorSingle(240.0f, 0.0f, 0.0f, 0.0f)));
+    StepPhysicsWorld(world, dt, 4u);
+    for(u32 i = 0u; i < ids.size(); ++i)
+        EXPECT_EQ(world.didBodyHaveTimeOfImpact(ids[i]), i + 1u == ids.size());
+}
+
+void VerifyPhysicsEdgeCases_SecondBulletImpactUsesRemainingTimeAfterReversingDirection(){
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    settings.maxLinearVelocity = 640.0f;
+    settings.enableContinuous = true;
+    settings.enableSleep = false;
+    PhysicsWorld world(settings);
+    ShapeDef elastic;
+    elastic.material.restitution = 1.0f;
+    elastic.material.friction = 0.0f;
+    const auto wall = MakeBoxHull(0.02f, 3.0f, 3.0f, 0.0f);
+    ASSERT_TRUE(wall.has_value());
+    BodyDef body;
+    body.position.x = -1.0f;
+    const auto left = world.createBody(body);
+    body.position.x = 1.0f;
+    const auto right = world.createBody(body);
+    ASSERT_TRUE(left.has_value() && right.has_value());
+    ASSERT_TRUE(world.createHullShape(left.value(), elastic, wall.value()).has_value());
+    ASSERT_TRUE(world.createHullShape(right.value(), elastic, wall.value()).has_value());
+    body.position.x = 0.0f;
+    body.type = BodyType::Dynamic;
+    body.isBullet = true;
+    body.linearVelocity.x = 180.0f;
+    const auto sphere = MakeSphereShape(VectorZero(), 0.2f);
+    const auto id = world.createBody(body);
+    ASSERT_TRUE(sphere.has_value() && id.has_value());
+    ASSERT_TRUE(world.createSphereShape(id.value(), elastic, sphere.value()).has_value());
+    StepPhysicsWorld(world, 1.0f / 60.0f, 0u);
+    Vector<ContactPairInfo> predicted;
+    world.bodyContacts(id.value(), predicted);
+    b8 foundPrediction = false;
+    for(const ContactPairInfo pair : predicted){
+        if(pair.otherBodyId == right.value() && pair.pointCount > 0u && pair.points[0u].w > 0.0f)
+            foundPrediction = true;
+    }
+    EXPECT_TRUE(foundPrediction);
+    EXPECT_FALSE(world.didBodyHaveTimeOfImpact(id.value()));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    const auto pose = world.tryGetBodyTransform(id.value());
+    const auto velocity = world.tryGetLinearVelocity(id.value());
+    ASSERT_TRUE(pose.has_value() && velocity.has_value());
+    EXPECT_TRUE(world.didBodyHaveTimeOfImpact(id.value()));
+    EXPECT_GT(velocity.value().x, 150.0f);
+    EXPECT_NEAR(pose.value().position.x, -0.12f, 0.08f);
+
+    ASSERT_TRUE(world.setBodyTransform(id.value(), VectorZero(), QuaternionIdentity()));
+    ASSERT_TRUE(world.setLinearVelocity(id.value(), VectorSingle(600.0f, 0.0f, 0.0f, 0.0f)));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    const auto limited = world.tryGetBodyTransform(id.value());
+    ASSERT_TRUE(limited.has_value());
+    EXPECT_TRUE(world.didBodyHaveTimeOfImpact(id.value()));
+    EXPECT_GT(limited.value().position.x, -0.8f);
+    EXPECT_LT(limited.value().position.x, 0.8f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1598,6 +1709,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, UnevenIslandBatchesPublishEveryJointBreakInOrde
 NWB_ADHD_GTEST(PhysicsEdgeCases, CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange, VerifyPhysicsEdgeCases_CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CachedTwoPointSeparationClipsAndReleasesWarmImpulses, VerifyPhysicsEdgeCases_CachedTwoPointSeparationClipsAndReleasesWarmImpulses)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse, VerifyPhysicsEdgeCases_CoupledFrictionReleasesDisabledAxisAndExpiredNormalImpulse)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth, VerifyPhysicsEdgeCases_BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SecondBulletImpactUsesRemainingTimeAfterReversingDirection, VerifyPhysicsEdgeCases_SecondBulletImpactUsesRemainingTimeAfterReversingDirection)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

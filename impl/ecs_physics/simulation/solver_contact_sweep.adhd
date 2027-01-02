@@ -657,6 +657,18 @@ void SweepContactPairAfterMissCore(
     }
 }
 
+b8 CanDeferElasticSphereSweep(const PhysicsWorld world, const Body moving, const Shape ball, const Body fixedBody, const Shape target){
+    if(fixedBody.type != BodyType::Static || moving.type != BodyType::Dynamic || moving.setIndex != s_AwakeSetIndex || moving.jointCount != 0u || moving.shapeCount != 1u)
+        return false;
+    if(!world.m_def.enableGlobalCcd && (moving.flags & cast<u32>(BodyFlags::IsBullet)) == 0u)
+        return false;
+    if(ball.type != ShapeType::Sphere || ball.hasLocalTransform() || target.hasLocalTransform())
+        return false;
+    if(target.type != ShapeType::Sphere && (target.type != ShapeType::Hull || target.geometryIndex >= world.m_hullShapes.size() || !world.m_hullShapes[target.geometryIndex].isBox()))
+        return false;
+    return Vector3Equal(ball.sphereShape().center(), world.m_solverSets[s_AwakeSetIndex].sims[moving.localIndex].localCenter());
+}
+
 void CollideContactPairWithLazySweep(
     const PhysicsWorld world,
     const Contact contact,
@@ -668,7 +680,7 @@ void CollideContactPairWithLazySweep(
     const Transform3D xfB,
     const VectorSingle gravity,
     const f32 dt,
-    const b8 enableContinuous,
+    const b8 deferElasticSweeps,
     mut Manifold outPrimary,
     mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
 ){
@@ -692,10 +704,12 @@ void CollideContactPairWithLazySweep(
             shapeIdA, shapeIdB, world.m_triangleFilterCallback, world.m_subShapeFilterCallback, world.m_def.broadPhaseLayerMasks, outPrimary, outExtraManifolds
         );
     }
-    if(isSensor || !enableContinuous || outPrimary.pointCount() > 0u)
+    if(isSensor || outPrimary.pointCount() > 0u || !world.m_def.enableContinuous)
         return;
 
     const b8 isBulletPair = (((bA.flags | bB.flags) & cast<u32>(BodyFlags::IsBullet)) != 0u) || (world.m_def.enableGlobalCcd && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic));
+    if(deferElasticSweeps && isBulletPair && contact.material.restitution > 0.0f && (CanDeferElasticSphereSweep(world, bA, sA, bB, sB) || CanDeferElasticSphereSweep(world, bB, sB, bA, sA)))
+        return;
     const VectorSingle dispA = ComputePredictedBodyDisplacement(bA, world.m_solverSets, gravity, dt);
     const VectorSingle dispB = ComputePredictedBodyDisplacement(bB, world.m_solverSets, gravity, dt);
     const VectorSingle rotEndA = ComputePredictedBodyRotationEnd(bA, rotA, world.m_solverSets, dt);

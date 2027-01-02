@@ -28,6 +28,7 @@ enum<u8> Workload{
     SensorLast,
     Spinning,
     Bullets,
+    Impacts,
     Spheres,
     Boxes,
     BlockBoxes,
@@ -110,9 +111,19 @@ class PhysicsWorkload{
         settings.enablePerPointFriction = spec.mode == Workload::Sliding;
         if(!grounded)
             settings.gravity = f32x4(0.0f);
+        if(spec.mode == Workload::Impacts)
+            settings.maxLinearVelocity = 400.0f;
         if(!this.world.setWorldDef(settings))
             return false;
         this.world.setCpuParallelEnabled(spec.parallel);
+        if(spec.mode == Workload::Impacts){
+            BodyDef wall;
+            wall.position = f32x4(32.0f, 0.0f, 0.0f, 0.0f);
+            const auto wallId = this.world.createBody(wall);
+            const auto slab = MakeBoxHull(40.0f, 0.02f, 2.0f * cast<f32>(1u + spec.bodies / 32u), 0.0f);
+            if(!wallId.has_value() || !slab.has_value() || !this.world.createHullShape(wallId.value(), ShapeDef(), slab.value()).has_value())
+                return false;
+        }
         if(grounded){
             BodyDef ground;
             ground.position = f32x4(32.0f, -0.5f, 32.0f, 0.0f);
@@ -192,6 +203,10 @@ class PhysicsWorkload{
                 body.position = f32x4(2.0f * cast<f32>(i), 0.5f, 0.0f, 0.0f);
             else if(settings.enableSleep)
                 body.isAwake = false;
+            else if(spec.mode == Workload::Impacts){
+                body.isBullet = true;
+                body.position.y = 2.0f;
+            }
             else if(spec.mode == Workload::Bullets){
                 body.isBullet = true;
                 body.linearVelocity = f32x4(0.0f, -24.0f, 0.0f, 0.0f);
@@ -292,6 +307,14 @@ class PhysicsWorkload{
             StepPhysicsWorld(this.world, 0.0f, 0u);
             return this.world.lastStepStats().contactCount == 0u;
         }
+        if(mode == Workload::Impacts){
+            const VectorSingle velocity(0.0f, -240.0f, 0.0f, 0.0f);
+            for(usize i = 0u; i < this.ids.size(); ++i){
+                const VectorSingle position(2.0f * cast<f32>(i % 32u), 2.0f, 2.0f * cast<f32>(i / 32u), 0.0f);
+                if(!this.world.setBodyTransform(this.ids[i], position, QuaternionIdentity()) || !this.world.setLinearVelocity(this.ids[i], velocity))
+                    return false;
+            }
+        }
         if(mode == Workload::Wake){
             for(const BodyId id : this.ids){
                 if(!this.world.setBodyAwake(id, true))
@@ -373,6 +396,13 @@ class PhysicsWorkload{
             return MakeUnexpected(Failure());
         if((spec.mode == Workload::Sleeping || spec.mode == Workload::Wake || spec.mode == Workload::Field || spec.mode == Workload::Fluid) && stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
+        if(spec.mode == Workload::Impacts){
+            for(const BodyId id : this.ids){
+                const auto pose = this.world.tryGetBodyTransform(id);
+                if(!this.world.didBodyHaveTimeOfImpact(id) || !pose.has_value() || pose.value().position.y <= 0.0f)
+                    return MakeUnexpected(Failure());
+            }
+        }
         if(spec.mode == Workload::Wake){
             const Span<BodyWakeEvent> events = this.world.bodyWakeEvents();
             if(events.size() != 2u * this.ids.size())
@@ -465,7 +495,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 36u> scenarios = Array<Scenario, 36u>(
+    const Array<Scenario, 37u> scenarios = Array<Scenario, 37u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -481,6 +511,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("free", Workload::Free, 1024u, 32u, false),
         Scenario("spin", Workload::Spinning, 1024u, 32u, false),
         Scenario("bullets", Workload::Bullets, 256u, 16u, false),
+        Scenario("impacts", Workload::Impacts, 256u, 6u, false),
         Scenario("spheres", Workload::Spheres, 256u, 24u, false),
         Scenario("boxes", Workload::Boxes, 256u, 12u, false),
         Scenario("blockBoxes", Workload::BlockBoxes, 256u, 12u, false),

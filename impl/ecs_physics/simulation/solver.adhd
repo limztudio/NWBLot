@@ -70,6 +70,7 @@ void DispatchPostSolveCallbacksCpu(const PhysicsWorld world){
 void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     if(world.m_inStep || !IsFinite(VectorSingle(dt)) || dt < 0.0f)
         return;
+    const b8 advanceBodies = dt > 0.0f && subStepCount > 0u;
     world.m_inStep = true;
     world.m_bodyMoveEvents.clear();
     world.m_contactBeginEvents.clear();
@@ -97,7 +98,7 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
 
     if(world.awakeBodyCount() == 0u && world.m_broadPhase.moveArray.empty() && world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands.empty() && !world.m_def.enableStaticStaticSensorEvents){
         world.m_cpuScratch.parEnlargeAnyMoved = false;
-        if(dt > 0.0f && subStepCount > 0u)
+        if(advanceBodies)
             world.dispatchEventListeners();
         RecordWorldStepStats(world, 0u, 0u, 0u, 0u, 0u, ExecutionBackendUsed::Cpu);
         world.m_inStep = false;
@@ -115,7 +116,7 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
 
     if(!world.m_pairContactMap.empty() && (world.awakeBodyCount() != 0u || world.m_def.enableStaticStaticSensorEvents)){
         const Timer tNarrowStart = TimerNow();
-        CollideContactsCpu(world, dt);
+        CollideContactsCpu(world, dt, advanceBodies);
         world.m_lastStats.narrowphaseMs = DurationInMS<f32>(TimerNow(), tNarrowStart);
     }
 
@@ -128,7 +129,7 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     const u32 awakeCount = world.awakeBodyCount();
     const u32 awakeIslandCount = cast<u32>(world.m_solverSets[s_AwakeSetIndex].islands.size());
 
-    if(dt <= 0.0f || subStepCount == 0u){
+    if(!advanceBodies){
         mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
         for(usize i = 0u; i < awakeSet.sims.size(); ++i){
             awakeSet.sims[i].setForce(VectorSingle(0.0f));

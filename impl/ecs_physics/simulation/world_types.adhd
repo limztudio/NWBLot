@@ -779,8 +779,6 @@ class PhysicsWorldCpuScratch{
     public Vector<usize> parLptOverflowOrder;
     public Vector<f32> bulletRemFracs;
     public Vector<u8> bulletHadAnyToi;
-    public Vector<u32> bulletActiveAwakeIndices;
-    public Vector<BulletToiQueryResult> bulletCurrentResults;
     public Vector<u32> bulletQueryStack;
     public Vector<u32> bulletBouncedAwakeIndices;
     public Vector<u32> bulletTouchedAwakeIndices;
@@ -902,8 +900,6 @@ class PhysicsWorldCpuScratch{
         this.parLptOverflowOrder.clear();
         this.bulletRemFracs.clear();
         this.bulletHadAnyToi.clear();
-        this.bulletActiveAwakeIndices.clear();
-        this.bulletCurrentResults.clear();
         this.bulletQueryStack.clear();
         this.bulletBouncedAwakeIndices.clear();
         this.bulletTouchedAwakeIndices.clear();

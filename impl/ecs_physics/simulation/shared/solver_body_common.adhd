@@ -103,16 +103,13 @@ f32 NwbPhysicsResolveBodyMaxAngSpeed(const u32 flags, const f32 customMaxAngSpee
     return -1.0f;
 }
 
-void NwbPhysicsFinalizeIntegratedBodyVelocity(const f32 maxLinearVelocity, const f32 maxAngSpeed, mut VectorSingle v, mut VectorSingle w, mut u32 flags){
-    v = NwbPhysicsApplyLinearLocks(v, flags);
-    w = NwbPhysicsApplyAngularLocks(w, flags);
-
+void NwbPhysicsApplyLinearVelocityStep(const VectorSingle linearDelta, const f32 linearScale, const f32 maxLinearVelocity, mut VectorSingle v, mut u32 flags){
+    v = NwbPhysicsApplyLinearLocks((v + linearDelta) * linearScale, flags);
     const f32 vLenSq = Dot(v.xyz, v.xyz);
     if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > s_NormalizeEpsilonSq){
         v *= maxLinearVelocity * Rsqrt(vLenSq);
         flags |= cast<u32>(BodyFlags::IsSpeedCapped);
     }
-    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
 }
 
 class NwbPhysicsBodyVelocityStep{
@@ -174,7 +171,7 @@ void NwbPhysicsApplyBodyVelocityStep(
     mut VectorSingle w,
     mut u32 flags
 ){
-    v = (v + VectorSingle(step.linearDelta)) * step.linearScale;
+    NwbPhysicsApplyLinearVelocityStep(VectorSingle(step.linearDelta), step.linearScale, maxLinearVelocity, v, flags);
     if(step.hasTorque || step.hasGyro){
         const b8 hasDeltaRot = deltaRot.x != 0.0f || deltaRot.y != 0.0f || deltaRot.z != 0.0f;
         VectorSingle curRot = baseRot;
@@ -193,8 +190,8 @@ void NwbPhysicsApplyBodyVelocityStep(
         if(step.hasGyro)
             NwbPhysicsApplyGyroscopicStepFromInertia(curRot, VectorSingle(step.inertiaLocal0), VectorSingle(step.inertiaLocal1, 0.0f, 0.0f), h, w);
     }
-    w *= step.angularScale;
-    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
+    w = NwbPhysicsApplyAngularLocks(w * step.angularScale, flags);
+    NwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
 }
 
 void NwbPhysicsIntegrateBodyPositionWithMaxAng(const VectorSingle v, const f32 h, const f32 maxAngSpeed, mut VectorSingle w, mut u32 flags, mut VectorSingle deltaPos, mut VectorSingle deltaRot){
@@ -229,17 +226,28 @@ void NwbPhysicsIntegrateFreeBodySteps(
     if(!isDynamic){
         v = NwbPhysicsApplyLinearLocks(v, flags);
         w = NwbPhysicsApplyAngularLocks(w, flags);
+        VectorSingle wPos = w;
+        u32 positionFlags = flags;
+        NwbPhysicsClampBodyAngVel(maxAngSpeed, wPos, positionFlags);
+        const VectorSingle displacement = h * v;
+        for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+            deltaPos += displacement;
+            deltaRot = NwbPhysicsIntegrateDeltaQuat(deltaRot, wPos, h);
+        }
+        return;
+    }
+    if(!step.hasTorque && !step.hasGyro && w.x == 0.0f && w.y == 0.0f && w.z == 0.0f){
+        const VectorSingle linearDelta = VectorSingle(step.linearDelta);
+        for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+            NwbPhysicsApplyLinearVelocityStep(linearDelta, step.linearScale, maxLinearVelocity, v, flags);
+            deltaPos += h * v;
+        }
+        return;
     }
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
-        if(isDynamic)
-            NwbPhysicsApplyBodyVelocityStep(step, baseRot, deltaRot, invInertiaLocal0, invInertiaLocal1, h, maxLinearVelocity, maxAngSpeed, v, w, flags);
-        VectorSingle wPos = w;
-        if(!isDynamic){
-            u32 unusedFlags = flags;
-            NwbPhysicsClampBodyAngVel(maxAngSpeed, wPos, unusedFlags);
-        }
+        NwbPhysicsApplyBodyVelocityStep(step, baseRot, deltaRot, invInertiaLocal0, invInertiaLocal1, h, maxLinearVelocity, maxAngSpeed, v, w, flags);
         deltaPos += h * v;
-        deltaRot = NwbPhysicsIntegrateDeltaQuat(deltaRot, wPos, h);
+        deltaRot = NwbPhysicsIntegrateDeltaQuat(deltaRot, w, h);
     }
 }
 

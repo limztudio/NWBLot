@@ -1164,6 +1164,51 @@ void VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections(){
     EXPECT_TRUE(world.jointBreakEvents()[0u].jointId == current);
 }
 
+void VerifyPhysicsEdgeCases_FreeTranslationPreservesStepwiseLocksAndSpeedCaps(){
+    BodySim sim;
+    sim.setInvMass(0.75f);
+    sim.forceLinearDamping = f32x4(12.0f, 7.0f, -3.0f, 0.25f);
+    BodyState state;
+    state.setFlags(cast<u32>(BodyFlags::Dynamic) | cast<u32>(BodyFlags::LockLinearY));
+    state.linearVelocity = f32x4(9.0f, -5.0f, 1.125f, 0.0f);
+    state.setDeltaPosition(VectorSingle(0.5f, 1.0f, 1.5f, 0.0f));
+    const GpuPhysicsBodySim packed = PackGpuBodySim(Body(), sim);
+    GpuPhysicsBodyState stepped = PackGpuBodyState(state);
+    const VectorSingle gravity(-1.0f, -10.0f, 0.5f, 0.0f);
+    const f32 h = 0.125f;
+    const GpuPhysicsBodyOut direct = NwbPhysicsSolveFreeBodyValues(packed, stepped, 5.0f * h, 5u, h, 2.0f, gravity);
+    for(u32 i = 0u; i < 5u; ++i){
+        ASSERT_TRUE(NwbPhysicsIntegrateBodyVelocityState(packed, h, 2.0f, gravity, stepped));
+        NwbPhysicsIntegrateBodyPositionValues(packed, h, stepped);
+    }
+    EXPECT_NE(direct.flags & cast<u32>(BodyFlags::IsSpeedCapped), 0u);
+    EXPECT_EQ(direct.flags, stepped.deltaFlags);
+    EXPECT_EQ(direct.linearVelocity.x, stepped.linearVelocity.x);
+    EXPECT_EQ(direct.linearVelocity.y, 0.0f);
+    EXPECT_EQ(direct.linearVelocity.z, stepped.linearVelocity.z);
+    EXPECT_EQ(direct.positionSleepTime.x, stepped.deltaPosition.x);
+    EXPECT_EQ(direct.positionSleepTime.y, 1.0f);
+    EXPECT_EQ(direct.positionSleepTime.z, stepped.deltaPosition.z);
+}
+
+void VerifyPhysicsEdgeCases_KinematicStepLimitsRotationWithoutClippingInputVelocity(){
+    GpuPhysicsBodySim sim;
+    sim.invInertiaLocal1.w = 2.0f;
+    GpuPhysicsBodyState state;
+    state.deltaFlags = cast<u32>(BodyFlags::HasCustomMaxAngularVelocity) | cast<u32>(BodyFlags::LockLinearZ);
+    state.angularVelocityPad = f32x4(0.0f, 0.0f, 8.0f, 0.0f);
+    state.linearVelocity = f32x3u(3.0f, 0.0f, -1.0f);
+    const GpuPhysicsBodyOut capped = NwbPhysicsSolveFreeBodyValues(sim, state, 0.5f, 4u, 0.125f, 100.0f, VectorSingle(0.0f));
+    state.angularVelocityPad.z = 2.0f;
+    const GpuPhysicsBodyOut control = NwbPhysicsSolveFreeBodyValues(sim, state, 0.5f, 4u, 0.125f, 100.0f, VectorSingle(0.0f));
+    EXPECT_EQ(capped.flags, state.deltaFlags);
+    EXPECT_EQ(capped.angularVelocityPad.z, 8.0f);
+    EXPECT_EQ(capped.positionSleepTime.x, 1.5f);
+    EXPECT_EQ(capped.positionSleepTime.z, 0.0f);
+    EXPECT_NEAR(capped.rotation.z, control.rotation.z, 1.0e-6f);
+    EXPECT_NEAR(capped.rotation.w, control.rotation.w, 1.0e-6f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1181,6 +1226,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, GpuForceFieldPackingAndSoftBodyColoring, Verify
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuMeshBoundsAndBodyOutputParity, VerifyPhysicsEdgeCases_GpuMeshBoundsAndBodyOutputParity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuReadbackUpdatesDoubleBodyOrigin, VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuEventsTrackGenerationsAndBothSensorDirections, VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FreeTranslationPreservesStepwiseLocksAndSpeedCaps, VerifyPhysicsEdgeCases_FreeTranslationPreservesStepwiseLocksAndSpeedCaps)
+NWB_ADHD_GTEST(PhysicsEdgeCases, KinematicStepLimitsRotationWithoutClippingInputVelocity, VerifyPhysicsEdgeCases_KinematicStepLimitsRotationWithoutClippingInputVelocity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

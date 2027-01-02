@@ -36,6 +36,8 @@ enum<u8> Workload{
     Sweeps,
     ObliqueRays,
     ObliqueSweeps,
+    Closest,
+    Overlap,
     kCount
 }
 
@@ -70,6 +72,10 @@ class PhysicsWorkload{
     public ShapeProxy probe;
     public Vector<ShapeCastInput> sweeps;
     public Vector<ShapeCastHit> sweepHits;
+    public Vector<ClosestPointHit> closestHits;
+    public Vector<Aabb3D> bounds;
+    public Vector<ShapeId> overlapping;
+    public Vector<u32> overlapIds;
 
 
     private b8 addSensor(const u32 count){
@@ -89,7 +95,8 @@ class PhysicsWorkload{
     public b8 prepare(const Scenario spec){
         const b8 grounded = spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::Stacks;
         const b8 oblique = spec.mode == Workload::ObliqueRays || spec.mode == Workload::ObliqueSweeps;
-        const b8 queries = oblique || spec.mode == Workload::Rays || spec.mode == Workload::Sweeps;
+        const b8 sweepQuery = spec.mode == Workload::Sweeps || spec.mode == Workload::ObliqueSweeps;
+        const b8 queries = sweepQuery || spec.mode == Workload::Rays || spec.mode == Workload::ObliqueRays || spec.mode == Workload::Closest || spec.mode == Workload::Overlap;
         const b8 sleepingChain = spec.mode == Workload::Field || spec.mode == Workload::Fluid;
         WorldDef settings;
         settings.enableSleep = sleepingChain || spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
@@ -116,9 +123,16 @@ class PhysicsWorkload{
         if(spec.mode == Workload::SensorFirst && !this.addSensor(spec.bodies))
             return false;
         this.ids.reserve(spec.bodies);
-        if(queries){
-            this.rays.reserve(spec.bodies);
+        if(spec.mode == Workload::Overlap){
+            this.bounds.reserve(spec.bodies);
+            this.overlapIds.resize(spec.bodies);
+        }
+        else if(sweepQuery)
             this.sweeps.reserve(spec.bodies);
+        else if(queries){
+            this.rays.reserve(spec.bodies);
+            if(spec.mode == Workload::Closest)
+                this.closestHits.resize(spec.bodies);
         }
         for(u32 i = 0u; i < spec.bodies; ++i){
             BodyDef body;
@@ -146,11 +160,19 @@ class PhysicsWorkload{
                     ray.origin = f32x4(x + offset, 4.0f, z, 0.0f);
                     ray.translation = f32x4(0.0f, -8.0f, 0.0f, 0.0f);
                 }
-                this.rays.push_back(ray);
-                ShapeCastInput sweep;
-                sweep.originTransform.position = ray.origin;
-                sweep.translation = ray.translation;
-                this.sweeps.push_back(sweep);
+                if(spec.mode == Workload::Overlap){
+                    const VectorSingle center(x + offset, y, z, 0.0f);
+                    const VectorSingle halfSize(0.1f, 0.1f, 0.1f, 0.0f);
+                    this.bounds.push_back(Aabb3D(center - halfSize, center + halfSize));
+                }
+                else if(sweepQuery){
+                    ShapeCastInput sweep;
+                    sweep.originTransform.position = ray.origin;
+                    sweep.translation = ray.translation;
+                    this.sweeps.push_back(sweep);
+                }
+                else
+                    this.rays.push_back(ray);
             }
             else if(spec.mode == Workload::Immersed)
                 body.position.y = -2.0f;
@@ -253,6 +275,20 @@ class PhysicsWorkload{
             this.world.rayCastBatch(Span<RayCastInput>(this.rays), this.rayHits);
         else if(mode == Workload::Sweeps || mode == Workload::ObliqueSweeps)
             this.world.shapeCastBatch(MakeShapeProxyView(this.probe), Span<ShapeCastInput>(this.sweeps), this.sweepHits);
+        else if(mode == Workload::Closest){
+            for(usize i = 0u; i < this.rays.size(); ++i)
+                this.closestHits[i] = this.world.closestPoint(VectorSingle(this.rays[i].origin), 3.05f, Filter(), false);
+        }
+        else if(mode == Workload::Overlap){
+            for(usize i = 0u; i < this.bounds.size(); ++i){
+                this.world.overlapAabb(this.bounds[i], Filter(), false, this.overlapping);
+                if(this.overlapping.size() > 1u)
+                    return false;
+                this.overlapIds[i] = s_NullIndex;
+                if(!this.overlapping.empty())
+                    this.overlapIds[i] = this.overlapping.front().index;
+            }
+        }
         else
             StepPhysicsWorld(this.world, s_StepSeconds, 4u);
         return true;
@@ -282,9 +318,23 @@ class PhysicsWorkload{
 
     public Expected<u64> checksum(const Scenario spec)const{
         if(spec.mode == Workload::Rays || spec.mode == Workload::ObliqueRays)
-            return HitChecksum(Span<RayCastHit>(this.rayHits), spec.bodies);
+            return HitChecksum(Span<RayCastHit>(this.rayHits), spec.bodies, lambda[](const RayCastHit hit) -> f32{ return hit.fraction; });
         if(spec.mode == Workload::Sweeps || spec.mode == Workload::ObliqueSweeps)
-            return HitChecksum(Span<ShapeCastHit>(this.sweepHits), spec.bodies);
+            return HitChecksum(Span<ShapeCastHit>(this.sweepHits), spec.bodies, lambda[](const ShapeCastHit hit) -> f32{ return hit.fraction; });
+        if(spec.mode == Workload::Closest)
+            return HitChecksum(Span<ClosestPointHit>(this.closestHits), spec.bodies, lambda[](const ClosestPointHit hit) -> f32{ return hit.distance; });
+        if(spec.mode == Workload::Overlap){
+            SnapshotFnv1a64Sink sink;
+            for(u32 i = 0u; i < spec.bodies; ++i){
+                u32 expected = i;
+                if(i % 4u == 0u)
+                    expected = s_NullIndex;
+                if(this.overlapIds[i] != expected)
+                    return MakeUnexpected(Failure());
+                sink.writeU32(this.overlapIds[i]);
+            }
+            return sink.hash;
+        }
         const WorldStepStats stats = this.world.lastStepStats();
         if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.awakeBodyCount + stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
@@ -318,7 +368,7 @@ class PhysicsWorkload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u64> HitChecksum<Hit>(const Span<Hit> hits, const u32 count){
+Expected<u64> HitChecksum<Hit, MeasureFn>(const Span<Hit> hits, const u32 count, const MeasureFn measure){
     if(hits.size() != count)
         return MakeUnexpected(Failure());
     SnapshotFnv1a64Sink sink;
@@ -329,7 +379,7 @@ Expected<u64> HitChecksum<Hit>(const Span<Hit> hits, const u32 count){
             if(hits[i].shapeId.index != i)
                 return MakeUnexpected(Failure());
             sink.writeU32(hits[i].shapeId.index);
-            sink.writeF32(hits[i].fraction);
+            sink.writeF32(measure(hits[i]));
             const f32x4 point = hits[i].point;
             const f32x4 normal = hits[i].normal;
             SnapWriteVec3(sink, VectorSingle(point));
@@ -382,7 +432,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 29u> scenarios = Array<Scenario, 29u>(
+    const Array<Scenario, 33u> scenarios = Array<Scenario, 33u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -405,6 +455,10 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("sweeps", Workload::Sweeps, 1024u, 16u, false),
         Scenario("obliqueRays", Workload::ObliqueRays, 1024u, 32u, false),
         Scenario("obliqueSweeps", Workload::ObliqueSweeps, 1024u, 16u, false),
+        Scenario("closest", Workload::Closest, 1024u, 16u, false),
+        Scenario("overlap", Workload::Overlap, 1024u, 32u, false),
+        Scenario("parallelRays", Workload::Rays, 1024u, 32u, true),
+        Scenario("parallelSweeps", Workload::Sweeps, 1024u, 16u, true),
         Scenario("parallelFree", Workload::Free, 1024u, 32u, true),
         Scenario("parallelSpin", Workload::Spinning, 1024u, 32u, true),
         Scenario("parallelBullets", Workload::Bullets, 256u, 16u, true),

@@ -307,46 +307,35 @@ class BvhMetricEntry{
 }
 
 class BvhSpillStack<T, const usize FixedCap> : NoCopy{
-    private Array<T, FixedCap> m_fixed;
+    private FixedVector<T, FixedCap> m_fixed;
     private Vector<T> m_overflow;
-    private usize m_fixedCount = 0u;
-    private b8 m_useOverflow = false;
 
     public void push(const T item){
-        if(!this.m_useOverflow && this.m_fixedCount < FixedCap){
-            this.m_fixed[this.m_fixedCount] = item;
-            ++this.m_fixedCount;
+        if(this.m_fixed.size() < FixedCap){
+            this.m_fixed.push_back(item);
             return;
         }
-        if(!this.m_useOverflow){
-            this.m_overflow.reserve(FixedCap * 2u);
-            for(usize i = 0u; i < this.m_fixedCount; ++i)
-                this.m_overflow.push_back(this.m_fixed[i]);
-            this.m_fixedCount = 0u;
-            this.m_useOverflow = true;
-        }
+        if(this.m_overflow.empty())
+            this.m_overflow.reserve(FixedCap);
         this.m_overflow.push_back(item);
     }
 
     public b8 pop(mut T outItem){
-        if(this.m_useOverflow){
-            if(this.m_overflow.empty())
-                return false;
+        if(!this.m_overflow.empty()){
             outItem = this.m_overflow.back();
             this.m_overflow.pop_back();
             return true;
         }
-        if(this.m_fixedCount == 0u)
+        if(this.m_fixed.empty())
             return false;
-        --this.m_fixedCount;
-        outItem = this.m_fixed[this.m_fixedCount];
+        outItem = this.m_fixed.back();
+        this.m_fixed.pop_back();
         return true;
     }
 
     public void clear(){
         this.m_overflow.clear();
-        this.m_fixedCount = 0u;
-        this.m_useOverflow = false;
+        this.m_fixed.clear();
     }
 }
 
@@ -360,25 +349,28 @@ class BvhMetricSpillStack<const usize FixedCap> : NoCopy{
         this.m_stack.push(entry);
     }
 
-    public void pushOrderedPair(const u32 childA, const b8 hitA, const f32 tA, const u32 childB, const b8 hitB, const f32 tB){
-        b8 firstHit = hitA;
-        u32 firstChild = childA;
-        f32 firstT = tA;
-        b8 secondHit = hitB;
-        u32 secondChild = childB;
-        f32 secondT = tB;
-        if(hitB && (!hitA || tB > tA)){
-            firstHit = hitB;
-            firstChild = childB;
-            firstT = tB;
-            secondHit = hitA;
-            secondChild = childA;
-            secondT = tA;
+    public b8 takeNearest(const u32 childA, const b8 hitA, const f32 tA, const u32 childB, const b8 hitB, const f32 tB, mut u32 outNodeIdx, mut f32 outMetric){
+        if(hitA && (!hitB || tB > tA)){
+            if(hitB)
+                this.push(childB, tB);
+            outNodeIdx = childA;
+            outMetric = tA;
+            return true;
         }
-        if(firstHit)
-            this.push(firstChild, firstT);
-        if(secondHit)
-            this.push(secondChild, secondT);
+        if(!hitB)
+            return false;
+        if(hitA)
+            this.push(childA, tA);
+        outNodeIdx = childB;
+        outMetric = tB;
+        return true;
+    }
+
+    public void pushOrderedPair(const u32 childA, const b8 hitA, const f32 tA, const u32 childB, const b8 hitB, const f32 tB){
+        u32 nodeIdx = s_NullIndex;
+        f32 metric = 0.0f;
+        if(this.takeNearest(childA, hitA, tA, childB, hitB, tB, nodeIdx, metric))
+            this.push(nodeIdx, metric);
     }
 
     public b8 pop(mut u32 outNodeIdx, mut f32 outMetric){

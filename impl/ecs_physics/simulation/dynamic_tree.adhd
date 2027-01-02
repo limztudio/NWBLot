@@ -31,6 +31,10 @@ class TreeNode{
         return this.child1 == s_NullIndex;
     }
 
+    public b8 matchesFilter(const u64 maskBits, const u32 layerMask, const u8 requiredFlags)const{
+        return (maskBits == u64.max || (this.categoryBits & maskBits) != 0u) && (layerMask == u32.max || (this.aabbMaxLayer.w & layerMask) != 0u) && (requiredFlags == 0u || (this.nodeFlags & requiredFlags) != 0u);
+    }
+
     public Aabb3D aabb()const{
         return Aabb3D(VectorSingle(this.aabbMinUser, 0.0f), VectorSingle(this.aabbMaxLayer, 0.0f));
     }
@@ -275,17 +279,11 @@ class DynamicTree{
     }
 
     public void queryAabbFiltered<Callback>(const Aabb3D queryBox, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback)const{
-        Vector<u32> spillScratch;
-        this.queryAabbFilteredMovedScratch(
-            queryBox,
-            maskBits,
-            layerMask,
-            requiredNodeFlags,
-            lambda[const callback](const u32 proxyId, const u32 userData, const b8 moved) -> b8{
-                return callback(proxyId, userData);
-            },
-            spillScratch
-        );
+        const VectorSingle queryMin(queryBox.lowerBound);
+        const VectorSingle queryMax(queryBox.upperBound);
+        const auto visit = lambda[const callback](const u32 proxyId, const u32 userData, const b8 moved) -> b8{ return callback(proxyId, userData); };
+        if(this.visitAabbRoot(queryMin, queryMax, maskBits, layerMask, requiredNodeFlags, visit))
+            this.traverseAabbBranches(queryMin, queryMax, maskBits, layerMask, requiredNodeFlags, visit);
     }
 
     public void queryAabbFilteredScratch<Callback>(const Aabb3D queryBox, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback, mut Vector<u32> stackScratch)const{
@@ -302,73 +300,94 @@ class DynamicTree{
     }
 
     public void queryAabbFilteredMovedScratch<Callback>(const Aabb3D queryBox, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback, mut Vector<u32> stackScratch)const{
-        if(this.m_root == s_NullIndex || maskBits == 0u || layerMask == 0u)
-            return;
-
-        const TreeNode rootNode = this.m_nodes[this.m_root];
-        if(maskBits != u64.max && (rootNode.categoryBits & maskBits) == 0u)
-            return;
-        if(layerMask != u32.max && (rootNode.aabbMaxLayer.w & layerMask) == 0u)
-            return;
-        if(requiredNodeFlags != 0u && (rootNode.nodeFlags & requiredNodeFlags) == 0u)
-            return;
         const VectorSingle queryMin(queryBox.lowerBound);
         const VectorSingle queryMax(queryBox.upperBound);
-        if(!AabbOverlapsValues(VectorSingle(rootNode.aabbMinUser, 0.0f), VectorSingle(rootNode.aabbMaxLayer, 0.0f), queryMin, queryMax))
-            return;
-        if(rootNode.isLeaf()){
-            callback(this.m_root, rootNode.userData(), rootNode.moved);
-            return;
-        }
+        if(this.visitAabbRoot(queryMin, queryMax, maskBits, layerMask, requiredNodeFlags, callback))
+            this.traverseAabbBranchesScratch(queryMin, queryMax, maskBits, layerMask, requiredNodeFlags, callback, stackScratch);
+    }
 
-        Array<u32, 64u> localStack;
-        localStack[0u] = this.m_root;
-        u32 localCount = 1u;
-        b8 useHeap = false;
-        while(localCount > 0u || (useHeap && !stackScratch.empty())){
+    private b8 visitAabbRoot<Callback>(const VectorSingle queryMin, const VectorSingle queryMax, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback)const{
+        if(this.m_root == s_NullIndex || maskBits == 0u || layerMask == 0u)
+            return false;
+        const TreeNode root = this.m_nodes[this.m_root];
+        if(!root.matchesFilter(maskBits, layerMask, requiredNodeFlags) || !AabbOverlapsValues(VectorSingle(root.aabbMinUser, 0.0f), VectorSingle(root.aabbMaxLayer, 0.0f), queryMin, queryMax))
+            return false;
+        if(!root.isLeaf())
+            return true;
+        callback(this.m_root, root.userData(), root.moved);
+        return false;
+    }
+
+    private void traverseAabbBranches<Callback>(const VectorSingle queryMin, const VectorSingle queryMax, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback)const{
+        Vector<u32> spillScratch;
+        this.traverseAabbBranchesScratch(queryMin, queryMax, maskBits, layerMask, requiredNodeFlags, callback, spillScratch);
+    }
+
+    private void traverseAabbBranchesScratch<Callback>(const VectorSingle queryMin, const VectorSingle queryMax, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback, mut Vector<u32> stackScratch)const{
+        FixedVector<u32, 64u> localStack;
+        localStack.push_back(this.m_root);
+        stackScratch.clear();
+        while(!localStack.empty() || !stackScratch.empty()){
             u32 nodeId = 0u;
-            if(useHeap){
+            if(!stackScratch.empty()){
                 nodeId = stackScratch.back();
                 stackScratch.pop_back();
             }
             else{
-                --localCount;
-                nodeId = localStack[localCount];
+                nodeId = localStack.back();
+                localStack.pop_back();
             }
             const TreeNode node = this.m_nodes[nodeId];
-            Array<u32, 2u> children;
-            children[0u] = node.child1;
-            children[1u] = node.child2;
-            for(usize ci = 0u; ci < 2u; ++ci){
-                const u32 childIdx = children[ci];
+            const Array<u32, 2u> children = Array<u32, 2u>(node.child1, node.child2);
+            for(const u32 childIdx : children){
                 if(childIdx == s_NullIndex)
                     continue;
                 const TreeNode child = this.m_nodes[childIdx];
-                if(
-                    (maskBits == u64.max || (child.categoryBits & maskBits) != 0u)
-                    && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u)
-                    && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)
-                    && AabbOverlapsValues(VectorSingle(child.aabbMinUser, 0.0f), VectorSingle(child.aabbMaxLayer, 0.0f), queryMin, queryMax)
-                ){
-                    if(child.isLeaf()){
-                        if(!callback(childIdx, child.userData(), child.moved))
-                            return;
-                    }
-                    else if(localCount < 64u && !useHeap){
-                        localStack[localCount] = childIdx;
-                        ++localCount;
-                    }
-                    else{
-                        if(!useHeap){
-                            useHeap = true;
-                            stackScratch.clear();
-                            for(u32 si = 0u; si < localCount; ++si)
-                                stackScratch.push_back(localStack[si]);
-                            localCount = 0u;
-                        }
-                        stackScratch.push_back(childIdx);
-                    }
+                if(!child.matchesFilter(maskBits, layerMask, requiredNodeFlags) || !AabbOverlapsValues(VectorSingle(child.aabbMinUser, 0.0f), VectorSingle(child.aabbMaxLayer, 0.0f), queryMin, queryMax))
+                    continue;
+                if(child.isLeaf()){
+                    if(!callback(childIdx, child.userData(), child.moved))
+                        return;
                 }
+                else if(localStack.size() < localStack.max_size())
+                    localStack.push_back(childIdx);
+                else
+                    stackScratch.push_back(childIdx);
+            }
+        }
+    }
+
+    private void traverseNearestBranches<MeasureFn, Callback>(const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const f32 initialLimit, const MeasureFn measure, const Callback callback)const{
+        const auto measureChild = lambda[const this, const maskBits, const layerMask, const requiredNodeFlags, const measure](const u32 childIdx, const f32 limit, mut f32 outMetric) -> b8{
+            if(childIdx == s_NullIndex)
+                return false;
+            const TreeNode child = this.m_nodes[childIdx];
+            return child.matchesFilter(maskBits, layerMask, requiredNodeFlags) && measure(child, limit, outMetric);
+        };
+        BvhMetricSpillStack<256u> stack;
+        u32 nodeId = this.m_root;
+        f32 limit = initialLimit;
+        f32 metric = 0.0f;
+        while(true){
+            const TreeNode node = this.m_nodes[nodeId];
+            if(node.isLeaf()){
+                limit = callback(nodeId, node.userData(), limit);
+                if(limit <= 0.0f)
+                    return;
+            }
+            else{
+                f32 metricA = 0.0f;
+                f32 metricB = 0.0f;
+                const b8 hitA = measureChild(node.child1, limit, metricA);
+                const b8 hitB = measureChild(node.child2, limit, metricB);
+                if(stack.takeNearest(node.child1, hitA, metricA, node.child2, hitB, metricB, nodeId, metric))
+                    continue;
+            }
+            while(true){
+                if(!stack.pop(nodeId, metric))
+                    return;
+                if(metric <= limit)
+                    break;
             }
         }
     }
@@ -391,58 +410,23 @@ class DynamicTree{
             return;
 
         const TreeNode rootNode = this.m_nodes[this.m_root];
-        if(maskBits != u64.max && (rootNode.categoryBits & maskBits) == 0u)
-            return;
-        if(layerMask != u32.max && (rootNode.aabbMaxLayer.w & layerMask) == 0u)
-            return;
-        if(requiredNodeFlags != 0u && (rootNode.nodeFlags & requiredNodeFlags) == 0u)
+        if(!rootNode.matchesFilter(maskBits, layerMask, requiredNodeFlags))
             return;
 
-        f32 maxFraction = initialMaxFraction;
         VectorSingle invDir(0.0f);
         u32 parallelMask = 0u;
         ComputeRayCastSlabValues(translation, invDir, parallelMask);
+        const auto measure = lambda[const halfExtent, const centerOrigin, const invDir, const parallelMask](const TreeNode node, const f32 limit, mut f32 outMetric) -> b8{
+            return AabbRayCastValues(VectorSingle(node.aabbMinUser, 0.0f) - halfExtent, VectorSingle(node.aabbMaxLayer, 0.0f) + halfExtent, centerOrigin, invDir, parallelMask, limit, outMetric);
+        };
         f32 rootTMin = 0.0f;
-        if(!AabbRayCastValues(VectorSingle(rootNode.aabbMinUser, 0.0f) - halfExtent, VectorSingle(rootNode.aabbMaxLayer, 0.0f) + halfExtent, centerOrigin, invDir, parallelMask, maxFraction, rootTMin))
+        if(!measure(rootNode, initialMaxFraction, rootTMin))
             return;
         if(rootNode.isLeaf()){
-            callback(this.m_root, rootNode.userData(), maxFraction);
+            callback(this.m_root, rootNode.userData(), initialMaxFraction);
             return;
         }
-
-        BvhMetricSpillStack<256u> stack;
-        stack.push(this.m_root, rootTMin);
-        u32 nodeId = 0u;
-        f32 poppedTMin = 0.0f;
-        while(stack.pop(nodeId, poppedTMin)){
-            if(poppedTMin > maxFraction)
-                continue;
-
-            const TreeNode node = this.m_nodes[nodeId];
-            if(node.isLeaf()){
-                maxFraction = callback(nodeId, node.userData(), maxFraction);
-                if(maxFraction <= 0.0f)
-                    return;
-            }
-            else{
-                Array<u32, 2u> children;
-                children[0u] = node.child1;
-                children[1u] = node.child2;
-                Array<b8, 2u> hits;
-                Array<f32, 2u> tMins;
-                for(usize ci = 0u; ci < 2u; ++ci){
-                    hits[ci] = false;
-                    tMins[ci] = 0.0f;
-                    const u32 childIdx = children[ci];
-                    if(childIdx != s_NullIndex){
-                        const TreeNode child = this.m_nodes[childIdx];
-                        if((maskBits == u64.max || (child.categoryBits & maskBits) != 0u) && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u) && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u))
-                            hits[ci] = AabbRayCastValues(VectorSingle(child.aabbMinUser, 0.0f) - halfExtent, VectorSingle(child.aabbMaxLayer, 0.0f) + halfExtent, centerOrigin, invDir, parallelMask, maxFraction, tMins[ci]);
-                    }
-                }
-                stack.pushOrderedPair(node.child1, hits[0u], tMins[0u], node.child2, hits[1u], tMins[1u]);
-            }
-        }
+        this.traverseNearestBranches(maskBits, layerMask, requiredNodeFlags, initialMaxFraction, measure, callback);
     }
 
     public void closestPointFiltered<Callback>(const VectorSingle queryPoint, const f32 initialMaxDistance, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback)const{
@@ -450,63 +434,26 @@ class DynamicTree{
             return;
 
         const TreeNode rootNode = this.m_nodes[this.m_root];
-        if(maskBits != u64.max && (rootNode.categoryBits & maskBits) == 0u)
-            return;
-        if(layerMask != u32.max && (rootNode.aabbMaxLayer.w & layerMask) == 0u)
-            return;
-        if(requiredNodeFlags != 0u && (rootNode.nodeFlags & requiredNodeFlags) == 0u)
+        if(!rootNode.matchesFilter(maskBits, layerMask, requiredNodeFlags))
             return;
 
-        f32 maxDistSq = initialMaxDistance * initialMaxDistance;
-        const VectorSingle rootDiff = Max(Max(VectorSingle(rootNode.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(rootNode.aabbMaxLayer, 0.0f)), VectorSingle(0.0f));
-        const f32 rootDistSq = LengthSq(rootDiff.xyz);
-        if(rootDistSq > maxDistSq)
+        const f32 maxDistSq = initialMaxDistance * initialMaxDistance;
+        const auto measure = lambda[const queryPoint](const TreeNode node, const f32 limit, mut f32 outMetric) -> b8{
+            const VectorSingle diff = Max(Max(VectorSingle(node.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(node.aabbMaxLayer, 0.0f)), VectorZero());
+            outMetric = LengthSq(diff.xyz);
+            return outMetric <= limit;
+        };
+        f32 rootDistSq = 0.0f;
+        if(!measure(rootNode, maxDistSq, rootDistSq))
             return;
         if(rootNode.isLeaf()){
             callback(this.m_root, rootNode.userData());
             return;
         }
-
-        BvhMetricSpillStack<256u> stack;
-        stack.push(this.m_root, rootDistSq);
-        u32 nodeId = 0u;
-        f32 poppedDistSq = 0.0f;
-        while(stack.pop(nodeId, poppedDistSq)){
-            if(poppedDistSq > maxDistSq)
-                continue;
-
-            const TreeNode node = this.m_nodes[nodeId];
-            if(node.isLeaf()){
-                const f32 nextMaxDist = callback(nodeId, node.userData());
-                maxDistSq = nextMaxDist * nextMaxDist;
-                if(maxDistSq <= 0.0f)
-                    return;
-            }
-            else{
-                Array<u32, 2u> children;
-                children[0u] = node.child1;
-                children[1u] = node.child2;
-                Array<b8, 2u> hits;
-                Array<f32, 2u> dSqs;
-                for(usize ci = 0u; ci < 2u; ++ci){
-                    hits[ci] = false;
-                    dSqs[ci] = 0.0f;
-                    const u32 childIdx = children[ci];
-                    if(childIdx != s_NullIndex){
-                        const TreeNode child = this.m_nodes[childIdx];
-                        if((maskBits == u64.max || (child.categoryBits & maskBits) != 0u) && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u) && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)){
-                            const VectorSingle cDiff = Max(Max(VectorSingle(child.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(child.aabbMaxLayer, 0.0f)), VectorSingle(0.0f));
-                            const f32 dSq = LengthSq(cDiff.xyz);
-                            if(dSq <= maxDistSq){
-                                hits[ci] = true;
-                                dSqs[ci] = dSq;
-                            }
-                        }
-                    }
-                }
-                stack.pushOrderedPair(node.child1, hits[0u], dSqs[0u], node.child2, hits[1u], dSqs[1u]);
-            }
-        }
+        this.traverseNearestBranches(maskBits, layerMask, requiredNodeFlags, maxDistSq, measure, lambda[const callback](const u32 nodeIdx, const u32 userData, const f32 limit) -> f32{
+            const f32 distance = callback(nodeIdx, userData);
+            return distance * distance;
+        });
     }
 
     private u32 allocateNode(){

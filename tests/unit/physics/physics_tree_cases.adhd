@@ -1,0 +1,160 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/ecs_physics/simulation/dynamic_tree.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPhysicsEdgeCases_BvhStackInterleavesOverflowAndTiedChildrenWithoutReordering(){
+    BvhMetricSpillStack<2u> stack;
+    stack.push(10u, 3.0f);
+    stack.pushOrderedPair(11u, true, 2.0f, 12u, true, 2.0f);
+    u32 node = s_NullIndex;
+    f32 metric = -1.0f;
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 12u);
+    EXPECT_EQ(metric, 2.0f);
+    stack.pushOrderedPair(13u, true, 0.25f, 14u, true, 0.75f);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 13u);
+    EXPECT_EQ(metric, 0.25f);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 14u);
+    EXPECT_EQ(metric, 0.75f);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 11u);
+    EXPECT_EQ(metric, 2.0f);
+    stack.pushOrderedPair(15u, false, 0.0f, 16u, true, 1.0f);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 16u);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 10u);
+    EXPECT_EQ(metric, 3.0f);
+    EXPECT_FALSE(stack.pop(node, metric));
+    stack.push(17u, 0.5f);
+    stack.pushOrderedPair(18u, true, 0.75f, 19u, true, 0.25f);
+    stack.clear();
+    stack.pushOrderedPair(20u, true, 0.125f, 21u, false, 0.0f);
+    ASSERT_TRUE(stack.pop(node, metric));
+    EXPECT_EQ(node, 20u);
+    EXPECT_EQ(metric, 0.125f);
+    EXPECT_FALSE(stack.pop(node, metric));
+}
+
+void VerifyPhysicsEdgeCases_DynamicTreeClipsDeferredChildrenAndVisitsBothSidesOfAnExactTie(){
+    DynamicTree tree;
+    const Aabb3D box(VectorSingle(-1.0f), VectorSingle(1.0f));
+    const u32 left = tree.createProxyWithFlags(box, 1u, 1u, 1u, 41u);
+    const u32 right = tree.createProxyWithFlags(box, 2u, 2u, 2u, 42u);
+    ASSERT_NE(left, s_NullIndex);
+    ASSERT_NE(right, s_NullIndex);
+    const VectorSingle origin(-3.0f, 0.0f, 0.0f, 0.0f);
+    const VectorSingle translation(6.0f, 0.0f, 0.0f, 0.0f);
+    const Aabb3D bounds = tree.fatAabb(right);
+    VectorSingle inverse(0.0f);
+    u32 mask = 0u;
+    ComputeRayCastSlabValues(translation, inverse, mask);
+    f32 clip = 0.0f;
+    ASSERT_TRUE(AabbRayCastValues(VectorSingle(bounds.lowerBound), VectorSingle(bounds.upperBound), origin, inverse, mask, 1.0f, clip));
+    Vector<u32> visited;
+    tree.rayCastFiltered(origin, translation, u64.max, u32.max, 1.0f, 0u, lambda[mut visited, const clip](const u32 proxyId, const u32 data, const f32 limit) -> f32{
+        visited.push_back(data);
+        return clip;
+    });
+    ASSERT_EQ(visited.size(), 2u);
+    EXPECT_EQ(visited[0u], 42u);
+    EXPECT_EQ(visited[1u], 41u);
+    visited.clear();
+    tree.shapeCastFiltered(origin, VectorSingle(0.125f), translation, u64.max, u32.max, 1.0f, 0u, lambda[mut visited](const u32 proxyId, const u32 data, const f32 limit) -> f32{
+        visited.push_back(data);
+        return 0.1f;
+    });
+    ASSERT_EQ(visited.size(), 1u);
+    EXPECT_EQ(visited[0u], 42u);
+    visited.clear();
+    tree.closestPointFiltered(origin, 4.0f, u64.max, u32.max, 0u, lambda[mut visited](const u32 proxyId, const u32 data) -> f32{
+        visited.push_back(data);
+        return 0.2f;
+    });
+    ASSERT_EQ(visited.size(), 1u);
+    EXPECT_EQ(visited[0u], 42u);
+    visited.clear();
+    tree.closestPointFiltered(VectorZero(), 0.0f, 1u, 1u, 1u, lambda[mut visited](const u32 proxyId, const u32 data) -> f32{
+        visited.push_back(data);
+        return 0.0f;
+    });
+    ASSERT_EQ(visited.size(), 1u);
+    EXPECT_EQ(visited[0u], 41u);
+}
+
+void VerifyPhysicsEdgeCases_DeepTreeSpillSurvivesEarlyStopAndScratchReuse(){
+    DynamicTree tree;
+    const u32 depth = 70u;
+    const u32 count = depth * 4u + 1u;
+    tree.beginRestore(count, count, 0u, s_NullIndex, count);
+    const Aabb3D box(VectorSingle(-1.0f), VectorSingle(1.0f));
+    for(u32 i = 0u; i < count; ++i){
+        TreeNode node;
+        node.setAabb(box);
+        node.categoryBits = 1u;
+        node.aabbMaxLayer.w = 1u;
+        if(i < depth){
+            node.child1 = depth + 1u + i;
+            node.child2 = i + 1u;
+            node.height = cast<i16>(depth + 1u - i);
+            if(i > 0u)
+                node.parentOrNext = i - 1u;
+        }
+        else if(i > depth && i <= depth * 2u){
+            node.parentOrNext = i - depth - 1u;
+            node.child1 = (i - 1u) * 2u + 1u;
+            node.child2 = node.child1 + 1u;
+            node.height = 1;
+        }
+        else{
+            node.parentOrNext = (i + 1u) / 2u;
+            if(i == depth)
+                node.parentOrNext = depth - 1u;
+            node.height = 0;
+            node.aabbMinUser.w = i;
+        }
+        tree.setRestoredNode(i, node);
+    }
+
+    Vector<u32> scratch;
+    Vector<u32> hits;
+    tree.queryAabbFilteredScratch(box, 1u, 1u, 0u, lambda[mut hits](const u32 proxyId, const u32 data) -> b8{
+        hits.push_back(data);
+        return false;
+    }, scratch);
+    ASSERT_EQ(hits.size(), 1u);
+    EXPECT_EQ(hits.front(), depth);
+    hits.clear();
+    tree.queryAabbFilteredScratch(box, 1u, 1u, 0u, lambda[mut hits](const u32 proxyId, const u32 data) -> b8{
+        hits.push_back(data);
+        return true;
+    }, scratch);
+    ASSERT_EQ(hits.size(), depth * 2u + 1u);
+    EXPECT_EQ(hits.front(), depth);
+    for(u32 i = 0u; i < depth; ++i){
+        EXPECT_EQ(hits[2u * i + 1u], count - 2u * i - 2u);
+        EXPECT_EQ(hits[2u * i + 2u], count - 2u * i - 1u);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(PhysicsEdgeCases, BvhStackInterleavesOverflowAndTiedChildrenWithoutReordering, VerifyPhysicsEdgeCases_BvhStackInterleavesOverflowAndTiedChildrenWithoutReordering)
+NWB_ADHD_GTEST(PhysicsEdgeCases, DynamicTreeClipsDeferredChildrenAndVisitsBothSidesOfAnExactTie, VerifyPhysicsEdgeCases_DynamicTreeClipsDeferredChildrenAndVisitsBothSidesOfAnExactTie)
+NWB_ADHD_GTEST(PhysicsEdgeCases, DeepTreeSpillSurvivesEarlyStopAndScratchReuse, VerifyPhysicsEdgeCases_DeepTreeSpillSurvivesEarlyStopAndScratchReuse)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

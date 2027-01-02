@@ -43,6 +43,7 @@ enum<u8> Workload{
     Sliding,
     Stacks,
     Joints,
+    Split,
     Coupling,
     Rays,
     Sweeps,
@@ -83,6 +84,7 @@ class PhysicsWorkload{
     public Vector<VehicleController> vehicles;
     public BodyId sharedBody;
     public Vector<BodyId> ids;
+    public JointId bridge;
     public Vector<RayCastInput> rays;
     public Vector<RayCastHit> rayHits;
     public ShapeProxy probe;
@@ -229,7 +231,7 @@ class PhysicsWorkload{
                 body.position.y = -2.0f;
             else if(spec.mode == Workload::River)
                 body.position.y = 2.0f;
-            else if(sleepingChain)
+            else if(sleepingChain || spec.mode == Workload::Split)
                 body.position = f32x4(2.0f * cast<f32>(i), 0.5f, 0.0f, 0.0f);
             else if(settings.enableSleep)
                 body.isAwake = false;
@@ -259,13 +261,16 @@ class PhysicsWorkload{
             }
             else if(!this.world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value())
                 return false;
-            if((spec.mode == Workload::Joints && i % 2u != 0u) || (sleepingChain && i > 0u)){
+            if((spec.mode == Workload::Joints && i % 2u != 0u) || ((sleepingChain || spec.mode == Workload::Split) && i > 0u)){
                 JointDef joint;
                 joint.bodyIdA = this.ids[i - 1u];
                 joint.bodyIdB = id.value();
                 joint.settings.length = 2.0f;
-                if(!this.world.createJoint(joint).has_value())
+                const auto link = this.world.createJoint(joint);
+                if(!link.has_value())
                     return false;
+                if(spec.mode == Workload::Split && i == spec.bodies / 2u)
+                    this.bridge = link.value();
             }
         }
         if((spec.mode == Workload::SensorLast || spec.mode == Workload::IgnoreLast) && !this.addSharedBox(spec.bodies, spec.mode == Workload::SensorLast))
@@ -339,6 +344,15 @@ class PhysicsWorkload{
     }
 
     public b8 run(const Workload mode){
+        if(mode == Workload::Split){
+            if(!this.world.setJointEnabled(this.bridge, false))
+                return false;
+            StepPhysicsWorld(this.world, 0.0f, 0u);
+            if(this.world.lastStepStats().islandCount != 2u || !this.world.setJointEnabled(this.bridge, true))
+                return false;
+            StepPhysicsWorld(this.world, 0.0f, 0u);
+            return this.world.lastStepStats().islandCount == 1u;
+        }
         if(mode == Workload::Coupling){
             this.articulations[0u].step(this.world, s_StepSeconds);
             return true;
@@ -633,7 +647,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 43u> scenarios = Array<Scenario, 43u>(
+    const Array<Scenario, 44u> scenarios = Array<Scenario, 44u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -660,6 +674,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("blockBoxes", Workload::BlockBoxes, 256u, 12u, false),
         Scenario("sliding", Workload::Sliding, 256u, 12u, false),
         Scenario("stacks", Workload::Stacks, 256u, 12u, false),
+        Scenario("split", Workload::Split, 512u, 32u, false),
         Scenario("joints", Workload::Joints, 256u, 32u, false),
         Scenario("coupling", Workload::Coupling, 256u, 8u, false),
         Scenario("rays", Workload::Rays, 1024u, 32u, false),
@@ -687,8 +702,11 @@ i32 RunConsole(const ConsoleArguments args){
                 u32 limit = 8192u;
                 if(spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::BlockBoxes || spec.mode == Workload::Sliding)
                     limit = 1024u;
-                if(spec.bodies == 0u || !count.has_value() || count.value() == 0u || count.value() > limit){
-                    error("Expected a nonempty physics case with a body count from 1 to {}", limit);
+                u32 minCount = 1u;
+                if(spec.mode == Workload::Split)
+                    minCount = 2u;
+                if(spec.bodies == 0u || !count.has_value() || count.value() < minCount || count.value() > limit){
+                    error("Expected a nonempty physics case with a body count from {} to {}", minCount, limit);
                     return 1;
                 }
                 selected.bodies = cast<u32>(count.value());

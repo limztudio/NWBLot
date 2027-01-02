@@ -734,7 +734,6 @@ class PhysicsWorldCpuScratch{
     public Vector<u32> awakeIndices;
     public Vector<u32> brokenJointIds;
     public Vector<u32> islandsToSleep;
-    public Vector<u32> candidateSplitIslands;
     public IslandSplitScratch islandSplit;
     public Vector<u32> wakeTargets;
     public Vector<u32> contactVisitStamps;
@@ -853,7 +852,6 @@ class PhysicsWorldCpuScratch{
         this.awakeIndices.clear();
         this.brokenJointIds.clear();
         this.islandsToSleep.clear();
-        this.candidateSplitIslands.clear();
         this.islandSplit.clear();
         this.wakeTargets.clear();
         this.contactVisitStamps.clear();

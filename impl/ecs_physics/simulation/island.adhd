@@ -12,13 +12,11 @@ class IslandSplitScratch{
     public Vector<u32> dsuParents;
     public Vector<u8> dsuRanks;
     public Vector<u32> rootToIsland;
-    public Vector<u32> bodyAssignedIsland;
 
     public void clear(){
         this.dsuParents.clear();
         this.dsuRanks.clear();
         this.rootToIsland.clear();
-        this.bodyAssignedIsland.clear();
     }
 }
 
@@ -229,9 +227,6 @@ u32 MergeIslandsInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
     big.constraintRemoveCount += small.constraintRemoveCount;
     if(becomeDirty && s_AwakeSetIndex < sets.size())
         sets[s_AwakeSetIndex].dirtySplitIslands.push_back(bigId);
-    small.bodies.clear();
-    small.contacts.clear();
-    small.joints.clear();
     DestroyIslandInWorld(islands, freeIslandIds, sets, smallId);
     return bigId;
 }
@@ -322,7 +317,17 @@ void AppendJointReferenceBodies(const Joint j, const Vector<Joint> joints, mut A
     }
 }
 
-void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, mut Vector<Joint> joints, mut IslandSplitScratch scratch, const u32 baseIslandId){
+void SplitIslandInWorld(
+    mut Vector<Body> bodies,
+    mut Vector<Island> islands,
+    mut Vector<u32> freeIslandIds,
+    mut Vector<SolverSet> sets,
+    mut Vector<Contact> contacts,
+    mut Vector<Joint> joints,
+    mut IslandSplitScratch scratch,
+    const u32 baseIslandId,
+    const b8 hasReferenceJoints
+){
     if(baseIslandId >= islands.size() || !islands[baseIslandId].alive)
         return;
     if(islands[baseIslandId].constraintRemoveCount == 0u || islands[baseIslandId].bodies.size() <= 1u){
@@ -352,13 +357,11 @@ void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
     for(usize i = 0u; i < bodyCount; ++i)
         dsuParents[i] = cast<u32>(i);
     mut Vector<u8> dsuRanks = scratch.dsuRanks;
-    dsuRanks.clear();
-    dsuRanks.resize(bodyCount, 0u);
+    dsuRanks.assign(bodyCount, 0u);
 
     usize remainingComponents = bodyCount;
-    const Vector<ContactLink> baseContacts = islands[baseIslandId].contacts;
-    for(usize i = 0u; i < contactCount; ++i){
-        const ContactLink link = baseContacts[i];
+    const Span<ContactLink> baseContacts(islands[baseIslandId].contacts);
+    for(const ContactLink link : baseContacts){
         const Body bA = bodies[link.bodyIdA];
         const Body bB = bodies[link.bodyIdB];
         if(bA.islandId == baseIslandId && bB.islandId == baseIslandId){
@@ -372,14 +375,13 @@ void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
         }
     }
 
-    const Vector<JointLink> baseJoints = islands[baseIslandId].joints;
-    for(usize i = 0u; i < jointCount; ++i){
-        const JointLink link = baseJoints[i];
+    const Span<JointLink> baseJoints(islands[baseIslandId].joints);
+    for(const JointLink link : baseJoints){
         Array<u32, 4u> cBodies;
         cBodies[0u] = link.bodyIdA;
         cBodies[1u] = link.bodyIdB;
         u32 cCount = 2u;
-        if(link.jointId < joints.size())
+        if(hasReferenceJoints && link.jointId < joints.size())
             AppendJointReferenceBodies(joints[link.jointId], joints, cBodies, cCount);
         u32 anchorIslIdx = s_NullIndex;
         for(u32 ci = 0u; ci < cCount; ++ci){
@@ -403,17 +405,13 @@ void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
     }
 
     mut Vector<u32> rootToIsland = scratch.rootToIsland;
-    rootToIsland.clear();
-    rootToIsland.resize(bodyCount, 0u);
-    mut Vector<u32> bodyAssignedIsland = scratch.bodyAssignedIsland;
-    bodyAssignedIsland.clear();
-    bodyAssignedIsland.resize(bodyCount, s_NullIndex);
+    rootToIsland.assign(bodyCount, 0u);
 
     u32 largestRoot = 0u;
     u32 maxRootSize = 0u;
     for(usize i = 0u; i < bodyCount; ++i){
         const u32 root = cast<u32>(FindDisjointRoot(cast<isize>(i), dsuParents));
-        bodyAssignedIsland[i] = root;
+        dsuParents[i] = root;
         const u32 sz = rootToIsland[root] + 1u;
         rootToIsland[root] = sz;
         if(sz > maxRootSize){
@@ -422,8 +420,8 @@ void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
         }
     }
 
-    rootToIsland.clear();
-    rootToIsland.resize(bodyCount, s_NullIndex);
+    mut Span<u32> bodyAssignedIsland(dsuParents);
+    rootToIsland.assign(bodyCount, s_NullIndex);
     rootToIsland[largestRoot] = baseIslandId;
     for(usize i = 0u; i < bodyCount; ++i){
         const u32 root = bodyAssignedIsland[i];
@@ -481,7 +479,7 @@ void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut
             if(bB.islandId == baseIslandId){
                 targetIslandId = bodyAssignedIsland[bB.islandIndex];
             }
-            else if(link.jointId < joints.size()){
+            else if(hasReferenceJoints && link.jointId < joints.size()){
                 Array<u32, 4u> refBodies;
                 u32 refCnt = 0u;
                 AppendJointReferenceBodies(joints[link.jointId], joints, refBodies, refCnt);

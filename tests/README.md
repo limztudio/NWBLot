@@ -52,6 +52,8 @@ The `swimmers` and `crosswind` cases measure one batch of controller environment
 
 The `falling` case applies gravity and linear damping to bodies in free flight. It exercises changing velocity across substeps.
 
+The `split` case requires at least two bodies. It disables the middle joint in a chain, runs a collision-only step, then enables the joint and runs a second collision-only step. It checks that the island count changes from two to one.
+
 The `coupling` case advances a two-link articulation with one off-center rigid-body constraint. The count selects the number of awake bodies in the world. Only the first body is attached, so varying the count isolates the effect of unrelated bodies on the constraint solver. The checksum includes the joint state and link pose.
 
 The `blockBoxes` case solves the normal impulses on each box face as a block. The `sliding` case uses per-point friction and sets a new lateral velocity before each step, alternating directions to keep the boxes on the floor. Its time includes the velocity updates.

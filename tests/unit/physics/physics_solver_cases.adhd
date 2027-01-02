@@ -1723,6 +1723,49 @@ void VerifyPhysicsEdgeCases_FreeMotionRetainsSubstepRoundingAndRespondsToNewForc
     EXPECT_FALSE(world.isBodySpeedCapped(id.value()));
 }
 
+void VerifyPhysicsEdgeCases_SplittingEqualJointChainsSurvivesRepeatedMergeAndSleep(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    Array<BodyId, 12u> ids;
+    Array<JointId, 11u> joints;
+    const auto ball = MakeSphereShape(VectorZero(), 0.25f);
+    ASSERT_TRUE(ball.has_value());
+    for(u32 i = 0u; i < ids.size(); ++i){
+        body.position.x = 2.0f * cast<f32>(i);
+        const auto id = world.createBody(body);
+        ASSERT_TRUE(id.has_value());
+        ids[i] = id.value();
+        ASSERT_TRUE(world.createSphereShape(ids[i], ShapeDef(), ball.value()).has_value());
+        if(i == 0u)
+            continue;
+        JointDef link;
+        link.bodyIdA = ids[i - 1u];
+        link.bodyIdB = ids[i];
+        link.settings.length = 2.0f;
+        const auto joint = world.createJoint(link);
+        ASSERT_TRUE(joint.has_value());
+        joints[i - 1u] = joint.value();
+    }
+    for(u32 pass = 0u; pass < 6u; ++pass){
+        ASSERT_TRUE(world.setJointEnabled(joints[5u], false));
+        ASSERT_TRUE(world.setJointEnabled(joints[2u], false));
+        ASSERT_TRUE(world.setJointEnabled(joints[8u], false));
+        StepPhysicsWorld(world, 0.0f, 0u);
+        EXPECT_EQ(world.lastStepStats().islandCount, 4u);
+        const u32 group = pass % 4u;
+        ASSERT_TRUE(world.setBodyAwake(ids[3u * group + 1u], false));
+        for(u32 i = 0u; i < ids.size(); ++i)
+            EXPECT_EQ(world.isBodyAwake(ids[i]), i / 3u != group);
+        ASSERT_TRUE(world.setJointEnabled(joints[8u], true));
+        ASSERT_TRUE(world.setJointEnabled(joints[2u], true));
+        ASSERT_TRUE(world.setJointEnabled(joints[5u], true));
+        StepPhysicsWorld(world, 0.0f, 0u);
+        EXPECT_EQ(world.lastStepStats().islandCount, 1u);
+        EXPECT_EQ(world.awakeBodyCount(), ids.size());
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1748,6 +1791,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CoupledFrictionReleasesDisabledAxisAndExpiredNo
 NWB_ADHD_GTEST(PhysicsEdgeCases, BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth, VerifyPhysicsEdgeCases_BulletResultsIgnoreStaleHitsAfterShrinkAndRegrowth)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SecondBulletImpactUsesRemainingTimeAfterReversingDirection, VerifyPhysicsEdgeCases_SecondBulletImpactUsesRemainingTimeAfterReversingDirection)
 NWB_ADHD_GTEST(PhysicsEdgeCases, FreeMotionRetainsSubstepRoundingAndRespondsToNewForces, VerifyPhysicsEdgeCases_FreeMotionRetainsSubstepRoundingAndRespondsToNewForces)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SplittingEqualJointChainsSurvivesRepeatedMergeAndSleep, VerifyPhysicsEdgeCases_SplittingEqualJointChainsSurvivesRepeatedMergeAndSleep)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

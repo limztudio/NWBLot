@@ -411,17 +411,13 @@ void WakeJointConnectedIslands(mut PhysicsWorld world){
 
 void SplitDirtyAwakeIslands(mut PhysicsWorld world){
     mut Vector<u32> dirtySplitIslands = world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands;
-    mut Vector<u32> candidateSplitIslands = world.m_cpuScratch.candidateSplitIslands;
-    candidateSplitIslands.clear();
-    for(usize i = 0u; i < dirtySplitIslands.size(); ++i){
-        const u32 islandId = dirtySplitIslands[i];
-        if(islandId < world.m_islands.size() && world.m_islands[islandId].alive && world.m_islands[islandId].setIndex == s_AwakeSetIndex && world.m_islands[islandId].constraintRemoveCount > 0u)
-            candidateSplitIslands.push_back(islandId);
+    const b8 hasReferenceJoints = world.m_referenceJointCount != 0u;
+    for(const u32 islandId : dirtySplitIslands){
+        if(islandId >= world.m_islands.size() || !world.m_islands[islandId].alive || world.m_islands[islandId].setIndex != s_AwakeSetIndex || world.m_islands[islandId].constraintRemoveCount == 0u)
+            continue;
+        SplitIslandInWorld(world.m_bodies, world.m_islands, world.m_freeIslandIds, world.m_solverSets, world.m_contacts, world.m_joints, world.m_cpuScratch.islandSplit, islandId, hasReferenceJoints);
     }
     dirtySplitIslands.clear();
-    for(usize i = 0u; i < candidateSplitIslands.size(); ++i){
-        SplitIslandInWorld(world.m_bodies, world.m_islands, world.m_freeIslandIds, world.m_solverSets, world.m_contacts, world.m_joints, world.m_cpuScratch.islandSplit, candidateSplitIslands[i]);
-    }
 }
 
 

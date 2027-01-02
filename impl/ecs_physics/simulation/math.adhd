@@ -274,66 +274,30 @@ f32 ComputeAabbMarginValues(const VectorSingle bMin, const VectorSingle bMax){
 }
 
 void ComputeRayCastSlabValues(const VectorSingle translation, mut VectorSingle outInvDir, mut u32 outParallelMask){
-    const VectorSingle absTrans = Abs(translation);
-    Array<f32, 3u> invAxes;
-    u32 mask = 0u;
-    for(usize axis = 0u; axis < 3u; ++axis){
-        const f32 d = VectorGetByIndex(translation, cast<isize>(axis));
-        if(VectorGetByIndex(absTrans, cast<isize>(axis)) <= 1.0e-12f){
-            mask |= (1u << cast<u32>(axis));
-            invAxes[axis] = 0.0f;
-        }
-        else{
-            invAxes[axis] = 1.0f / d;
-        }
-    }
-    outInvDir = VectorSingle(invAxes[0u], invAxes[1u], invAxes[2u], 0.0f);
-    outParallelMask = mask;
+    const VectorSingle parallel = VectorLessOrEqual(Abs(VectorSingle(translation, 0.0f)), VectorSingle(1.0e-12f));
+    const VectorSingle safeDir = VectorSelect(translation, VectorSingle(1.0f), parallel);
+    outInvDir = VectorSelect(VectorSingle(1.0f) / safeDir, VectorZero(), parallel);
+    outParallelMask = VectorMoveMask(parallel) & 0x7u;
 }
 
 b8 AabbRayCastValues(const VectorSingle bMin, const VectorSingle bMax, const VectorSingle origin, const VectorSingle invDir, const u32 parallelMask, const f32 maxFraction, mut f32 outMinFraction){
-    if(parallelMask == 0u){
-        const VectorSingle t1 = (bMin - origin) * invDir;
-        const VectorSingle t2 = (bMax - origin) * invDir;
-        const VectorSingle tNear = Min(t1, t2);
-        const VectorSingle tFar = Max(t1, t2);
-        const f32 tMin = Max(0.0f, Vector3MaxComponent(tNear).x);
-        const f32 tMax = Min(maxFraction, -Vector3MaxComponent(-tFar).x);
-        if(tMin > tMax)
+    if(parallelMask != 0u){
+        const VectorSingle outside = VectorOrInt(VectorLess(origin, bMin), VectorGreater(origin, bMax));
+        if((VectorMoveMask(outside) & parallelMask) != 0u)
             return false;
-        outMinFraction = tMin;
-        return true;
-    }
-
-    f32 tMin = 0.0f;
-    f32 tMax = maxFraction;
-    for(usize axis = 0u; axis < 3u; ++axis){
-        const f32 o = VectorGetByIndex(origin, cast<isize>(axis));
-        const f32 minV = VectorGetByIndex(bMin, cast<isize>(axis));
-        const f32 maxV = VectorGetByIndex(bMax, cast<isize>(axis));
-        if((parallelMask & (1u << cast<u32>(axis))) != 0u){
-            if(o < minV || o > maxV)
-                return false;
-        }
-        else{
-            const f32 invD = VectorGetByIndex(invDir, cast<isize>(axis));
-            f32 t1 = (minV - o) * invD;
-            f32 t2 = (maxV - o) * invD;
-            if(t1 > t2){
-                const f32 tmp = t1;
-                t1 = t2;
-                t2 = tmp;
-            }
-            if(t1 > tMin)
-                tMin = t1;
-            if(t2 < tMax)
-                tMax = t2;
-            if(tMin > tMax)
-                return false;
+        if(parallelMask == 0x7u){
+            outMinFraction = 0.0f;
+            return true;
         }
     }
 
-    outMinFraction = tMin;
+    const VectorSingle t1 = (bMin - origin) * invDir;
+    const VectorSingle t2 = (bMax - origin) * invDir;
+    const VectorSingle tMin = Vector4MaxComponent(VectorSingle(Min(t1, t2), 0.0f));
+    const VectorSingle tFar = VectorSingle(Max(t1, t2), maxFraction);
+    if((VectorMoveMask(VectorLess(tFar, tMin)) & ~parallelMask) != 0u)
+        return false;
+    outMinFraction = tMin.x;
     return true;
 }
 

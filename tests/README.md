@@ -44,7 +44,7 @@ __exec/linux/x64/full/fin/physics_benchmark stacks
 __exec/linux/x64/full/fin/physics_benchmark parallelFree 512
 ```
 
-For nonempty cases, an optional second argument sets the body count. Use 1 to 1,024 for spheres and boxes on the floor, and 1 to 8,192 for the other scenes. Query batches have one input per body. Pair a worker case such as `parallelFree` with `free` at the same count to compare scheduling costs.
+For nonempty cases, an optional second argument sets the body count. Use 1 to 1,024 for spheres and boxes on the floor, and 1 to 8,192 for the other scenes. Query batches have one input per body. The `rays` and `sweeps` cases travel straight down. The `obliqueRays` and `obliqueSweeps` cases cross all three axes. Each batch misses every fourth sphere. Pair a worker case such as `parallelFree` with `free` at the same count to compare scheduling costs.
 
 Each JSON line reports the median nanoseconds per world step or query batch over nine samples after 24 warm-up iterations. Simulation runs at 60 Hz with four substeps. The `wake` case includes waking and returning every island to sleep before each step and checks the order of both sets of notifications. The `field` and `fluid` cases keep a jointed chain asleep while a nearby wind or water volume queries its colliders. The `immersed` case tracks active bodies that remain underwater without repeated entry or exit events. The `river` case measures preparing a 4,096-segment river with the active bodies outside its bounds.
 

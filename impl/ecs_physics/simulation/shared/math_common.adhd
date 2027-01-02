@@ -372,8 +372,7 @@ void NwbPhysicsCombineShapeMaterials(
 }
 
 b8 NwbPhysicsAabbOverlaps(const VectorSingle minA, const VectorSingle maxA, const VectorSingle minB, const VectorSingle maxB){
-    const VectorSingle ok = Step(VectorSingle(minA.xyz, 0.0f), VectorSingle(maxB.xyz, 0.0f)) * Step(VectorSingle(minB.xyz, 0.0f), VectorSingle(maxA.xyz, 0.0f));
-    return Dot(ok.xyz, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f).xyz) > 2.5f;
+    return All(minA.xyz <= maxB.xyz) && All(minB.xyz <= maxA.xyz);
 }
 
 f32 NwbPhysicsAabbDistSq(const VectorSingle p, const VectorSingle bMin, const VectorSingle bMax){

@@ -191,7 +191,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt
         if(directEvents)
             world.m_bodyMoveEvents.resize(moveEventBase + awakeCount);
 
-        const PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         mut Span<Shape> shapesMut(world.m_shapes);
         mut Span<Body> bodiesMut(world.m_bodies);
         mut Span<BodyMoveEvent> moveEventsMut(world.m_bodyMoveEvents);

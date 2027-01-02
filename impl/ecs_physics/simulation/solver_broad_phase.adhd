@@ -248,7 +248,7 @@ void UpdateBroadPhasePairsCpu(mut PhysicsWorld world, mut u32 outPairCount){
         for(usize i = 0u; i < usedBucketCount; ++i)
             world.m_broadPhase.workerBuckets[i].clear();
 
-        const PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         mut Span<Vector<u64>> bucketsMut(world.m_broadPhase.workerBuckets);
         mut Span<Vector<u32>> stacksMut(world.m_broadPhase.workerQueryStacks);
         parallel_for(usize chunkIdx = 0u; chunkIdx < usedBucketCount; ++chunkIdx){

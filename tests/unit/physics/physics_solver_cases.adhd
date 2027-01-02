@@ -1377,6 +1377,59 @@ void VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges(){
     EXPECT_EQ(restored.m_referenceJointCount, 0u);
 }
 
+void VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves(){
+    const auto floorHull = MakeBoxHull(25.0f, 0.5f, 25.0f, 0.0f);
+    const auto sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(floorHull.has_value());
+    ASSERT_TRUE(sphere.has_value());
+    Array<u64, 3u> hashes;
+    for(u32 pass = 0u; pass < 2u; ++pass){
+        PhysicsWorld world;
+        world.setCpuParallelEnabled(pass != 0u);
+        WorldDef settings;
+        settings.deterministicMode = true;
+        settings.enableSleep = false;
+        ASSERT_TRUE(world.setWorldDef(settings));
+        BodyDef def;
+        def.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        const auto floorId = world.createBody(def);
+        ASSERT_TRUE(floorId.has_value());
+        ShapeDef shape;
+        shape.enableContactEvents = true;
+        ASSERT_TRUE(world.createHullShape(floorId.value(), shape, floorHull.value()).has_value());
+        def.type = BodyType::Dynamic;
+        BodyId last;
+        for(u32 i = 0u; i < 129u; ++i){
+            def.userData = i;
+            def.position = f32x4(cast<f32>(i % 16u) * 2.0f - 15.0f, 0.49f, cast<f32>(i / 16u) * 2.0f - 8.0f, 0.0f);
+            const auto body = world.createBody(def);
+            ASSERT_TRUE(body.has_value());
+            ASSERT_TRUE(world.createSphereShape(body.value(), shape, sphere.value()).has_value());
+            last = body.value();
+        }
+        for(u32 step = 0u; step < 3u; ++step){
+            if(step == 1u)
+                ASSERT_TRUE(world.setBodyTransform(last, VectorSingle(0.0f, 6.0f, 0.0f, 0.0f), QuaternionIdentity()));
+            StepPhysicsWorld(world, 1.0f / 60.0f, 2u);
+            ASSERT_EQ(world.bodyMoveEvents().size(), 129u);
+            for(usize i = 0u; i < 129u; ++i)
+                EXPECT_EQ(world.bodyMoveEvents()[i].userData, i);
+            if(step == 0u)
+                EXPECT_EQ(world.contactBeginEvents().size(), 129u);
+            else if(step == 1u)
+                EXPECT_EQ(world.contactEndEvents().size(), 1u);
+            else
+                EXPECT_TRUE(world.contactEndEvents().empty());
+            const u64 hash = ComputePhysicsWorldStateHash(world);
+            ASSERT_NE(hash, 0u);
+            if(pass == 0u)
+                hashes[step] = hash;
+            else
+                EXPECT_EQ(hash, hashes[step]);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1394,6 +1447,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GearReferencesDoNotFollowReusedHinges, VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ParallelContactTailPreservesTransitionsAndMoves, VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

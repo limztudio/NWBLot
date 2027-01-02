@@ -701,7 +701,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
             }
             evaluatedExtraManifolds.resize(multiSlotCount);
         }
-        const PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         mut Span<Contact> contactsMut(world.m_contacts);
         mut Span<u8> collectFlagsSpan(collectFlags);
         const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
@@ -904,7 +904,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     if(parEnabled && !hasCustomFilter && contactCount >= 128u && contactCount <= awakeSims.size() * 16u){
         mut Vector<u8> collectFlags = world.m_cpuScratch.parContactCollectFlags;
         collectFlags.resize(contactCount);
-        const PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         mut Span<u8> collectFlagsSpan(collectFlags);
         const usize rawGrain = ComputePhysicsGrain(contactCount, cast<usize>(64u));
         const usize grain = ((rawGrain + 63u) / 64u) * 64u;
@@ -1092,7 +1092,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
         if(parEnabled && !hasTriFilter && !hasMatCombine && count >= s_CpuParallelThreshold){
             const usize rawGrain = ComputePhysicsGrain(count, cast<usize>(64u));
             const usize grain = ((rawGrain + 63u) / 64u) * 64u;
-            const PhysicsWorld worldRef = world;
+            const borrow PhysicsWorld worldRef = world;
             mut Span<Contact> contactsMut(world.m_contacts);
             const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
             const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
@@ -1175,7 +1175,7 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     evaluatedManifolds.resize(count);
     if(parEnabled && !hasTriFilter && count >= s_CpuParallelThreshold){
         const usize grain = ComputePhysicsGrain(count, cast<usize>(16u));
-        const PhysicsWorld worldRef = world;
+        const borrow PhysicsWorld worldRef = world;
         const Span<u32> activeContactSpan = Span<u32>(activeContactIds);
         const Span<u32> extraSlotSpan = Span<u32>(evaluatedExtraSlots);
         mut Span<Manifold> evaluatedManifoldSpan(evaluatedManifolds);

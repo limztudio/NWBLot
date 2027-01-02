@@ -229,7 +229,16 @@ b8 Measure(const Scenario spec){
         return false;
     SortSequence<f64>(samples, lambda[](const f64 a, const f64 b) -> b8{ return a < b; });
     const WorldStepStats stats = bench.world.lastStepStats();
-    ConsoleWrite(StringFormat("{{\"name\":\"{}\",\"medianNs\":{:.2f},\"checksum\":{},\"contacts\":{},\"awake\":{}}}\n", spec.label, samples[s_Samples / 2u], checksum.value(), stats.contactCount, stats.awakeBodyCount));
+    ConsoleWrite(StringFormat(
+        "{{\"name\":\"{}\",\"bodies\":{},\"repeats\":{},\"medianNs\":{:.2f},\"checksum\":{},\"contacts\":{},\"awake\":{}}}\n",
+        spec.label,
+        spec.bodies,
+        spec.repeats,
+        samples[s_Samples / 2u],
+        checksum.value(),
+        stats.contactCount,
+        stats.awakeBodyCount
+    ));
     return true;
 }
 
@@ -238,7 +247,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 15u> scenarios = Array<Scenario, 15u>(
+    const Array<Scenario, 20u> scenarios = Array<Scenario, 20u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("single", Workload::Free, 1u, 4096u, false),
@@ -253,12 +262,31 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("rays", Workload::Rays, 1024u, 32u, false),
         Scenario("sweeps", Workload::Sweeps, 1024u, 16u, false),
         Scenario("parallelFree", Workload::Free, 1024u, 32u, true),
-        Scenario("parallelBoxes", Workload::Boxes, 256u, 12u, true)
+        Scenario("parallelSpin", Workload::Spinning, 1024u, 32u, true),
+        Scenario("parallelBullets", Workload::Bullets, 256u, 16u, true),
+        Scenario("parallelSpheres", Workload::Spheres, 256u, 24u, true),
+        Scenario("parallelBoxes", Workload::Boxes, 256u, 12u, true),
+        Scenario("parallelStacks", Workload::Stacks, 256u, 12u, true),
+        Scenario("parallelJoints", Workload::Joints, 256u, 32u, true)
     );
     b8 matched = false;
     for(const Scenario spec : scenarios){
-        if(args.count == 1 || (args.count == 2 && args.text(1) == spec.label)){
-            if(!Measure(spec)){
+        if(args.count == 1 || ((args.count == 2 || args.count == 3) && args.text(1) == spec.label)){
+            Scenario selected = spec;
+            if(args.count == 3){
+                const auto count = ParseU64(args.text(2));
+                u32 limit = 8192u;
+                if(spec.mode == Workload::Spheres || spec.mode == Workload::Boxes)
+                    limit = 1024u;
+                if(spec.bodies == 0u || !count.has_value() || count.value() == 0u || count.value() > limit){
+                    error("Expected a nonempty physics case with a body count from 1 to {}", limit);
+                    return 1;
+                }
+                selected.bodies = cast<u32>(count.value());
+                if(spec.mode != Workload::Sleeping)
+                    selected.repeats = Clamp(spec.bodies * spec.repeats / selected.bodies, 1u, 8192u);
+            }
+            if(!Measure(selected)){
                 error("Physics benchmark failed for {}", spec.label);
                 return 1;
             }
@@ -266,7 +294,7 @@ i32 RunConsole(const ConsoleArguments args){
         }
     }
     if(!matched){
-        error("Expected an optional physics benchmark case name");
+        error("Expected an optional physics benchmark case name and body count");
         return 1;
     }
     return 0;

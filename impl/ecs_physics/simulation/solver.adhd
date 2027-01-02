@@ -143,13 +143,7 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     const Timer tSolveStart = TimerNow();
     mut Vector<u32> brokenJointIds = world.m_cpuScratch.brokenJointIds;
     brokenJointIds.clear();
-    b8 fusedHandled = false;
-    if(!TrySolveIslandsFusedCpu(world, brokenJointIds, fusedHandled, dt, subStepCount)){
-        world.m_inStep = false;
-        return;
-    }
-
-    if(!fusedHandled){
+    if(!TrySolveIslandsFusedCpu(world, dt, subStepCount)){
         const f32 h = dt / cast<f32>(subStepCount);
         const f32 invH = 1.0f / h;
 

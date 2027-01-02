@@ -41,7 +41,10 @@ Build the opt-in [physics benchmark](performance/physics/benchmark.adhd) in `fin
 cmake --build __cmake/build/linux-clang-x64 --config fin --target nwb_physics_benchmark
 __exec/linux/x64/full/fin/physics_benchmark
 __exec/linux/x64/full/fin/physics_benchmark stacks
+__exec/linux/x64/full/fin/physics_benchmark parallelFree 512
 ```
+
+For nonempty cases, an optional second argument sets the body count. Use 1 to 1,024 for spheres and boxes on the floor, and 1 to 8,192 for the other scenes. Query batches have one input per body. Pair a worker case such as `parallelFree` with `free` at the same count to compare scheduling costs.
 
 Each JSON line reports the median nanoseconds per world step or query batch over nine samples after 24 warm-up iterations. Simulation runs at 60 Hz with four substeps. The parallel cases allow the shared CPU scheduler to distribute work. Scene construction, validation and checksums run outside the timed loop. Compare matching names and checksums with the same build settings, worker configuration and system load. Simulation checksums cover the final world snapshot payload. Query checksums cover the ordered hit shapes, fractions, points and normals after checking the hit and miss pattern.
 

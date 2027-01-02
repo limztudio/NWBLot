@@ -1206,6 +1206,57 @@ void VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports(){
     }
 }
 
+void VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice(){
+    PhysicsWorld world;
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    ASSERT_TRUE(world.setWorldDef(settings));
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(ball.has_value());
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    const auto a = world.createBody(def);
+    def.position.x = 2.0f;
+    const auto b = world.createBody(def);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    ASSERT_TRUE(world.createSphereShape(a.value(), ShapeDef(), ball.value()).has_value());
+    ASSERT_TRUE(world.createSphereShape(b.value(), ShapeDef(), ball.value()).has_value());
+    JointDef joint;
+    joint.bodyIdA = a.value();
+    joint.bodyIdB = b.value();
+    joint.settings.length = 2.0f;
+    ASSERT_TRUE(world.createJoint(joint).has_value());
+    ASSERT_TRUE(world.setBodyAwake(a.value(), false));
+
+    PhysicsEnvironment env;
+    ForceField field;
+    field.type = ForceFieldType::Directional;
+    field.falloffMode = ForceFieldFalloffMode::None;
+    field.strength = 3.0f;
+    field.originOrDirection = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    field.useBounds = true;
+    field.bounds = Aabb3D(VectorSingle(-1.0f, 0.25f, -1.0f, 0.0f), VectorSingle(3.0f, 4.0f, 1.0f, 0.0f));
+    env.forceFields.push_back(field);
+    const f32 dt = 1.0f / 60.0f;
+    env.step(world, dt);
+    EXPECT_FALSE(world.isBodyAwake(a.value()));
+    EXPECT_FALSE(world.isBodyAwake(b.value()));
+    env.forceFields[0u].bounds.lowerBound.y = -1.0f;
+    env.step(world, dt);
+    ASSERT_TRUE(world.isBodyAwake(a.value()) && world.isBodyAwake(b.value()));
+    StepPhysicsWorld(world, dt, 1u);
+    const auto first = world.tryGetLinearVelocity(a.value());
+    const auto second = world.tryGetLinearVelocity(b.value());
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_NEAR(first.value().y, 3.0f * dt, 1.0e-6f);
+    EXPECT_EQ(first.value().y, second.value().y);
+    env.step(world, dt);
+    StepPhysicsWorld(world, dt, 1u);
+    const auto continued = world.tryGetLinearVelocity(a.value());
+    ASSERT_TRUE(continued.has_value());
+    EXPECT_NEAR(continued.value().y, first.value().y * 2.0f, 1.0e-6f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1218,6 +1269,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, Veri
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings)
 NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTracksMovingSupports, VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice, VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

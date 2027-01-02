@@ -216,9 +216,8 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
     }
     else{
         for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
-            const SolverSet ss = world.m_solverSets[setIdx];
-            for(usize li = 0u; li < ss.sims.size(); ++li){
-                const BodySim sim = ss.sims[li];
+            const Span<BodySim> sims = Span<BodySim>(world.m_solverSets[setIdx].sims);
+            for(const BodySim sim : sims){
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
                 const Body body = world.m_bodies[sim.bodyId];
@@ -308,9 +307,8 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(mut PhysicsWorld 
     }
     else{
         for(usize setIdx = cast<usize>(s_AwakeSetIndex) + 1u; setIdx < world.m_solverSets.size(); ++setIdx){
-            const SolverSet ss = world.m_solverSets[setIdx];
-            for(usize li = 0u; li < ss.sims.size(); ++li){
-                const BodySim sim = ss.sims[li];
+            const Span<BodySim> sims = Span<BodySim>(world.m_solverSets[setIdx].sims);
+            for(const BodySim sim : sims){
                 if(sim.bodyId >= world.m_bodies.size())
                     continue;
                 const Body body = world.m_bodies[sim.bodyId];

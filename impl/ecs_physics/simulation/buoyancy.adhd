@@ -80,7 +80,7 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
     if(field.useBounds && !field.containsPoint(pos))
         return false;
 
-    if(IsForceFieldPointOccluded(world, field, hoistedDir, pos, world.makeBodyId(bodyIdx), ShapeId()))
+    if(field.enableOcclusion && IsForceFieldPointOccluded(world, field, hoistedDir, pos, world.makeBodyId(bodyIdx), ShapeId()))
         return false;
 
     const f32 bodyMass = 1.0f / sim.invMass();
@@ -146,9 +146,11 @@ const usize s_BuoyancyParallelThreshold = 64u;
 
 
 void FlushEnvironmentWakeQueue(mut PhysicsWorld world){
-    const Vector<u32> wakeQueue = world.m_cpuScratch.envWakeQueue;
-    const Vector<f32x4> wakeForces = world.m_cpuScratch.envWakeForces;
-    const Vector<f32x4> wakeTorques = world.m_cpuScratch.envWakeTorques;
+    const Span<u32> wakeQueue = Span<u32>(world.m_cpuScratch.envWakeQueue);
+    if(wakeQueue.empty())
+        return;
+    const Span<f32x4> wakeForces = Span<f32x4>(world.m_cpuScratch.envWakeForces);
+    const Span<f32x4> wakeTorques = Span<f32x4>(world.m_cpuScratch.envWakeTorques);
     for(usize wi = 0u; wi < wakeQueue.size(); ++wi)
         world.wakeBody(world.makeBodyId(wakeQueue[wi]));
     for(usize wi = 0u; wi < wakeQueue.size(); ++wi){
@@ -441,7 +443,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
                 ++preAwakeCount;
             }
             else if(b.setIndex > s_AwakeSetIndex){
-                const SolverSet ss = world.m_solverSets[b.setIndex];
+                const borrow SolverSet ss = world.m_solverSets[b.setIndex];
                 TryWakeFluidSleepingBody(
                     fluid,
                     surfNorm,
@@ -476,8 +478,13 @@ void PrepareFluidEnvironmentCandidatesInternal(
     }
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
-    for(usize sIdx = cast<usize>(s_AwakeSetIndex) + 1u; sIdx < world.m_solverSets.size(); ++sIdx){
-        const SolverSet ss = world.m_solverSets[sIdx];
+    const usize firstSleepingSet = cast<usize>(s_AwakeSetIndex) + 1u;
+    if(world.m_solverSets.size() <= firstSleepingSet + world.m_freeSolverSetIds.size()){
+        outWorkCount = origAwakeCount;
+        return;
+    }
+    for(usize sIdx = firstSleepingSet; sIdx < world.m_solverSets.size(); ++sIdx){
+        const borrow SolverSet ss = world.m_solverSets[sIdx];
         for(usize li = 0u; li < ss.sims.size(); ++li){
             const BodySim sSim = ss.sims[li];
             const u32 bIdx = sSim.bodyId;
@@ -559,7 +566,7 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
                     subWorldGrav = true;
                 VectorSingle wf(0.0f);
                 VectorSingle wt(0.0f);
-                const SolverSet ss = world.m_solverSets[b.setIndex];
+                const borrow SolverSet ss = world.m_solverSets[b.setIndex];
                 if(ComputeForceFieldBodyForceDirectWithGravFlag(world, ss.sims[b.localIndex], ss.states[b.localIndex], field, hoistedDir, timeSec, invDt, subWorldGrav, wf, wt)){
                     if(subWorldGrav)
                         gravStamps[bIdx] = gravEpoch;
@@ -574,8 +581,13 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
     }
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
-    for(usize sIdx = cast<usize>(s_AwakeSetIndex) + 1u; sIdx < world.m_solverSets.size(); ++sIdx){
-        const SolverSet ss = world.m_solverSets[sIdx];
+    const usize firstSleepingSet = cast<usize>(s_AwakeSetIndex) + 1u;
+    if(world.m_solverSets.size() <= firstSleepingSet + world.m_freeSolverSetIds.size()){
+        outWorkCount = origAwakeCount;
+        return;
+    }
+    for(usize sIdx = firstSleepingSet; sIdx < world.m_solverSets.size(); ++sIdx){
+        const borrow SolverSet ss = world.m_solverSets[sIdx];
         for(usize li = 0u; li < ss.sims.size(); ++li){
             const u32 bIdx = ss.sims[li].bodyId;
             b8 subWorldGrav = false;

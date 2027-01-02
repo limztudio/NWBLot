@@ -4,6 +4,7 @@
 
 #include <utilities/cli/tool_cli.adhd>
 
+#include <impl/ecs_physics/simulation/buoyancy.adhd>
 #include <impl/ecs_physics/simulation/snapshot_restore.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
 
@@ -19,6 +20,8 @@ enum<u8> Workload{
     Free,
     Sleeping,
     Wake,
+    Field,
+    Fluid,
     Spinning,
     Bullets,
     Spheres,
@@ -53,6 +56,7 @@ class Scenario{
 
 class PhysicsWorkload{
     public PhysicsWorld world;
+    public PhysicsEnvironment environment;
     public Vector<BodyId> ids;
     public Vector<RayCastInput> rays;
     public Vector<RayCastHit> rayHits;
@@ -64,8 +68,9 @@ class PhysicsWorkload{
     public b8 prepare(const Scenario spec){
         const b8 grounded = spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::Stacks;
         const b8 queries = spec.mode == Workload::Rays || spec.mode == Workload::Sweeps;
+        const b8 sleepingChain = spec.mode == Workload::Field || spec.mode == Workload::Fluid;
         WorldDef settings;
-        settings.enableSleep = spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
+        settings.enableSleep = sleepingChain || spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
         if(!grounded)
             settings.gravity = f32x4(0.0f);
         if(!this.world.setWorldDef(settings))
@@ -117,6 +122,8 @@ class PhysicsWorkload{
                 sweep.translation = ray.translation;
                 this.sweeps.push_back(sweep);
             }
+            else if(sleepingChain)
+                body.position = f32x4(2.0f * cast<f32>(i), 0.5f, 0.0f, 0.0f);
             else if(settings.enableSleep)
                 body.isAwake = false;
             else if(spec.mode == Workload::Bullets){
@@ -139,7 +146,7 @@ class PhysicsWorkload{
             }
             else if(!this.world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value())
                 return false;
-            if(spec.mode == Workload::Joints && i % 2u != 0u){
+            if((spec.mode == Workload::Joints && i % 2u != 0u) || (sleepingChain && i > 0u)){
                 JointDef joint;
                 joint.bodyIdA = this.ids[i - 1u];
                 joint.bodyIdB = id.value();
@@ -150,6 +157,25 @@ class PhysicsWorkload{
         }
         if(queries)
             this.world.optimizeBroadPhase(false);
+        if(sleepingChain){
+            if(!this.world.setBodyAwake(this.ids[0u], false))
+                return false;
+            const f32 width = 2.0f * cast<f32>(spec.bodies);
+            if(spec.mode == Workload::Field){
+                ForceField wind;
+                wind.type = ForceFieldType::Directional;
+                wind.useBounds = true;
+                wind.bounds = Aabb3D(VectorSingle(-2.0f, 0.75f, -1.0f, 0.0f), VectorSingle(width, 5.0f, 1.0f, 0.0f));
+                wind.originOrDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+                this.environment.forceFields.push_back(wind);
+            }
+            else{
+                FluidVolume pool;
+                pool.shape = FluidVolumeShape::BoxAabb;
+                pool.bounds = Aabb3D(VectorSingle(-2.0f, -2.0f, -1.0f, 0.0f), VectorSingle(width, -0.01f, 1.0f, 0.0f));
+                this.environment.fluids.push_back(pool);
+            }
+        }
         return true;
     }
 
@@ -164,6 +190,8 @@ class PhysicsWorkload{
                     return false;
             }
         }
+        if(mode == Workload::Field || mode == Workload::Fluid)
+            this.environment.step(this.world, s_StepSeconds);
         if(mode == Workload::Rays)
             this.world.rayCastBatch(Span<RayCastInput>(this.rays), this.rayHits);
         else if(mode == Workload::Sweeps)
@@ -203,7 +231,7 @@ class PhysicsWorkload{
         const WorldStepStats stats = this.world.lastStepStats();
         if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.awakeBodyCount + stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
-        if((spec.mode == Workload::Sleeping || spec.mode == Workload::Wake) && stats.sleepingBodyCount != spec.bodies)
+        if((spec.mode == Workload::Sleeping || spec.mode == Workload::Wake || spec.mode == Workload::Field || spec.mode == Workload::Fluid) && stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
         if(spec.mode == Workload::Wake){
             const Span<BodyWakeEvent> events = this.world.bodyWakeEvents();
@@ -293,10 +321,12 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 21u> scenarios = Array<Scenario, 21u>(
+    const Array<Scenario, 23u> scenarios = Array<Scenario, 23u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
+        Scenario("field", Workload::Field, 256u, 12u, false),
+        Scenario("fluid", Workload::Fluid, 256u, 12u, false),
         Scenario("single", Workload::Free, 1u, 4096u, false),
         Scenario("small", Workload::Free, 32u, 1024u, false),
         Scenario("free", Workload::Free, 1024u, 32u, false),

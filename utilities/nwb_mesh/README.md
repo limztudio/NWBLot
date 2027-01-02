@@ -7,8 +7,8 @@ sidecars changes.
 
 | Input | Default output | Other output choices |
 | --- | --- | --- |
-| FBX (binary or ASCII) | `bunch` | `collision_mesh`, `mesh`, `model`, `skeleton`, `skin` |
-| OBJ, glTF, GLB, STL, PLY | `collision_mesh` | `mesh` |
+| FBX (binary or ASCII) | `bunch` | `collision_mesh`, `mesh`, `model`, `skeleton`, `skin`, `animation` |
+| OBJ, glTF, GLB, STL, PLY | `collision_mesh` | `mesh`, `animation` (glTF/GLB) |
 | TET, Medit (`.mesh`), TetGen (`.node` and `.ele`), Gmsh (`.msh`), VTK, VTU | `physics_soft_body` | |
 | Heightmap image or raw sample grid | `heightfield` | |
 | NWB render mesh | Refresh the mesh streams | |
@@ -276,7 +276,16 @@ mesh fields and leaves the original intact.
 | --- | --- |
 | `input` | Mesh, heightfield source or NWB render mesh to refresh. |
 | `-o, --output PATH` | Primary output `.nwb` path. |
-| `--asset-type TYPE` | `collision_mesh`, `physics_soft_body`, `heightfield`, `bunch`, `mesh`, `model`, `skeleton` or `skin`. |
+| `--asset-type TYPE` | `collision_mesh`, `physics_soft_body`, `heightfield`, `bunch`, `mesh`, `model`, `skeleton`, `skin` or `animation`. |
+| `--list-animations` | Print importable FBX animation stacks or glTF/GLB animations and exit. |
+| `--clip SELECTOR` | Animation clip selector (`all`, `first`, index or name). |
+| `--include-animations` | Include animation clips when exporting an FBX `bunch`. |
+| `--sample-rate HZ` | FBX animation bake sample rate (defaults to 30 Hz). |
+| `--key-reduction-threshold VALUE` | FBX animation key reduction threshold (`< 0` disables). |
+| `--loop`, `--no-loop` | Override looping flag on exported animation clips. |
+| `--root-motion-joint NAME` | Joint name used for root motion extraction. |
+| `--root-motion-mode MODE` | `none`, `xz_translation`, `xz_translation_yaw`, `full_translation` or `full_transform`. |
+| `--additive` | Mark exported animation clips as additive. |
 | `--virtual-root ROOT` | Virtual root for generated package references. Defaults to `project`. |
 | `-m, --mesh SELECTOR` | `all` or a name. FBX also accepts `first` or an index. |
 | `--normal-mode MODE` | `imported`, `smooth`, or `regenerate`. |

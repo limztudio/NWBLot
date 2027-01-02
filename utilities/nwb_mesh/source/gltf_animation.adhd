@@ -1,0 +1,360 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "animation_validation.adhd"
+#include "gltf_accessor.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GltfAnimationSummary{
+    public usize index = 0u;
+    public String name;
+    public f64 duration = 0.0;
+}
+
+class GltfAnimVec3Channel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<f32x3u> values;
+}
+
+class GltfAnimQuatChannel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<f32x4u> values;
+}
+
+class GltfAnimScalarChannel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<f32> values;
+}
+
+class GltfAnimJointTrack{
+    public String jointName;
+    public GltfAnimVec3Channel translation;
+    public GltfAnimQuatChannel rotation;
+    public GltfAnimVec3Channel scale;
+}
+
+class GltfAnimMorphTrack{
+    public String targetName;
+    public GltfAnimScalarChannel weights;
+}
+
+class GltfExtractedAnimation{
+    public String name;
+    public f32 duration = 0.0f;
+    public Vector<GltfAnimJointTrack> jointTracks;
+    public Vector<GltfAnimMorphTrack> morphTracks;
+}
+
+String GltfAnimationNameAt(const JsonValue anim, const usize index){
+    const StringView raw = anim.field("name").text();
+    if(raw.empty())
+        return StringFormat("anim_{}", index);
+    return String(raw);
+}
+
+String GltfNodeNameAt(const JsonValue nodes, const usize index){
+    const StringView raw = nodes.at(index).field("name").text();
+    if(raw.empty())
+        return StringFormat("node_{}", index);
+    return String(raw);
+}
+
+Expected<String> GltfMapInterpolation(const StringView raw){
+    if(raw.empty() || raw == "LINEAR")
+        return String("linear");
+    if(raw == "STEP")
+        return String("step");
+    if(raw == "CUBICSPLINE")
+        return String("cubic_spline");
+    error("glTF animation error: unsupported interpolation '{}'", raw);
+    return MakeUnexpected(Failure());
+}
+
+Expected<Vector<GltfAnimationSummary>> ListGltfAnimations(const Path path, const Span<u8> bytes){
+    JsonDocument document;
+    GlbBuffer binary;
+    if(!ReadGltfDocument(bytes, document, binary))
+        return MakeUnexpected(Failure());
+    GltfData data;
+    data.root = document.root();
+    if(!ReadGltfBuffers(path, data.root, binary, data.buffers))
+        return MakeUnexpected(Failure());
+
+    Vector<GltfAnimationSummary> out;
+    const JsonValue anims = data.root.field("animations");
+    if(!anims.array())
+        return out;
+    out.reserve(anims.size());
+    for(usize i = 0u; i < anims.size(); ++i){
+        const JsonValue anim = anims.at(i);
+        GltfAnimationSummary summary;
+        summary.index = i;
+        summary.name = GltfAnimationNameAt(anim, i);
+        f64 maxTime = 0.0;
+        const JsonValue samplers = anim.field("samplers");
+        for(usize si = 0u; si < samplers.size(); ++si){
+            Vector<f32> times;
+            usize count = 0u;
+            if(ReadGltfFloats(data, samplers.at(si).field("input"), "SCALAR", times, count)){
+                for(const f32 t : times){
+                    if(cast<f64>(t) > maxTime)
+                        maxTime = cast<f64>(t);
+                }
+            }
+        }
+        summary.duration = maxTime;
+        out.push_back(summary);
+    }
+    return out;
+}
+
+b8 GltfSelectAnimation(const usize index, const StringView animName, const StringView selector){
+    if(selector.empty() || EqualsAsciiIgnoreCase(selector, "all"))
+        return true;
+    if(EqualsAsciiIgnoreCase(selector, "first"))
+        return index == 0u;
+    const Expected<u64> parsed = ParseU64(selector);
+    if(parsed.has_value())
+        return cast<usize>(parsed.value()) == index;
+    return EqualsAsciiIgnoreCase(animName, selector);
+}
+
+Expected<Vector<GltfExtractedAnimation>> ExtractGltfAnimations(const Path path, const Span<u8> bytes, const StringView rawSelector, const f64 scale){
+    JsonDocument document;
+    GlbBuffer binary;
+    if(!ReadGltfDocument(bytes, document, binary))
+        return MakeUnexpected(Failure());
+    GltfData data;
+    data.root = document.root();
+    const JsonValue required = data.root.field("extensionsRequired");
+    if(required.present() && (!required.array() || required.size() != 0u))
+        return MakeUnexpected(Failure());
+    if(!ReadGltfBuffers(path, data.root, binary, data.buffers))
+        return MakeUnexpected(Failure());
+
+    const JsonValue anims = data.root.field("animations");
+    const JsonValue nodes = data.root.field("nodes");
+    const JsonValue meshes = data.root.field("meshes");
+    Vector<GltfExtractedAnimation> out;
+    if(!anims.array() || anims.size() == 0u)
+        return out;
+
+    const StringView selector = TrimView(rawSelector);
+    const f32 scaleF = cast<f32>(scale);
+    for(usize ai = 0u; ai < anims.size(); ++ai){
+        const JsonValue anim = anims.at(ai);
+        const String animName = GltfAnimationNameAt(anim, ai);
+        if(!GltfSelectAnimation(ai, animName, selector))
+            continue;
+
+        const JsonValue samplers = anim.field("samplers");
+        const JsonValue channels = anim.field("channels");
+        if(!samplers.array() || !channels.array())
+            return MakeUnexpected(Failure());
+
+        GltfExtractedAnimation extracted;
+        extracted.name = animName;
+        HashMap<String, usize> jointTrackIndex;
+        HashMap<String, usize> morphTrackIndex;
+
+        b8 hasMinStartTime = false;
+        f32 minStartTime = 0.0f;
+        for(usize ci = 0u; ci < channels.size(); ++ci){
+            const JsonValue chan = channels.at(ci);
+            const JsonValue target = chan.field("target");
+            usize samplerIdx = 0u;
+            usize nodeIdx = 0u;
+            if(!GltfUnsigned(chan.field("sampler"), samplerIdx) || samplerIdx >= samplers.size())
+                return MakeUnexpected(Failure());
+            if(!target.field("node").present() || !GltfUnsigned(target.field("node"), nodeIdx) || nodeIdx >= nodes.size()){
+                error("glTF animation '{}': channel {} has invalid target node", animName, ci);
+                return MakeUnexpected(Failure());
+            }
+            const StringView pathText = target.field("path").text();
+            if(pathText != "translation" && pathText != "rotation" && pathText != "scale" && pathText != "weights"){
+                error("glTF animation '{}': channel {} has unsupported target path '{}'", animName, ci, pathText);
+                return MakeUnexpected(Failure());
+            }
+            const JsonValue sampler = samplers.at(samplerIdx);
+            if(!GltfMapInterpolation(sampler.field("interpolation").text()).has_value())
+                return MakeUnexpected(Failure());
+            Vector<f32> probeTimes;
+            usize probeCount = 0u;
+            if(!ReadGltfFloats(data, sampler.field("input"), "SCALAR", probeTimes, probeCount) || probeCount == 0u)
+                return MakeUnexpected(Failure());
+            for(const f32 t : probeTimes){
+                if(!IsFinite(VectorSingle(t)) || t < 0.0f){
+                    error("glTF animation '{}': channel {} contains negative or non-finite timestamp", animName, ci);
+                    return MakeUnexpected(Failure());
+                }
+                if(!hasMinStartTime || t < minStartTime){
+                    minStartTime = t;
+                    hasMinStartTime = true;
+                }
+            }
+        }
+
+        for(usize ci = 0u; ci < channels.size(); ++ci){
+            const JsonValue chan = channels.at(ci);
+            const JsonValue target = chan.field("target");
+            usize samplerIdx = 0u;
+            usize nodeIdx = 0u;
+            if(!GltfUnsigned(chan.field("sampler"), samplerIdx) || !GltfUnsigned(target.field("node"), nodeIdx))
+                return MakeUnexpected(Failure());
+            const StringView pathText = target.field("path").text();
+            const JsonValue sampler = samplers.at(samplerIdx);
+            const Expected<String> interpRes = GltfMapInterpolation(sampler.field("interpolation").text());
+            if(!interpRes.has_value())
+                return MakeUnexpected(Failure());
+            const String interp = interpRes.value();
+            const b8 isCubic = interp == "cubic_spline";
+
+            Vector<f32> times;
+            usize keyCount = 0u;
+            if(!ReadGltfFloats(data, sampler.field("input"), "SCALAR", times, keyCount) || keyCount == 0u)
+                return MakeUnexpected(Failure());
+            if(hasMinStartTime && minStartTime > 0.0f){
+                for(mut f32 t : times)
+                    t -= minStartTime;
+            }
+            if(!ValidateStrictlyIncreasingAnimationTimes(Span<f32>(times), extracted.duration))
+                return MakeUnexpected(Failure());
+            usize expectedValues = keyCount;
+            if(isCubic)
+                expectedValues = keyCount * 3u;
+
+            if(pathText == "translation" || pathText == "scale"){
+                Vector<f32> rawVec;
+                usize valCount = 0u;
+                if(!ReadGltfFloats(data, sampler.field("output"), "VEC3", rawVec, valCount) || valCount != expectedValues)
+                    return MakeUnexpected(Failure());
+                const String jointName = GltfNodeNameAt(nodes, nodeIdx);
+                usize tIdx = 0u;
+                const auto found = jointTrackIndex.find(jointName);
+                if(found == jointTrackIndex.end()){
+                    tIdx = extracted.jointTracks.size();
+                    extracted.jointTracks.emplace_back();
+                    extracted.jointTracks.back().jointName = jointName;
+                    jointTrackIndex.emplace(jointName, tIdx);
+                }
+                else{
+                    tIdx = found.value();
+                }
+                f32 mulScale = 1.0f;
+                if(pathText == "translation")
+                    mulScale = scaleF;
+                GltfAnimVec3Channel ch;
+                ch.interpolation = interp;
+                ch.times = times;
+                ch.values.reserve(valCount);
+                for(usize vi = 0u; vi < valCount; ++vi){
+                    const VectorSingle v(rawVec[vi * 3u + 0u] * mulScale, rawVec[vi * 3u + 1u] * mulScale, rawVec[vi * 3u + 2u] * mulScale, 0.0f);
+                    if(!IsFinite(v.xyz)){
+                        error("glTF animation '{}': non-finite vec3 value on joint '{}'", animName, jointName);
+                        return MakeUnexpected(Failure());
+                    }
+                    ch.values.push_back(f32x3u(v.x, v.y, v.z));
+                }
+                if(pathText == "translation"){
+                    if(!extracted.jointTracks[tIdx].translation.times.empty()){
+                        error("glTF animation '{}': duplicate translation channel for joint '{}'", animName, jointName);
+                        return MakeUnexpected(Failure());
+                    }
+                    extracted.jointTracks[tIdx].translation = ch;
+                }
+                else{
+                    if(!extracted.jointTracks[tIdx].scale.times.empty()){
+                        error("glTF animation '{}': duplicate scale channel for joint '{}'", animName, jointName);
+                        return MakeUnexpected(Failure());
+                    }
+                    extracted.jointTracks[tIdx].scale = ch;
+                }
+            }
+            else if(pathText == "rotation"){
+                Vector<f32> rawQuat;
+                usize valCount = 0u;
+                if(!ReadGltfFloats(data, sampler.field("output"), "VEC4", rawQuat, valCount) || valCount != expectedValues)
+                    return MakeUnexpected(Failure());
+                const String jointName = GltfNodeNameAt(nodes, nodeIdx);
+                usize tIdx = 0u;
+                const auto found = jointTrackIndex.find(jointName);
+                if(found == jointTrackIndex.end()){
+                    tIdx = extracted.jointTracks.size();
+                    extracted.jointTracks.emplace_back();
+                    extracted.jointTracks.back().jointName = jointName;
+                    jointTrackIndex.emplace(jointName, tIdx);
+                }
+                else{
+                    tIdx = found.value();
+                }
+                if(!extracted.jointTracks[tIdx].rotation.times.empty()){
+                    error("glTF animation '{}': duplicate rotation channel for joint '{}'", animName, jointName);
+                    return MakeUnexpected(Failure());
+                }
+                GltfAnimQuatChannel ch;
+                ch.interpolation = interp;
+                ch.times = times;
+                ch.values.reserve(valCount);
+                for(usize vi = 0u; vi < valCount; ++vi)
+                    ch.values.push_back(f32x4u(rawQuat[vi * 4u + 0u], rawQuat[vi * 4u + 1u], rawQuat[vi * 4u + 2u], rawQuat[vi * 4u + 3u]));
+                if(!ValidateAndNormalizeQuatValues(ch.values, isCubic))
+                    return MakeUnexpected(Failure());
+                extracted.jointTracks[tIdx].rotation = ch;
+            }
+            else if(pathText == "weights"){
+                Vector<f32> rawWeights;
+                usize valCount = 0u;
+                if(!ReadGltfFloats(data, sampler.field("output"), "SCALAR", rawWeights, valCount) || valCount == 0u || valCount % expectedValues != 0u)
+                    return MakeUnexpected(Failure());
+                const usize targetCount = valCount / expectedValues;
+                Vector<String> targetNames;
+                targetNames.reserve(targetCount);
+                const JsonValue node = nodes.at(nodeIdx);
+                usize meshIdx = 0u;
+                JsonValue namesList;
+                if(node.field("mesh").present() && GltfUnsigned(node.field("mesh"), meshIdx) && meshIdx < meshes.size())
+                    namesList = meshes.at(meshIdx).field("extras").field("targetNames");
+                for(usize ti = 0u; ti < targetCount; ++ti){
+                    if(namesList.array() && ti < namesList.size() && !namesList.at(ti).text().empty())
+                        targetNames.push_back(String(namesList.at(ti).text()));
+                    else
+                        targetNames.push_back(StringFormat("target_{}", ti));
+                }
+                for(usize ti = 0u; ti < targetCount; ++ti){
+                    if(morphTrackIndex.contains(targetNames[ti])){
+                        error("glTF animation '{}': duplicate morph target track '{}'", animName, targetNames[ti]);
+                        return MakeUnexpected(Failure());
+                    }
+                    GltfAnimMorphTrack mTrack;
+                    mTrack.targetName = targetNames[ti];
+                    mTrack.weights.interpolation = interp;
+                    mTrack.weights.times = times;
+                    mTrack.weights.values.reserve(expectedValues);
+                    for(usize vi = 0u; vi < expectedValues; ++vi){
+                        const f32 w = rawWeights[vi * targetCount + ti];
+                        if(!IsFinite(VectorSingle(w))){
+                            error("glTF animation '{}': non-finite morph weight on target '{}'", animName, targetNames[ti]);
+                            return MakeUnexpected(Failure());
+                        }
+                        mTrack.weights.values.push_back(w);
+                    }
+                    morphTrackIndex.emplace(targetNames[ti], extracted.morphTracks.size());
+                    extracted.morphTracks.push_back(mTrack);
+                }
+            }
+        }
+        out.push_back(extracted);
+    }
+    return out;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

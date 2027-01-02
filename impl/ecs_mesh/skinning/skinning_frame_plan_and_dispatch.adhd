@@ -19,6 +19,7 @@
 
 class SkinningFramePlanFlags{
     public b8 hasActiveSkin = false;
+    public b8 hasActiveMorph = false;
     public b8 copiesRestStreams = false;
     public b8 updatesMeshletBounds = false;
     public b8 repacksNormals = false;
@@ -66,14 +67,16 @@ b8 ShouldRepackSkinnedMeshNormals(const b8 hasActiveSkin, const b8 copiesRestStr
     return (hasActiveSkin || copiesRestStreams) && hasAttributeBuffer;
 }
 
-SkinningFramePlanFlags BuildSkinningFramePlanFlags(const b8 hasActiveSkin, const u64 deformationContentRevision, const b8 hasAttributeBuffer){
+SkinningFramePlanFlags BuildSkinningFramePlanFlags(const b8 hasActiveSkin, const b8 hasActiveMorph, const u64 deformationContentRevision, const b8 hasAttributeBuffer){
     SkinningFramePlanFlags out;
     out.updatesMeshletBounds = deformationContentRevision == 0u;
     if(!out.updatesMeshletBounds)
         return out;
     out.hasActiveSkin = hasActiveSkin;
-    out.copiesRestStreams = !hasActiveSkin;
-    out.repacksNormals = ShouldRepackSkinnedMeshNormals(hasActiveSkin, out.copiesRestStreams, hasAttributeBuffer);
+    out.hasActiveMorph = hasActiveMorph;
+    const b8 deforms = hasActiveSkin || hasActiveMorph;
+    out.copiesRestStreams = !deforms;
+    out.repacksNormals = ShouldRepackSkinnedMeshNormals(deforms, out.copiesRestStreams, hasAttributeBuffer);
     return out;
 }
 
@@ -81,13 +84,17 @@ b8 CanConfirmGraphOwnedSkinningDispatch(const b8 updatesMeshletBounds, const b8 
     return updatesMeshletBounds && hasLocalBoundsResource && hasMeshletLocalBoundsResource && resourcesEditRevision == commitEditRevision && buffersMatch && handlesMatch;
 }
 
-b8 ValidateFramePlanDispatchState(const u64 handleValue, const b8 hasBoundsPipelines, const b8 hasActiveSkin, const b8 hasActiveSkinResourcesAndPipeline, const b8 repacksNormals, const b8 hasRepackPipeline){
+b8 ValidateFramePlanDispatchState(const u64 handleValue, const b8 hasBoundsPipelines, const b8 hasActiveSkin, const b8 hasActiveSkinResourcesAndPipeline, const b8 hasActiveMorph, const b8 hasActiveMorphResourcesAndPipeline, const b8 repacksNormals, const b8 hasRepackPipeline){
     if(!hasBoundsPipelines){
         error("MeshSkinningSystem: runtime mesh '{}' has incomplete graph-owned dispatch state", handleValue);
         return false;
     }
     if(hasActiveSkin && !hasActiveSkinResourcesAndPipeline){
         error("MeshSkinningSystem: active runtime mesh '{}' has no graph-owned skinning pipeline or payload", handleValue);
+        return false;
+    }
+    if(hasActiveMorph && !hasActiveMorphResourcesAndPipeline){
+        error("MeshSkinningSystem: active morph runtime mesh '{}' has no graph-owned morph pipeline or payload", handleValue);
         return false;
     }
     if(repacksNormals && !hasRepackPipeline){
@@ -168,7 +175,39 @@ b8 PopulateFrameRuntimeSkinPayload(
     return BuildRuntimeSkinPayload(instance, jointPalette, Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
 }
 
-usize HashSkinningPoseKey(const Name sourceName, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasAttributeBuffer, const Span<SkeletonJointMatrix> joints){
+b8 ResolveEntityMorphTargetWeights(
+    const World world,
+    const EntityID entity,
+    const EntityID skeletonEntity,
+    const Span<Name> morphTargetNames,
+    mut Vector<f32> outWeights
+){
+    outWeights.clear();
+    if(morphTargetNames.empty())
+        return false;
+    outWeights.assign(morphTargetNames.size(), 0.0f);
+
+    const EntityID weightOwner = ResolveEntityMorphWeightOwner(world, entity, skeletonEntity);
+    if(!weightOwner.valid())
+        return false;
+    const Optional<SkinningComponentView<MorphTargetWeightComponent>> weightComp = FindSkinningComponent<MorphTargetWeightComponent>(world, weightOwner);
+    if(!weightComp.has_value())
+        return false;
+
+    b8 anyActive = false;
+    const MorphTargetWeightComponent comp = weightComp.value().component;
+    for(usize i = 0u; i < morphTargetNames.size(); ++i){
+        const f32 w = FindMorphTargetWeight(comp, morphTargetNames[i]);
+        if(IsFinite(w)){
+            outWeights[i] = w;
+            if(Abs(w) > s_SkinnedMeshEpsilon)
+                anyActive = true;
+        }
+    }
+    return anyActive;
+}
+
+usize HashSkinningPoseKey(const Name sourceName, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasActiveMorph, const b8 hasAttributeBuffer, const Span<SkeletonJointMatrix> joints, const Span<f32> morphWeights){
     usize seed = HashValue(sourceName.hash());
     seed = HashCombineValue(seed, skinningMode);
     usize flags = 0u;
@@ -176,6 +215,8 @@ usize HashSkinningPoseKey(const Name sourceName, const u32 skinningMode, const b
         flags |= 1u;
     if(hasAttributeBuffer)
         flags |= 2u;
+    if(hasActiveMorph)
+        flags |= 4u;
     seed = HashCombineValue(seed, flags);
     seed = HashCombineValue(seed, joints.size());
     for(const SkeletonJointMatrix joint : joints){
@@ -187,10 +228,23 @@ usize HashSkinningPoseKey(const Name sourceName, const u32 skinningMode, const b
             seed = HashCombineValue(seed, bit_cast<u32>(r.w));
         }
     }
+    seed = HashCombineValue(seed, morphWeights.size());
+    for(const f32 w : morphWeights)
+        seed = HashCombineValue(seed, bit_cast<u32>(w));
     return seed;
 }
 
-Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(const MeshSkinningSystem system, const Name sourceName, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasAttributeBuffer, const usize poseHash, const Span<SkeletonJointMatrix> joints){
+Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(
+    const MeshSkinningSystem system,
+    const Name sourceName,
+    const u32 skinningMode,
+    const b8 hasActiveSkin,
+    const b8 hasActiveMorph,
+    const b8 hasAttributeBuffer,
+    const usize poseHash,
+    const Span<SkeletonJointMatrix> joints,
+    const Span<f32> morphWeights
+){
     const auto head = system.m_framePoseBucketHead.find(poseHash);
     if(head == system.m_framePoseBucketHead.end())
         return Optional<RuntimeMeshHandle>();
@@ -202,9 +256,12 @@ Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(const MeshSkinning
             && bucket.sourceName == sourceName
             && bucket.skinningMode == skinningMode
             && bucket.hasActiveSkin == hasActiveSkin
+            && bucket.hasActiveMorph == hasActiveMorph
             && bucket.hasAttributeBuffer == hasAttributeBuffer
             && bucket.jointCount == joints.size()
+            && bucket.morphCount == morphWeights.size()
             && EqualSkeletonJointMatrixSpan(joints, Span<SkeletonJointMatrix>(system.m_framePoseBucketJoints).subspan(bucket.jointOffset, bucket.jointCount))
+            && EqualF32SpanBits(morphWeights, Span<f32>(system.m_framePoseBucketMorphWeights).subspan(bucket.morphOffset, bucket.morphCount))
         )
             return Optional<RuntimeMeshHandle>(bucket.leaderHandle);
         bucketIndex = bucket.nextBucket;
@@ -212,19 +269,25 @@ Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(const MeshSkinning
     return Optional<RuntimeMeshHandle>();
 }
 
-void RegisterSkinningPoseLeader(mut MeshSkinningSystem system, const EntityID entity, const MeshSkinningRuntimeInstance instance, const u32 skinningMode, const b8 hasActiveSkin, const usize poseHash, const Span<SkeletonJointMatrix> joints){
+void RegisterSkinningPoseLeader(mut MeshSkinningSystem system, const EntityID entity, const MeshSkinningRuntimeInstance instance, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasActiveMorph, const usize poseHash, const Span<SkeletonJointMatrix> joints, const Span<f32> morphWeights){
     CachedSkinningPoseBucket bucket;
     bucket.sourceName = instance.sourceName;
     bucket.leaderHandle = instance.handle;
     bucket.jointOffset = system.m_framePoseBucketJoints.size();
     bucket.jointCount = joints.size();
+    bucket.morphOffset = system.m_framePoseBucketMorphWeights.size();
+    bucket.morphCount = morphWeights.size();
     bucket.poseHash = poseHash;
     bucket.skinningMode = skinningMode;
     bucket.hasActiveSkin = hasActiveSkin;
+    bucket.hasActiveMorph = hasActiveMorph;
     bucket.hasAttributeBuffer = instance.attributeBuffer.valid();
     system.m_framePoseBucketJoints.reserve(system.m_framePoseBucketJoints.size() + joints.size());
     for(const SkeletonJointMatrix joint : joints)
         system.m_framePoseBucketJoints.push_back(joint);
+    system.m_framePoseBucketMorphWeights.reserve(system.m_framePoseBucketMorphWeights.size() + morphWeights.size());
+    for(const f32 w : morphWeights)
+        system.m_framePoseBucketMorphWeights.push_back(w);
     const usize newIndex = system.m_framePoseBuckets.size();
     const auto existing = system.m_framePoseBucketHead.find(poseHash);
     if(existing != system.m_framePoseBucketHead.end()){
@@ -430,22 +493,35 @@ void BuildConservativeSkinningMeshletSubranges(const MeshSkinningRuntimeInstance
     }
 }
 
-b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const SkinnedMeshBindingComponent binding){
-    if(!binding.runtimeMesh.valid())
+b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Optional<SkinnedMeshBindingComponent> binding){
+    RuntimeMeshHandle targetHandle;
+    if(binding.has_value()){
+        targetHandle = binding.value().runtimeMesh;
+    }
+    else{
+        const auto found = this.m_runtimeMeshCache.findInstanceByEntity(entity);
+        if(found.has_value())
+            targetHandle = found.value().handle;
+    }
+    if(!targetHandle.valid())
         return true;
 
-    const auto entry = this.m_runtimeMeshCache.editInstance(binding.runtimeMesh);
+    const auto entry = this.m_runtimeMeshCache.editInstance(targetHandle);
     if(!entry.has_value())
         return true;
     mut MeshSkinningRuntimeInstance instance = entry.value();
     assert(instance.valid());
-    const EntityID skeletonEntity = ResolveFrameSkinningSkeletonEntity(this, entity, binding);
-    const auto jointPalette = FindSkinningComponent<SkeletonJointPaletteComponent>(this.m_world, skeletonEntity);
-    const auto skeletonPose = FindSkinningComponent<SkeletonPoseComponent>(this.m_world, skeletonEntity);
+    EntityID skeletonEntity = entity;
     mut RuntimeSkinPayloadScratch payload = this.m_framePayloadScratch;
-    if(!PopulateFrameRuntimeSkinPayload(skeletonEntity, instance, jointPalette, skeletonPose, this, payload)){
-        instance.deformationState.invalidateCurrent();
-        return true;
+    payload.reset(cast<u32>(SkeletonSkinningMode::LinearBlend));
+    if(binding.has_value() && !instance.skin.empty()){
+        skeletonEntity = ResolveFrameSkinningSkeletonEntity(this, entity, binding.value());
+        const auto jointPalette = FindSkinningComponent<SkeletonJointPaletteComponent>(this.m_world, skeletonEntity);
+        const auto skeletonPose = FindSkinningComponent<SkeletonPoseComponent>(this.m_world, skeletonEntity);
+        if(!PopulateFrameRuntimeSkinPayload(skeletonEntity, instance, jointPalette, skeletonPose, this, payload)){
+            instance.deformationState.invalidateCurrent();
+            return true;
+        }
     }
 
     const b8 hasActiveSkin = payload.hasActiveSkin();
@@ -458,6 +534,8 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         }
         jointPaletteUpload = upload.value();
     }
+    const b8 hasActiveMorph = ResolveEntityMorphTargetWeights(this.m_world, entity, skeletonEntity, Span<Name>(instance.morphTargetNames), this.m_frameMorphWeightsScratch);
+    const Span<f32> morphWeightsView(this.m_frameMorphWeightsScratch);
     const b8 skinningInputDirty = (instance.dirtyFlags & RuntimeMeshDirtyFlag::SkinningInputDirty) != RuntimeMeshDirtyFlag::None;
     const b8 meshletBoundsDirty = (instance.dirtyFlags & RuntimeMeshDirtyFlag::MeshletBoundsDirty) != RuntimeMeshDirtyFlag::None;
     if(instance.meshlets.empty())
@@ -469,8 +547,8 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         return false;
     }
     const b8 hasAttributeBuffer = instance.attributeBuffer.valid();
-    const usize poseHash = HashSkinningPoseKey(instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasAttributeBuffer, payload.jointMatrices);
-    const Optional<RuntimeMeshHandle> sharedLeader = TryFindMatchingSkinningPoseLeader(this, instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasAttributeBuffer, poseHash, payload.jointMatrices);
+    const usize poseHash = HashSkinningPoseKey(instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasActiveMorph, hasAttributeBuffer, payload.jointMatrices, morphWeightsView);
+    const Optional<RuntimeMeshHandle> sharedLeader = TryFindMatchingSkinningPoseLeader(this, instance.sourceName, payload.resolvedSkinningMode, hasActiveSkin, hasActiveMorph, hasAttributeBuffer, poseHash, payload.jointMatrices, morphWeightsView);
     if(sharedLeader.has_value()){
         const auto leaderInstance = this.m_runtimeMeshCache.findInstance(sharedLeader.value());
         if(leaderInstance.has_value() && leaderInstance.value().valid() && leaderInstance.value().sourceName == instance.sourceName){
@@ -479,52 +557,59 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         }
     }
     const MeshSkinningDeformationInputs deformationInputs(instance.skinnedPositionBuffer, instance.editRevision, payload.resolvedSkinningMode);
-    instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, skinningInputDirty || meshletBoundsDirty);
+    instance.deformationState.refreshCurrent(deformationInputs, payload.jointMatrices, morphWeightsView, skinningInputDirty || meshletBoundsDirty);
     const u64 currentDeformRevision = instance.deformationState.contentRevision();
-    if(!instance.deformationState.isCurrent() || instance.conservativeBoundsRevision != currentDeformRevision || (hasActiveSkin && currentDeformRevision == 0u)){
-        instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(
-            instance,
-            hasActiveSkin,
-            payload.resolvedSkinningMode,
-            jointPaletteUpload,
-            instance.conservativeAnimatedBandMin,
-            instance.conservativeAnimatedBandMax,
-            instance.conservativeAnimatedBandMask
-        );
-        BuildConservativeSkinningMeshletSubranges(instance, hasActiveSkin, payload.resolvedSkinningMode, jointPaletteUpload, instance.conservativeMeshletSubranges);
-        if(!instance.conservativeMeshletSubranges.empty() && instance.conservativeAnimatedBounds.valid()){
-            const f32 animMinY = instance.conservativeAnimatedBounds.minBounds.y;
-            const f32 invAnimBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / Max(instance.conservativeAnimatedBounds.maxBounds.y - animMinY, 1.0e-3f);
-            Array<f32x4, s_RuntimeMeshBandBoundsCount> bMin;
-            Array<f32x4, s_RuntimeMeshBandBoundsCount> bMax;
-            for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
-                bMin[b] = f32x4(f32.max, f32.max, f32.max, 0.0f);
-                bMax[b] = f32x4(-f32.max, -f32.max, -f32.max, 0.0f);
-            }
-            u32 bandMask = 0u;
-            for(usize sri = 0u; sri < instance.conservativeMeshletSubranges.size(); ++sri){
-                const MeshletConservativeSubrange sr = instance.conservativeMeshletSubranges[sri];
-                const f32 centerY = (sr.minBounds.y + sr.maxBounds.y) * 0.5f;
-                const u32 b = cast<u32>(Clamp((centerY - animMinY) * invAnimBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
-                bMin[b] = f32x4(Min(VectorSingle(bMin[b]), VectorSingle(sr.minBounds)));
-                bMax[b] = f32x4(Max(VectorSingle(bMax[b]), VectorSingle(sr.maxBounds)));
-                bandMask |= 1u << b;
-            }
-            if(bandMask != 0u){
+    if(!instance.deformationState.isCurrent() || instance.conservativeBoundsRevision != currentDeformRevision || ((hasActiveSkin || hasActiveMorph) && currentDeformRevision == 0u)){
+        if(hasActiveMorph){
+            instance.conservativeAnimatedBounds = NwbRuntimeMeshBounds();
+            instance.conservativeAnimatedBandMask = 0u;
+            instance.conservativeMeshletSubranges.clear();
+        }
+        else{
+            instance.conservativeAnimatedBounds = ComputeConservativeSkinningLocalBounds(
+                instance,
+                hasActiveSkin,
+                payload.resolvedSkinningMode,
+                jointPaletteUpload,
+                instance.conservativeAnimatedBandMin,
+                instance.conservativeAnimatedBandMax,
+                instance.conservativeAnimatedBandMask
+            );
+            BuildConservativeSkinningMeshletSubranges(instance, hasActiveSkin, payload.resolvedSkinningMode, jointPaletteUpload, instance.conservativeMeshletSubranges);
+            if(!instance.conservativeMeshletSubranges.empty() && instance.conservativeAnimatedBounds.valid()){
+                const f32 animMinY = instance.conservativeAnimatedBounds.minBounds.y;
+                const f32 invAnimBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / Max(instance.conservativeAnimatedBounds.maxBounds.y - animMinY, 1.0e-3f);
+                Array<f32x4, s_RuntimeMeshBandBoundsCount> bMin;
+                Array<f32x4, s_RuntimeMeshBandBoundsCount> bMax;
                 for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
-                    if((bandMask & (1u << b)) == 0u)
-                        continue;
-                    instance.conservativeAnimatedBandMin[b] = bMin[b];
-                    instance.conservativeAnimatedBandMax[b] = bMax[b];
+                    bMin[b] = f32x4(f32.max, f32.max, f32.max, 0.0f);
+                    bMax[b] = f32x4(-f32.max, -f32.max, -f32.max, 0.0f);
                 }
-                instance.conservativeAnimatedBandMask = bandMask;
+                u32 bandMask = 0u;
+                for(usize sri = 0u; sri < instance.conservativeMeshletSubranges.size(); ++sri){
+                    const MeshletConservativeSubrange sr = instance.conservativeMeshletSubranges[sri];
+                    const f32 centerY = (sr.minBounds.y + sr.maxBounds.y) * 0.5f;
+                    const u32 b = cast<u32>(Clamp((centerY - animMinY) * invAnimBandSpanY, 0.0f, cast<f32>(s_RuntimeMeshBandBoundsCount - 1u)));
+                    bMin[b] = f32x4(Min(VectorSingle(bMin[b]), VectorSingle(sr.minBounds)));
+                    bMax[b] = f32x4(Max(VectorSingle(bMax[b]), VectorSingle(sr.maxBounds)));
+                    bandMask |= 1u << b;
+                }
+                if(bandMask != 0u){
+                    for(u32 b = 0u; b < s_RuntimeMeshBandBoundsCount; ++b){
+                        if((bandMask & (1u << b)) == 0u)
+                            continue;
+                        instance.conservativeAnimatedBandMin[b] = bMin[b];
+                        instance.conservativeAnimatedBandMax[b] = bMax[b];
+                    }
+                    instance.conservativeAnimatedBandMask = bandMask;
+                }
             }
         }
         instance.conservativeBoundsRevision = currentDeformRevision;
     }
-    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, currentDeformRevision, hasAttributeBuffer);
+    const SkinningFramePlanFlags planFlags = BuildSkinningFramePlanFlags(hasActiveSkin, hasActiveMorph, currentDeformRevision, hasAttributeBuffer);
     if(!planFlags.updatesMeshletBounds){
-        RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);
+        RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, hasActiveMorph, poseHash, payload.jointMatrices, morphWeightsView);
         return true;
     }
     if(!ValidateFramePlanDispatchState(
@@ -532,6 +617,8 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         this.boundsPipelinesReady(),
         planFlags.hasActiveSkin,
         foundResources.value().skinBuffer.valid() && foundResources.value().jointPaletteBuffer.valid() && this.skinningPipelineReady(),
+        planFlags.hasActiveMorph,
+        foundResources.value().morphWeightsBuffer.valid() && this.skinningPipelineReady(),
         planFlags.repacksNormals,
         this.repackPipelineReady()
     ))
@@ -542,6 +629,7 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
     plan.submissionCommit.editRevision = instance.editRevision;
     plan.submissionCommit.handledDirtyFlags = ResolveHandledSkinningDirtyFlags(skinningInputDirty, meshletBoundsDirty);
     plan.hasActiveSkin = planFlags.hasActiveSkin;
+    plan.hasActiveMorph = planFlags.hasActiveMorph;
     plan.copiedRestStreams = planFlags.copiesRestStreams;
     plan.updatesMeshletBounds = planFlags.updatesMeshletBounds;
     plan.repacksNormals = planFlags.repacksNormals;
@@ -549,6 +637,9 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
     plan.skinCount = cast<u32>(payload.skinInfluenceCount);
     plan.jointCount = cast<u32>(jointPaletteUpload.size());
     plan.skinningMode = payload.resolvedSkinningMode;
+    plan.morphTargetCount = 0u;
+    if(planFlags.hasActiveMorph)
+        plan.morphTargetCount = cast<u32>(morphWeightsView.size());
     plan.bindlessHandles = foundResources.value().bindlessHandles;
     if(planFlags.hasActiveSkin){
         plan.jointPaletteUploadOffset = this.m_frameUploadJoints.size();
@@ -556,28 +647,42 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
         for(const SkeletonJointMatrix joint : jointPaletteUpload)
             this.m_frameUploadJoints.push_back(joint);
     }
+    if(planFlags.hasActiveMorph){
+        plan.morphWeightsUploadOffset = this.m_frameUploadMorphWeights.size();
+        this.m_frameUploadMorphWeights.reserve(this.m_frameUploadMorphWeights.size() + morphWeightsView.size());
+        for(const f32 weight : morphWeightsView)
+            this.m_frameUploadMorphWeights.push_back(weight);
+    }
 
-    const auto deformationCandidate = instance.deformationState.stage(deformationInputs, payload.jointMatrices);
+    const auto deformationCandidate = instance.deformationState.stage(deformationInputs, payload.jointMatrices, morphWeightsView);
     if(!deformationCandidate.has_value())
         return false;
     instance.conservativeBoundsRevision = deformationCandidate.value();
     plan.deformationCandidate = deformationCandidate.value();
     this.m_frameDispatchPlans.push_back(plan);
-    RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, poseHash, payload.jointMatrices);
+    RegisterSkinningPoseLeader(this, entity, instance, payload.resolvedSkinningMode, hasActiveSkin, hasActiveMorph, poseHash, payload.jointMatrices, morphWeightsView);
     return true;
 }
 
 b8 MeshSkinningSystem::collectFrameSkinningPlans(){
     this.m_frameDispatchPlans.clear();
     this.m_frameUploadJoints.clear();
+    this.m_frameUploadMorphWeights.clear();
     this.m_framePoseLeaders.clear();
     this.m_framePoseBuckets.clear();
     this.m_framePoseBucketHead.clear();
     this.m_framePoseBucketJoints.clear();
+    this.m_framePoseBucketMorphWeights.clear();
+    this.m_frameDispatchPlans.reserve(this.m_runtimeMeshCache.instances().size());
     auto skinningBindings = this.m_world.view<SkinnedMeshBindingComponent>();
-    this.m_frameDispatchPlans.reserve(skinningBindings.candidateCount());
     for(const auto row : skinningBindings){
-        if(!this.collectFrameSkinningPlan(Get<0>(row), Get<1>(row)))
+        if(!this.collectFrameSkinningPlan(Get<0>(row), Optional<SkinnedMeshBindingComponent>(Get<1>(row))))
+            return false;
+    }
+    for(const auto item : this.m_runtimeMeshCache.instances()){
+        if(this.m_world.hasComponent<SkinnedMeshBindingComponent>(item.first))
+            continue;
+        if(!this.collectFrameSkinningPlan(item.first, Optional<SkinnedMeshBindingComponent>()))
             return false;
     }
     return true;
@@ -604,6 +709,11 @@ b8 MeshSkinningFramePlanBuilder::declare(mut MeshSkinningGraphDispatchPlan plan)
     if(plan.hasActiveSkin){
         const Span<SkeletonJointMatrix> jointPaletteUpload = Span<SkeletonJointMatrix>(this.m_system.m_frameUploadJoints).subspan(plan.jointPaletteUploadOffset, cast<usize>(plan.jointCount));
         if(!this.declareJointPaletteUpload(instance, jointPaletteUpload, plan))
+            return false;
+    }
+    if(plan.hasActiveMorph){
+        const Span<f32> morphWeightsUpload = Span<f32>(this.m_system.m_frameUploadMorphWeights).subspan(plan.morphWeightsUploadOffset, cast<usize>(plan.morphTargetCount));
+        if(!this.declareMorphWeightsUpload(instance, morphWeightsUpload, plan))
             return false;
     }
     return true;
@@ -691,12 +801,24 @@ b8 MeshSkinningFramePlanBuilder::declareJointPaletteUpload(const MeshSkinningRun
     );
 }
 
+b8 MeshSkinningFramePlanBuilder::declareMorphWeightsUpload(const MeshSkinningRuntimeInstance instance, const Span<f32> morphWeightsUpload, const MeshSkinningGraphDispatchPlan plan){
+    const auto bytes = TryComputeRuntimeMeshBufferByteCount(morphWeightsUpload.size(), size_of<f32>());
+    if(!bytes.has_value() || bytes.value() == 0u){
+        error("MeshSkinningSystem: morph weights payload byte size overflows");
+        return false;
+    }
+    return this.declareUploadTask(
+        instance, s_MorphWeightsUploadSuffix, s_MorphWeightsUploadLabel, this.m_graph.copyUploadElements<f32>(morphWeightsUpload),
+        plan.morphWeightsResource, ResourceStates::ShaderResource, "graph-owned morph weights data", "graph-owned morph weights upload"
+    );
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 b8 DispatchSkinningDeformationPlan(const MeshSkinningGraphDispatchPlan plan, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx){
-    if(!plan.hasActiveSkin)
+    if(!plan.hasActiveSkin && !plan.hasActiveMorph)
         return false;
 
     const b8 skinnedPosition = context.declarations.borrowBuffer(plan.skinnedPositionResource).has_value();
@@ -708,11 +830,34 @@ b8 DispatchSkinningDeformationPlan(const MeshSkinningGraphDispatchPlan plan, con
     const b8 meshletDesc = context.declarations.borrowBuffer(plan.meshletDescResource).has_value();
     const b8 meshletPositionRefDeltas = context.declarations.borrowBuffer(plan.meshletPositionRefDeltaResource).has_value();
     const b8 meshletAttributeRefDeltas = context.declarations.borrowBuffer(plan.meshletAttributeRefDeltaResource).has_value();
-    const b8 attributeSkins = context.declarations.borrowBuffer(plan.attributeSkinResource).has_value();
-    const b8 skinInfluences = context.declarations.borrowBuffer(plan.skinResource).has_value();
-    const b8 jointPalette = context.declarations.borrowBuffer(plan.jointPaletteResource).has_value();
-    if(!skinnedPosition || !restPosition || !restNormal || !restTangent || !skinnedNormal || !skinnedTangent || !meshletDesc || !meshletPositionRefDeltas || !meshletAttributeRefDeltas || !attributeSkins || !skinInfluences || !jointPalette)
+    if(!skinnedPosition || !restPosition || !restNormal || !restTangent || !skinnedNormal || !skinnedTangent || !meshletDesc || !meshletPositionRefDeltas || !meshletAttributeRefDeltas)
         return false;
+    if(plan.hasActiveSkin){
+        const b8 attributeSkins = context.declarations.borrowBuffer(plan.attributeSkinResource).has_value();
+        const b8 skinInfluences = context.declarations.borrowBuffer(plan.skinResource).has_value();
+        const b8 jointPalette = context.declarations.borrowBuffer(plan.jointPaletteResource).has_value();
+        if(!attributeSkins || !skinInfluences || !jointPalette)
+            return false;
+    }
+    if(plan.hasActiveMorph){
+        const b8 positionMorphRanges = context.declarations.borrowBuffer(plan.positionMorphRangeResource).has_value();
+        const b8 positionMorphDeltas = context.declarations.borrowBuffer(plan.positionMorphDeltaResource).has_value();
+        const b8 attributeMorphRanges = context.declarations.borrowBuffer(plan.attributeMorphRangeResource).has_value();
+        const b8 attributeMorphDeltas = context.declarations.borrowBuffer(plan.attributeMorphDeltaResource).has_value();
+        const b8 morphWeights = context.declarations.borrowBuffer(plan.morphWeightsResource).has_value();
+        if(!positionMorphRanges || !positionMorphDeltas || !attributeMorphRanges || !attributeMorphDeltas || !morphWeights)
+            return false;
+    }
+
+    u32 dispatchSkinCount = 0u;
+    u32 dispatchJointCount = 0u;
+    if(plan.hasActiveSkin){
+        dispatchSkinCount = plan.skinCount;
+        dispatchJointCount = plan.jointCount;
+    }
+    u32 dispatchMorphCount = 0u;
+    if(plan.hasActiveMorph)
+        dispatchMorphCount = plan.morphTargetCount;
 
     return GpuDispatchGroups(
         ctx,
@@ -729,10 +874,16 @@ b8 DispatchSkinningDeformationPlan(const MeshSkinningGraphDispatchPlan plan, con
         plan.bindlessHandles.attributeSkins,
         plan.bindlessHandles.skinInfluences,
         plan.bindlessHandles.jointPalette,
+        plan.bindlessHandles.positionMorphRanges,
+        plan.bindlessHandles.positionMorphDeltas,
+        plan.bindlessHandles.attributeMorphRanges,
+        plan.bindlessHandles.attributeMorphDeltas,
+        plan.bindlessHandles.morphWeights,
         plan.meshletCount,
-        plan.skinCount,
-        plan.jointCount,
+        dispatchSkinCount,
+        dispatchJointCount,
         plan.skinningMode,
+        dispatchMorphCount,
         plan.bindlessHandles.skinnedPosition,
         plan.bindlessHandles.skinnedNormal,
         plan.bindlessHandles.skinnedTangent

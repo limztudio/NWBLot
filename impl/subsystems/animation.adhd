@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_animation/system.adhd>
+#include <impl/ecs_model/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[subsystem("animation"), subsystem_depends("mesh", "skinning")]
+class AnimationSubsystem : ISubsystem{
+    public b8 initialize(mut SubsystemContext context)override{
+        mut World world = context.world();
+        if(!world.borrowSystem<AnimationSystem>().has_value())
+            world.addSystem<AnimationSystem>(world, context.assetManager());
+        return true;
+    }
+
+    public b8 onPostUpdate(mut SubsystemContext context, const f32 delta)override{
+        const Optional<mut ModelSystem> modelOpt = context.world().borrowSystem<ModelSystem>();
+        if(modelOpt.has_value())
+            modelOpt.value().refreshTransformsAndAttachments();
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

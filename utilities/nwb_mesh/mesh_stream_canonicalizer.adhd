@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> PositionSkinRemap{ Deduplicate, PreserveIndices }
+enum<u8> PositionSkinRemap{ Deduplicate, PreserveIndices, PreserveMorphIndices, PreserveSkinAndMorphIndices }
 
 class StreamSortEntry<Value>{
     public Value value;
@@ -142,8 +142,10 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     const PositionSkinRemap positionSkin,
     mut Span<SourceVertexRef> inOutVertexRefs
 ){
-    const b8 preserveIndices = positionSkin == PositionSkinRemap::PreserveIndices;
-    if(preserveIndices && !ValidateSkinnedMeshCanonicalizeCounts(positions.size(), skin.size()))
+    const b8 preserveSkin = positionSkin == PositionSkinRemap::PreserveIndices || positionSkin == PositionSkinRemap::PreserveSkinAndMorphIndices;
+    const b8 preserveMorph = positionSkin == PositionSkinRemap::PreserveMorphIndices || positionSkin == PositionSkinRemap::PreserveSkinAndMorphIndices;
+    const b8 preservePositions = preserveSkin || preserveMorph;
+    if(preserveSkin && !ValidateSkinnedMeshCanonicalizeCounts(positions.size(), skin.size()))
         return MakeUnexpected(Failure());
     CanonicalizeMeshStreamsResult out;
     out.report.before = MakeSourceMeshStreamCounts(positions.size(), normals.size(), tangents.size(), uv0.size(), colors.size(), skin.size(), inOutVertexRefs.size(), indexCount);
@@ -156,10 +158,10 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     CanonicalStreamResult<MeshSkinInfluence> skinResult;
 
     parallel TaskPositions{
-        positionResult = DeduplicateCanonicalStream<Vec3>(positions, preserveIndices);
+        positionResult = DeduplicateCanonicalStream<Vec3>(positions, preservePositions);
     }
     parallel TaskNormals{
-        normalResult = DeduplicateCanonicalStream<Vec3>(normals, false);
+        normalResult = DeduplicateCanonicalStream<Vec3>(normals, preserveMorph);
     }
     parallel TaskTangents{
         tangentResult = DeduplicateCanonicalStream<Vec4>(tangents, false);
@@ -171,12 +173,12 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
         colorResult = DeduplicateCanonicalStream<Vec4>(colors, false);
     }
     parallel TaskSkin{
-        skinResult = DeduplicateCanonicalStream<MeshSkinInfluence>(skin, preserveIndices);
+        skinResult = DeduplicateCanonicalStream<MeshSkinInfluence>(skin, preserveSkin);
     }
     wait(TaskPositions, TaskNormals, TaskTangents, TaskUv0, TaskColors, TaskSkin);
 
     StringView colorLabel = s_VertexRefColorName;
-    if(preserveIndices)
+    if(preservePositions)
         colorLabel = s_MeshColorsFieldNameView;
     if(
         !CheckCanonicalStream(positionResult.ok, s_VertexRefPositionName)

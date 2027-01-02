@@ -18,6 +18,18 @@ class MeshSkinningInfluenceGpu{
     public f32x4u weight;
 }
 
+[align(8)]
+class MeshMorphDeltaRangeGpu{
+    public u32 offset = 0u;
+    public u32 count = 0u;
+}
+
+[align(16)]
+class MeshMorphDeltaGpu{
+    public f32x3u delta;
+    public u32 targetIndex = 0u;
+}
+
 class MeshSkinningBindlessHandles{
     public GpuBuffer<f32x3u> restPosition;
     public GpuBuffer<f32x3u> skinnedPosition;
@@ -33,6 +45,11 @@ class MeshSkinningBindlessHandles{
     public GpuRawBuffer primitiveIndices;
     public GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences;
     public GpuBuffer<SkeletonJointMatrix> jointPalette;
+    public GpuBuffer<MeshMorphDeltaRangeGpu> positionMorphRanges;
+    public GpuBuffer<MeshMorphDeltaGpu> positionMorphDeltas;
+    public GpuBuffer<MeshMorphDeltaRangeGpu> attributeMorphRanges;
+    public GpuBuffer<MeshMorphDeltaGpu> attributeMorphDeltas;
+    public GpuBuffer<f32> morphWeights;
     public GpuBuffer<MeshletBounds> meshletBounds;
     public GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer;
     public GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBounds;

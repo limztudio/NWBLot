@@ -1121,6 +1121,8 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
     pose.virtualPath = Name("project/comp/pose");
     SkinnedMeshBindingComponentCookEntry bind;
     bind.virtualPath = Name("project/comp/bind");
+    MorphTargetWeightComponentCookEntry morphWeightsEntry;
+    morphWeightsEntry.virtualPath = Name("project/comp/morph_weights");
     SkinnedCsgMeshComponentCookEntry skCsg;
     skCsg.virtualPath = Name("project/comp/sk_csg");
     CsgCutterComponentCookEntry cutter;
@@ -1142,6 +1144,8 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
     poses.push_back(pose);
     Vector<SkinnedMeshBindingComponentCookEntry> binds;
     binds.push_back(bind);
+    Vector<MorphTargetWeightComponentCookEntry> morphWeights;
+    morphWeights.push_back(morphWeightsEntry);
     Vector<SkinnedCsgMeshComponentCookEntry> skCsgs;
     skCsgs.push_back(skCsg);
     Vector<CsgCutterComponentCookEntry> cutters;
@@ -1155,17 +1159,19 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
         Span<SkeletonJointPaletteComponentCookEntry>(jps),
         Span<SkeletonPoseComponentCookEntry>(poses),
         Span<SkinnedMeshBindingComponentCookEntry>(binds),
+        Span<MorphTargetWeightComponentCookEntry>(morphWeights),
         Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
         Span<CsgCutterComponentCookEntry>(cutters)
     ));
 
-    Array<Name, 6u> badComps;
+    Array<Name, 7u> badComps;
     badComps[0u] = modelSkinnedComp.virtualPath;
     badComps[1u] = jp.virtualPath;
     badComps[2u] = pose.virtualPath;
     badComps[3u] = bind.virtualPath;
-    badComps[4u] = skCsg.virtualPath;
-    badComps[5u] = cutter.virtualPath;
+    badComps[4u] = morphWeightsEntry.virtualPath;
+    badComps[5u] = skCsg.virtualPath;
+    badComps[6u] = cutter.virtualPath;
     for(usize i = 0u; i < badComps.size(); ++i){
         entities[0u].components[0u] = ComponentRef(badComps[i]);
         EXPECT_FALSE(ValidateStaticEntityGraphicsComponents(
@@ -1176,6 +1182,7 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
             Span<SkeletonJointPaletteComponentCookEntry>(jps),
             Span<SkeletonPoseComponentCookEntry>(poses),
             Span<SkinnedMeshBindingComponentCookEntry>(binds),
+            Span<MorphTargetWeightComponentCookEntry>(morphWeights),
             Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
             Span<CsgCutterComponentCookEntry>(cutters)
         ));
@@ -1195,6 +1202,7 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
         Span<SkeletonJointPaletteComponentCookEntry>(jps),
         Span<SkeletonPoseComponentCookEntry>(poses),
         Span<SkinnedMeshBindingComponentCookEntry>(binds),
+        Span<MorphTargetWeightComponentCookEntry>(morphWeights),
         Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
         Span<CsgCutterComponentCookEntry>(cutters)
     ));
@@ -1208,6 +1216,7 @@ void VerifyAssetsGraphics_StaticEntityGraphicsValidation(){
             Span<SkeletonJointPaletteComponentCookEntry>(jps),
             Span<SkeletonPoseComponentCookEntry>(poses),
             Span<SkinnedMeshBindingComponentCookEntry>(binds),
+            Span<MorphTargetWeightComponentCookEntry>(morphWeights),
             Span<SkinnedCsgMeshComponentCookEntry>(skCsgs),
             Span<CsgCutterComponentCookEntry>(cutters)
         ));

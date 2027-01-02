@@ -87,6 +87,10 @@ class ModelSystem{
     }
 
     public void syncModelRuntimes();
+    public void refreshTransformsAndAttachments(){
+        this.updateModelObjectTransforms();
+        this.updateStaticMeshAttachments();
+    }
 
     private void registerDefaultAccesses(){
         this.readAccess<ModelComponent>();

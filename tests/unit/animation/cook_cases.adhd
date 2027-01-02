@@ -1,0 +1,119 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+
+#include <impl/assets_animation/cook/clip.adhd>
+#include <impl/assets_animation/cook/mask.adhd>
+#include <impl/assets_animation/cook/graph.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_AnimCookArena = "tests/animation/cook_arena";
+const Name s_AnimCookClipPath = "project/animation/cook_clip";
+const Name s_AnimCookMaskPath = "project/animation/cook_mask";
+const Name s_AnimCookGraphPath = "project/animation/cook_graph";
+
+void VerifyAnimationCook_ClipMaskAndGraphParseRoundtripAndValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    const StringView clipSource = "animation asset;\nasset.duration = 1.0;\nasset.looping = 1;\nasset.root_motion_mode = \"xz_translation\";\nasset.root_motion_joint = \"Root\";\nasset.joint_tracks = [{\"joint\": \"Root\", \"translation\": {\"interpolation\": \"linear\", \"times\": [0.0, 1.0], \"values\": [[0, 0, 0], [1, 0, 2]]}}];\nasset.morph_tracks = [{\"target\": \"smile\", \"weights\": {\"interpolation\": \"linear\", \"times\": [0.0, 1.0], \"values\": [0.0, 1.0]}}];\nasset.events = [{\"time\": 0.5, \"name\": \"step\", \"float_payload\": 1.5, \"int_payload\": 2}];\n";
+
+    MetascriptDocumentWorkspace clipWs(s_AnimCookArena);
+    ASSERT_TRUE(clipWs.document.parse(clipSource));
+    const auto clipVar = clipWs.document.borrowVariable("asset");
+    ASSERT_TRUE(clipVar.has_value());
+    const Expected<AnimationClipCookEntry> clipEntry = ParseAnimationClipCookMetadata(s_AnimCookClipPath, Path("tests/anim/clip.nwb"), clipVar.value());
+    ASSERT_TRUE(clipEntry.has_value());
+    const Expected<AnimationClip> builtClip = BuildAnimationClipAsset(clipEntry.value());
+    ASSERT_TRUE(builtClip.has_value());
+    Vector<u8> clipBin;
+    ASSERT_TRUE(SerializeAnimationClipAsset(builtClip.value(), clipBin));
+    AnimationClip loadedClip(s_AnimCookClipPath);
+    ASSERT_TRUE(loadedClip.loadBinary(clipBin));
+    EXPECT_EQ(loadedClip.jointTracks().size(), 1u);
+    EXPECT_EQ(loadedClip.morphTracks().size(), 1u);
+    EXPECT_EQ(loadedClip.events().size(), 1u);
+
+    const StringView maskSource = "animation_mask asset;\nasset.default_joint_weight = 0.0;\nasset.include_branches = [{\"root\": \"Spine\", \"weight\": 1.0}];\nasset.joint_weights = {\"Hand\": 0.5};\nasset.morph_weights = {\"smile\": 0.8};\n";
+
+    MetascriptDocumentWorkspace maskWs(s_AnimCookArena);
+    ASSERT_TRUE(maskWs.document.parse(maskSource));
+    const auto maskVar = maskWs.document.borrowVariable("asset");
+    ASSERT_TRUE(maskVar.has_value());
+    const Expected<AnimationMaskCookEntry> maskEntry = ParseAnimationMaskCookMetadata(s_AnimCookMaskPath, Path("tests/anim/mask.nwb"), maskVar.value());
+    ASSERT_TRUE(maskEntry.has_value());
+    const Expected<AnimationMask> builtMask = BuildAnimationMaskAsset(maskEntry.value());
+    ASSERT_TRUE(builtMask.has_value());
+    Vector<u8> maskBin;
+    ASSERT_TRUE(SerializeAnimationMaskAsset(builtMask.value(), maskBin));
+    AnimationMask loadedMask(s_AnimCookMaskPath);
+    ASSERT_TRUE(loadedMask.loadBinary(maskBin));
+    EXPECT_EQ(loadedMask.jointWeights().size(), 1u);
+    EXPECT_EQ(loadedMask.includeBranches().size(), 1u);
+    EXPECT_EQ(loadedMask.morphWeights().size(), 1u);
+
+    const StringView graphSource = "animation_graph asset;\nasset.parameters = [{\"name\": \"speed\", \"type\": \"float\", \"default\": 0.0}, {\"name\": \"jump\", \"type\": \"trigger\"}];\nasset.layers = [{\"name\": \"base\", \"mask\": \"project/animation/cook_mask\", \"entry_state\": \"loco\", \"states\": [{\"name\": \"loco\", \"root\": {\"type\": \"blend1d\", \"param_x\": \"speed\", \"sync_phase\": 1, \"samples\": [{\"clip\": \"project/animation/cook_clip\", \"pos_x\": 0.0}, {\"node\": {\"type\": \"bind_pose\"}, \"pos_x\": 1.0}]}}], \"transitions\": [{\"from\": \"*\", \"to\": \"loco\", \"duration\": 0.1, \"conditions\": [{\"param\": \"jump\", \"op\": \"is_true\"}]}]}];\n";
+
+    MetascriptDocumentWorkspace graphWs(s_AnimCookArena);
+    ASSERT_TRUE(graphWs.document.parse(graphSource));
+    const auto graphVar = graphWs.document.borrowVariable("asset");
+    ASSERT_TRUE(graphVar.has_value());
+    const Expected<AnimationGraphCookEntry> graphEntry = ParseAnimationGraphCookMetadata(s_AnimCookGraphPath, Path("tests/anim/graph.nwb"), graphVar.value());
+    ASSERT_TRUE(graphEntry.has_value());
+    const Expected<AnimationGraph> builtGraph = BuildAnimationGraphAsset(graphEntry.value());
+    ASSERT_TRUE(builtGraph.has_value());
+    Vector<u8> graphBin;
+    ASSERT_TRUE(SerializeAnimationGraphAsset(builtGraph.value(), graphBin));
+    AnimationGraph loadedGraph(s_AnimCookGraphPath);
+    ASSERT_TRUE(loadedGraph.loadBinary(graphBin));
+    EXPECT_EQ(loadedGraph.layers().size(), 1u);
+    EXPECT_EQ(loadedGraph.transitions()[0u].fromStateIndex, s_AnimationAnyStateIndex);
+
+    const StringView badGraphSource = "animation_graph asset;\nasset.parameters = [{\"name\": \"speed\", \"type\": \"float\"}];\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"bind_pose\"}}], \"transitions\": [{\"from\": \"s\", \"to\": \"s\", \"conditions\": [{\"param\": \"speed\", \"op\": \"is_true\"}]}]}];\n";
+    MetascriptDocumentWorkspace badGraphWs(s_AnimCookArena);
+    ASSERT_TRUE(badGraphWs.document.parse(badGraphSource));
+    const auto badGraphVar = badGraphWs.document.borrowVariable("asset");
+    ASSERT_TRUE(badGraphVar.has_value());
+    EXPECT_FALSE(ParseAnimationGraphCookMetadata(s_AnimCookGraphPath, Path("tests/anim/bad_graph.nwb"), badGraphVar.value()).has_value());
+
+    const StringView badAliasClip = "animation asset;\nasset.duration = 1.0;\nasset.joint_tracks = [{\"joint\": \"Root\", \"translation\": {\"interpolation\": \"cubicspline\", \"times\": [0.0], \"values\": [[0,0,0],[0,0,0],[0,0,0]]}}];\n";
+    MetascriptDocumentWorkspace badClipWs(s_AnimCookArena);
+    ASSERT_TRUE(badClipWs.document.parse(badAliasClip));
+    const auto badClipVar = badClipWs.document.borrowVariable("asset");
+    ASSERT_TRUE(badClipVar.has_value());
+    EXPECT_FALSE(ParseAnimationClipCookMetadata(s_AnimCookClipPath, Path("tests/anim/bad_clip.nwb"), badClipVar.value()).has_value());
+
+    Array<StringView, 6u> invalidGraphs;
+    invalidGraphs[0u] = "animation_graph asset;\nasset.parameters = [{\"name\": \"x\", \"type\": \"int\"}];\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"bind_pose\"}}], \"transitions\": [{\"from\": \"s\", \"to\": \"s\", \"conditions\": [{\"param\": \"x\", \"op\": \"==\", \"value\": 1}]}]}];\n";
+    invalidGraphs[1u] = "animation_graph asset;\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"clip\", \"clip\": \"project/animation/cook_clip\", \"samples\": []}}]}];\n";
+    invalidGraphs[2u] = "animation_graph asset;\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"bind_pose\", \"clip\": \"project/animation/cook_clip\"}}]}];\n";
+    invalidGraphs[3u] = "animation_graph asset;\nasset.parameters = [{\"name\": \"speed\", \"type\": \"float\"}];\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"blend1d\", \"param_x\": \"speed\", \"samples\": [{\"clip\": \"project/animation/cook_clip\", \"node\": {\"type\": \"bind_pose\"}, \"pos_x\": 0.0}]}}]}];\n";
+    invalidGraphs[4u] = "animation_graph asset;\nasset.parameters = [{\"name\": \"go\", \"type\": \"trigger\", \"default\": 1}];\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"bind_pose\"}}]}];\n";
+    invalidGraphs[5u] = "animation_graph asset;\nasset.parameters = [{\"name\": \"go\", \"type\": \"trigger\"}];\nasset.layers = [{\"name\": \"base\", \"entry_state\": \"s\", \"states\": [{\"name\": \"s\", \"root\": {\"type\": \"bind_pose\"}}], \"transitions\": [{\"from\": \"s\", \"to\": \"s\", \"conditions\": [{\"param\": \"go\", \"op\": \"is_true\", \"value\": 1}]}]}];\n";
+    for(const StringView src : invalidGraphs){
+        MetascriptDocumentWorkspace ws(s_AnimCookArena);
+        ASSERT_TRUE(ws.document.parse(src));
+        const auto v = ws.document.borrowVariable("asset");
+        ASSERT_TRUE(v.has_value());
+        EXPECT_FALSE(ParseAnimationGraphCookMetadata(s_AnimCookGraphPath, Path("tests/anim/bad_graph_schema.nwb"), v.value()).has_value());
+    }
+
+    EXPECT_GT(logger.errorCount(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AnimationCook, ClipMaskAndGraphParseRoundtripAndValidation, VerifyAnimationCook_ClipMaskAndGraphParseRoundtripAndValidation)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

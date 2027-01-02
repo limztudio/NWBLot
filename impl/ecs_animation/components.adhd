@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_asset.adhd>
+#include <impl/assets_animation/graph_asset.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AnimationRootMotionDelta{
+    public f32x3u translation;
+    public f32x4u rotation = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+class AnimationEventMessage{
+    public EntityID entity = s_InvalidEntityId;
+    public Name eventName = s_NameNone;
+    public f32 time = 0.0f;
+    public f32 floatPayload = 0.0f;
+    public i32 intPayload = 0;
+}
+
+[component("animator"), friend(AnimationSystem)]
+class AnimatorComponent{
+    public AssetRef<AnimationGraph> graph;
+    public AssetRef<AnimationClip> clip;
+    public Name targetSkeletonEntityName = s_NameNone;
+    public f32 speed = 1.0f;
+    public b8 playing = true;
+    public b8 applyRootMotion = false;
+
+    private f32 m_normalizedTime = 0.0f;
+    private Name m_activeStateName = s_NameNone;
+    private b8 m_transitioning = false;
+    private b8 m_hasRootMotionDelta = false;
+
+    public f32 normalizedTime()const{ return this.m_normalizedTime; }
+    public Name activeStateName()const{ return this.m_activeStateName; }
+    public b8 isTransitioning()const{ return this.m_transitioning; }
+    public b8 hasRootMotionDelta()const{ return this.m_hasRootMotionDelta; }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

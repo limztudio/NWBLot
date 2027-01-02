@@ -1,0 +1,259 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/graph_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 IsAnimationConditionOpValidForParameter(const u8 paramType, const u8 op){
+    if(op >= cast<u8>(AnimationConditionOp::kCount))
+        return false;
+    const AnimationParameterType p = cast<AnimationParameterType>(paramType);
+    const AnimationConditionOp c = cast<AnimationConditionOp>(op);
+    if(p == AnimationParameterType::Trigger)
+        return c == AnimationConditionOp::IsTrue;
+    if(p == AnimationParameterType::Bool)
+        return c == AnimationConditionOp::IsTrue || c == AnimationConditionOp::IsFalse || c == AnimationConditionOp::Equals || c == AnimationConditionOp::NotEquals;
+    if(p == AnimationParameterType::Float)
+        return c == AnimationConditionOp::Greater || c == AnimationConditionOp::GreaterOrEqual || c == AnimationConditionOp::Less || c == AnimationConditionOp::LessOrEqual;
+    if(p == AnimationParameterType::Int)
+        return c == AnimationConditionOp::Equals || c == AnimationConditionOp::NotEquals || c == AnimationConditionOp::Greater || c == AnimationConditionOp::GreaterOrEqual || c == AnimationConditionOp::Less || c == AnimationConditionOp::LessOrEqual;
+    return false;
+}
+
+Expected<u32> ValidateAnimationGraphNodeRecursive(
+    const usize nodeIndex,
+    const u32 depth,
+    const Span<AnimationGraphParameterBinary> parameters,
+    const usize clipCount,
+    const Span<AnimationGraphNodeBinary> nodes,
+    const Span<AnimationGraphBlendSampleBinary> samples,
+    mut Vector<u8> visitState,
+    mut Vector<u32> nodeHeights
+){
+    if(depth > s_AnimationMaxBlendTreeDepth){
+        error("AnimationGraph validation failed: blend tree exceeds maximum depth {}", s_AnimationMaxBlendTreeDepth);
+        return MakeUnexpected(Failure());
+    }
+    if(nodeIndex >= nodes.size()){
+        error("AnimationGraph validation failed: node index {} out of range", nodeIndex);
+        return MakeUnexpected(Failure());
+    }
+    if(visitState[nodeIndex] == 1u){
+        error("AnimationGraph validation failed: cycle detected at node {}", nodeIndex);
+        return MakeUnexpected(Failure());
+    }
+    if(visitState[nodeIndex] == 2u){
+        if(depth + nodeHeights[nodeIndex] > s_AnimationMaxBlendTreeDepth){
+            error("AnimationGraph validation failed: blend tree exceeds maximum depth {}", s_AnimationMaxBlendTreeDepth);
+            return MakeUnexpected(Failure());
+        }
+        return nodeHeights[nodeIndex];
+    }
+
+    visitState[nodeIndex] = 1u;
+    const AnimationGraphNodeBinary node = nodes[nodeIndex];
+    if(node.type >= cast<u8>(AnimationNodeType::kCount) || node.syncPhase > 1u || node.reserved[0u] != 0u || node.reserved[1u] != 0u){
+        error("AnimationGraph validation failed: node {} has invalid header", nodeIndex);
+        return MakeUnexpected(Failure());
+    }
+    if(!IsFinite(node.speed) || !IsFinite(node.blendWeight)){
+        error("AnimationGraph validation failed: node {} has non-finite speed or blendWeight", nodeIndex);
+        return MakeUnexpected(Failure());
+    }
+
+    u32 maxChildHeight = 0u;
+    const AnimationNodeType kind = cast<AnimationNodeType>(node.type);
+    if(kind == AnimationNodeType::Clip){
+        if(cast<usize>(node.clipIndex) >= clipCount){
+            error("AnimationGraph validation failed: clip node {} has invalid clip index", nodeIndex);
+            return MakeUnexpected(Failure());
+        }
+    }
+    else if(kind == AnimationNodeType::Blend1D || kind == AnimationNodeType::Blend2D){
+        if(cast<usize>(node.paramXIndex) >= parameters.size() || parameters[cast<usize>(node.paramXIndex)].type != cast<u8>(AnimationParameterType::Float)){
+            error("AnimationGraph validation failed: blend node {} requires a float paramX", nodeIndex);
+            return MakeUnexpected(Failure());
+        }
+        if(kind == AnimationNodeType::Blend2D){
+            if(cast<usize>(node.paramYIndex) >= parameters.size() || parameters[cast<usize>(node.paramYIndex)].type != cast<u8>(AnimationParameterType::Float)){
+                error("AnimationGraph validation failed: blend2d node {} requires a float paramY", nodeIndex);
+                return MakeUnexpected(Failure());
+            }
+        }
+        if(node.sampleCount == 0u || cast<usize>(node.sampleOffset) > samples.size() || cast<usize>(node.sampleCount) > samples.size() - cast<usize>(node.sampleOffset)){
+            error("AnimationGraph validation failed: blend node {} has invalid sample range", nodeIndex);
+            return MakeUnexpected(Failure());
+        }
+        for(u32 si = 0u; si < node.sampleCount; ++si){
+            const AnimationGraphBlendSampleBinary sample = samples[cast<usize>(node.sampleOffset + si)];
+            if(!IsFinite(sample.posX) || !IsFinite(sample.posY) || !IsFinite(sample.speed)){
+                error("AnimationGraph validation failed: blend node {} sample {} has non-finite values", nodeIndex, si);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<u32> childH = ValidateAnimationGraphNodeRecursive(cast<usize>(sample.nodeIndex), depth + 1u, parameters, clipCount, nodes, samples, visitState, nodeHeights);
+            if(!childH.has_value())
+                return MakeUnexpected(Failure());
+            if(childH.value() + 1u > maxChildHeight)
+                maxChildHeight = childH.value() + 1u;
+        }
+    }
+    else if(kind == AnimationNodeType::Blend2 || kind == AnimationNodeType::Additive){
+        if(node.paramXIndex != s_AnimationInvalidIndex){
+            if(cast<usize>(node.paramXIndex) >= parameters.size() || parameters[cast<usize>(node.paramXIndex)].type != cast<u8>(AnimationParameterType::Float)){
+                error("AnimationGraph validation failed: node {} paramX must be a float parameter", nodeIndex);
+                return MakeUnexpected(Failure());
+            }
+        }
+        const Expected<u32> hA = ValidateAnimationGraphNodeRecursive(cast<usize>(node.childAIndex), depth + 1u, parameters, clipCount, nodes, samples, visitState, nodeHeights);
+        if(!hA.has_value())
+            return MakeUnexpected(Failure());
+        const Expected<u32> hB = ValidateAnimationGraphNodeRecursive(cast<usize>(node.childBIndex), depth + 1u, parameters, clipCount, nodes, samples, visitState, nodeHeights);
+        if(!hB.has_value())
+            return MakeUnexpected(Failure());
+        maxChildHeight = Max(hA.value(), hB.value()) + 1u;
+    }
+
+    nodeHeights[nodeIndex] = maxChildHeight;
+    visitState[nodeIndex] = 2u;
+    return maxChildHeight;
+}
+
+b8 ValidateAnimationGraphPayload(
+    const Span<AnimationGraphParameterBinary> parameters,
+    const Span<AnimationGraphClipEntryBinary> clips,
+    const Span<AnimationGraphNodeBinary> nodes,
+    const Span<AnimationGraphBlendSampleBinary> samples,
+    const Span<AnimationGraphLayerBinary> layers,
+    const Span<AnimationGraphStateBinary> states,
+    const Span<AnimationGraphTransitionBinary> transitions,
+    const Span<AnimationGraphConditionBinary> conditions
+){
+    HashSet<NameHash> seenParams;
+    seenParams.reserve(parameters.size());
+    for(const AnimationGraphParameterBinary param : parameters){
+        if(
+            Name(param.nameHash) == s_NameNone
+            || param.type >= cast<u8>(AnimationParameterType::kCount)
+            || param.defaultBool > 1u
+            || !IsFinite(param.defaultFloat)
+            || param.reserved[0u] != 0u || param.reserved[1u] != 0u || param.reserved[2u] != 0u
+            || param.reserved1[0u] != 0u || param.reserved1[1u] != 0u || param.reserved1[2u] != 0u
+            || !seenParams.insert(param.nameHash).second
+        ){
+            error("AnimationGraph validation failed: invalid or duplicate parameter");
+            return false;
+        }
+    }
+
+    HashSet<NameHash> seenClips;
+    seenClips.reserve(clips.size());
+    for(const AnimationGraphClipEntryBinary clip : clips){
+        if(Name(clip.clipPathHash) == s_NameNone || !seenClips.insert(clip.clipPathHash).second){
+            error("AnimationGraph validation failed: invalid or duplicate clip entry");
+            return false;
+        }
+    }
+
+    Vector<u8> visitState;
+    visitState.assign(nodes.size(), 0u);
+    Vector<u32> nodeHeights;
+    nodeHeights.assign(nodes.size(), 0u);
+    for(usize i = 0u; i < nodes.size(); ++i){
+        const Expected<u32> height = ValidateAnimationGraphNodeRecursive(i, 0u, parameters, clips.size(), nodes, samples, visitState, nodeHeights);
+        if(!height.has_value())
+            return false;
+    }
+
+    usize stateCursor = 0u;
+    usize transitionCursor = 0u;
+    usize conditionCursor = 0u;
+    HashSet<NameHash> seenLayers;
+    seenLayers.reserve(layers.size());
+    for(const AnimationGraphLayerBinary layer : layers){
+        if(
+            Name(layer.nameHash) == s_NameNone
+            || !seenLayers.insert(layer.nameHash).second
+            || !IsFinite(layer.weight) || layer.weight < 0.0f || layer.weight > 1.0f
+            || layer.blendMode >= cast<u8>(AnimationLayerBlendMode::kCount)
+            || layer.reserved[0u] != 0u || layer.reserved[1u] != 0u || layer.reserved[2u] != 0u
+            || layer.reserved0 != 0u
+        ){
+            error("AnimationGraph validation failed: invalid layer header");
+            return false;
+        }
+        if(layer.stateCount == 0u || cast<usize>(layer.stateOffset) != stateCursor || cast<usize>(layer.stateCount) > states.size() - stateCursor){
+            error("AnimationGraph validation failed: invalid layer state range");
+            return false;
+        }
+        if(layer.entryStateIndex >= layer.stateCount){
+            error("AnimationGraph validation failed: layer entry state out of range");
+            return false;
+        }
+        if(cast<usize>(layer.transitionOffset) != transitionCursor || cast<usize>(layer.transitionCount) > transitions.size() - transitionCursor){
+            error("AnimationGraph validation failed: invalid layer transition range");
+            return false;
+        }
+
+        HashSet<NameHash> seenStates;
+        seenStates.reserve(cast<usize>(layer.stateCount));
+        for(u32 si = 0u; si < layer.stateCount; ++si){
+            const AnimationGraphStateBinary state = states[stateCursor + cast<usize>(si)];
+            if(Name(state.nameHash) == s_NameNone || !seenStates.insert(state.nameHash).second || cast<usize>(state.rootNodeIndex) >= nodes.size() || !IsFinite(state.speed)){
+                error("AnimationGraph validation failed: invalid state in layer '{}'", Name(layer.nameHash).resolvedText());
+                return false;
+            }
+        }
+
+        for(u32 ti = 0u; ti < layer.transitionCount; ++ti){
+            const AnimationGraphTransitionBinary tr = transitions[transitionCursor + cast<usize>(ti)];
+            const b8 validFrom = tr.fromStateIndex == s_AnimationAnyStateIndex || tr.fromStateIndex < layer.stateCount;
+            const b8 validExit = tr.exitTime < 0.0f || (tr.exitTime >= 0.0f && tr.exitTime <= 1.0f);
+            if(
+                !validFrom
+                || tr.toStateIndex >= layer.stateCount
+                || !IsFinite(tr.duration) || tr.duration < 0.0f
+                || !IsFinite(tr.exitTime) || !validExit
+                || tr.curve >= cast<u8>(AnimationTransitionCurve::kCount)
+                || tr.canInterrupt > 1u
+                || tr.reserved[0u] != 0u || tr.reserved[1u] != 0u
+            ){
+                error("AnimationGraph validation failed: invalid transition in layer '{}'", Name(layer.nameHash).resolvedText());
+                return false;
+            }
+            if(cast<usize>(tr.conditionOffset) != conditionCursor || cast<usize>(tr.conditionCount) > conditions.size() - conditionCursor){
+                error("AnimationGraph validation failed: invalid transition condition range");
+                return false;
+            }
+            for(u32 ci = 0u; ci < tr.conditionCount; ++ci){
+                const AnimationGraphConditionBinary cond = conditions[conditionCursor + cast<usize>(ci)];
+                if(
+                    cast<usize>(cond.paramIndex) >= parameters.size()
+                    || !IsAnimationConditionOpValidForParameter(parameters[cast<usize>(cond.paramIndex)].type, cond.op)
+                    || cond.reserved[0u] != 0u || cond.reserved[1u] != 0u || cond.reserved[2u] != 0u
+                    || !IsFinite(cond.floatValue)
+                ){
+                    error("AnimationGraph validation failed: invalid condition in layer '{}'", Name(layer.nameHash).resolvedText());
+                    return false;
+                }
+            }
+            conditionCursor += cast<usize>(tr.conditionCount);
+        }
+
+        stateCursor += cast<usize>(layer.stateCount);
+        transitionCursor += cast<usize>(layer.transitionCount);
+    }
+
+    if(stateCursor != states.size() || transitionCursor != transitions.size() || conditionCursor != conditions.size()){
+        error("AnimationGraph validation failed: trailing unused state/transition/condition data");
+        return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

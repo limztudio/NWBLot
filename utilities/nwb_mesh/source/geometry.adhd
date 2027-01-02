@@ -13,24 +13,29 @@ class SourceMesh{
         this.materials.resize(this.indices.size() / 3u, slot);
     }
 
-    public b8 compact(){
+    public b8 compact(mut Vector<u32> outRemap){
+        outRemap.clear();
         if(this.vertices.empty() || this.indices.empty())
             return true;
-        Vector<u32> remap;
-        remap.resize(this.vertices.size(), u32.max);
+        outRemap.resize(this.vertices.size(), u32.max);
         Vector<f32x4> compacted;
         compacted.reserve(this.vertices.size());
         for(mut u32 index : this.indices){
             if(index >= this.vertices.size())
                 return false;
-            if(remap[index] == u32.max){
-                remap[index] = cast<u32>(compacted.size());
+            if(outRemap[index] == u32.max){
+                outRemap[index] = cast<u32>(compacted.size());
                 compacted.push_back(this.vertices[index]);
             }
-            index = remap[index];
+            index = outRemap[index];
         }
         this.vertices = compacted;
         return true;
+    }
+
+    public b8 compact(){
+        Vector<u32> remap;
+        return this.compact(remap);
     }
 }
 

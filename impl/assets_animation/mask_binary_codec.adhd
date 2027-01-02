@@ -1,0 +1,82 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/mask_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SerializeAnimationMaskBinaryPayload(
+    const f32 defaultJointWeight,
+    const f32 defaultMorphWeight,
+    const Span<AnimationMaskWeightEntry> jointWeights,
+    const Span<AnimationMaskBranchEntry> includeBranches,
+    const Span<AnimationMaskWeightEntry> morphWeights,
+    mut Vector<u8> outBinary
+){
+    outBinary.clear();
+    if(!ValidateAnimationMaskPayload(defaultJointWeight, defaultMorphWeight, jointWeights, includeBranches, morphWeights))
+        return false;
+
+    AnimationMaskHeaderBinary header;
+    header.magic = s_AnimationMaskBinaryMagic;
+    header.defaultJointWeight = defaultJointWeight;
+    header.defaultMorphWeight = defaultMorphWeight;
+    header.reserved0 = 0u;
+    header.jointWeightCount = cast<u64>(jointWeights.size());
+    header.includeBranchCount = cast<u64>(includeBranches.size());
+    header.morphWeightCount = cast<u64>(morphWeights.size());
+
+    AppendPOD(outBinary, header);
+    if(
+        !AppendBinaryVectorPayload(outBinary, jointWeights).has_value()
+        || !AppendBinaryVectorPayload(outBinary, includeBranches).has_value()
+        || !AppendBinaryVectorPayload(outBinary, morphWeights).has_value()
+    ){
+        outBinary.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 DeserializeAnimationMaskBinaryPayload(
+    const Span<u8> binary,
+    mut f32 outDefaultJointWeight,
+    mut f32 outDefaultMorphWeight,
+    mut Vector<AnimationMaskWeightEntry> outJointWeights,
+    mut Vector<AnimationMaskBranchEntry> outIncludeBranches,
+    mut Vector<AnimationMaskWeightEntry> outMorphWeights
+){
+    usize cursor = 0u;
+    const Expected<AnimationMaskHeaderBinary> headerResult = ReadPOD<AnimationMaskHeaderBinary>(binary, cursor);
+    if(!headerResult.has_value()){
+        error("AnimationMask::loadBinary failed: truncated header");
+        return false;
+    }
+    const AnimationMaskHeaderBinary header = headerResult.value();
+    if(header.magic != s_AnimationMaskBinaryMagic || header.reserved0 != 0u){
+        error("AnimationMask::loadBinary failed: invalid header");
+        return false;
+    }
+    if(
+        !ReadBinaryVectorPayload(binary, cast<usize>(header.jointWeightCount), cursor, outJointWeights).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.includeBranchCount), cursor, outIncludeBranches).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.morphWeightCount), cursor, outMorphWeights).has_value()
+    ){
+        error("AnimationMask::loadBinary failed: truncated payload");
+        return false;
+    }
+    if(cursor != binary.size()){
+        error("AnimationMask::loadBinary failed: trailing bytes");
+        return false;
+    }
+    outDefaultJointWeight = header.defaultJointWeight;
+    outDefaultMorphWeight = header.defaultMorphWeight;
+    return ValidateAnimationMaskPayload(outDefaultJointWeight, outDefaultMorphWeight, outJointWeights, outIncludeBranches, outMorphWeights);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

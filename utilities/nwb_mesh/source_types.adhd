@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <utilities/nwb_mesh/types.adhd>
+#include <utilities/nwb_mesh/animation_types.adhd>
 
 #include <3rd_parties/ufbx/adhd/ufbx.adhd>
 
@@ -30,6 +30,7 @@ class SourceMeshStreams{
     public Vector<MeshSkinInfluence> skin;
     public Vector<SourceVertexRef> vertexRefs;
     public Vector<u32> indices;
+    public Vector<SourceMeshMorphTarget> morphTargets;
 }
 
 class MeshBuildResult{
@@ -62,6 +63,7 @@ class ImportOptions{
     public b8 forceOverwrite = false;
     public b8 acceptDefaults = false;
     public b8 listMeshes = false;
+    public AnimationImportOptions animation;
 }
 
 class MeshInstance{

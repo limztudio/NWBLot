@@ -1,0 +1,290 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_asset.adhd>
+#include <impl/assets_animation/mask_asset.adhd>
+#include <impl/assets_skeleton/asset.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AnimationSkeletonBindPose{
+    public Vector<Name> jointNames;
+    public Vector<u32> parentIndices;
+    public Vector<f32x4u> translations;
+    public Vector<f32x4u> rotations;
+    public Vector<f32x4u> scales;
+    public HashMap<NameHash, u32> jointIndexByName;
+
+    public void clear(){
+        this.jointNames.clear();
+        this.parentIndices.clear();
+        this.translations.clear();
+        this.rotations.clear();
+        this.scales.clear();
+        this.jointIndexByName.clear();
+    }
+
+    public usize jointCount()const{
+        return this.parentIndices.size();
+    }
+
+    public b8 buildFromPose(const SkeletonPoseComponent pose, const Optional<const Skeleton> skeletonAsset){
+        this.clear();
+        const usize count = pose.localJoints.size();
+        if(count == 0u || pose.parentJoints.size() != count)
+            return false;
+        this.jointNames.resize(count, s_NameNone);
+        this.parentIndices = pose.parentJoints;
+        this.translations.resize(count);
+        this.rotations.resize(count);
+        this.scales.resize(count);
+        this.jointIndexByName.reserve(count);
+
+        if(skeletonAsset.has_value()){
+            for(const auto jointLookup : skeletonAsset.value().jointIndices()){
+                const usize jointIndex = cast<usize>(jointLookup.second);
+                if(jointIndex < count){
+                    this.jointNames[jointIndex] = jointLookup.first;
+                    if(jointLookup.first != s_NameNone)
+                        this.jointIndexByName.emplace(jointLookup.first.hash(), jointLookup.second);
+                }
+            }
+        }
+
+        for(usize i = 0u; i < count; ++i){
+            const MatrixSingle mat = MatrixSingle(pose.localJoints[i]);
+            VectorSingle scale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+            VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+            VectorSingle trans = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+            MatrixSingle decomp = MatrixIdentity();
+            if(MatrixDecompose(mat, decomp)){
+                scale = decomp[0u];
+                rot = decomp[1u];
+                trans = decomp[2u];
+            }
+            else{
+                trans = VectorSingle(mat[0u].w, mat[1u].w, mat[2u].w, 0.0f);
+            }
+            const VectorSingle normRot = QuaternionNormalize(rot);
+            this.translations[i] = f32x4u(trans.x, trans.y, trans.z, 0.0f);
+            this.rotations[i] = f32x4u(normRot.x, normRot.y, normRot.z, normRot.w);
+            this.scales[i] = f32x4u(scale.x, scale.y, scale.z, 1.0f);
+        }
+        return true;
+    }
+
+    public b8 buildFromSkeleton(const Skeleton skeletonAsset){
+        this.clear();
+        const Span<SkeletonJoint> joints = skeletonAsset.joints();
+        const usize count = joints.size();
+        if(count == 0u)
+            return false;
+        this.jointNames.resize(count, s_NameNone);
+        this.parentIndices.resize(count, s_SkeletonInvalidJointIndex);
+        this.translations.resize(count);
+        this.rotations.resize(count);
+        this.scales.resize(count);
+        this.jointIndexByName.reserve(count);
+
+        for(const auto jointLookup : skeletonAsset.jointIndices()){
+            const usize jointIndex = cast<usize>(jointLookup.second);
+            if(jointIndex < count){
+                this.jointNames[jointIndex] = jointLookup.first;
+                if(jointLookup.first != s_NameNone)
+                    this.jointIndexByName.emplace(jointLookup.first.hash(), jointLookup.second);
+            }
+        }
+
+        for(usize i = 0u; i < count; ++i){
+            this.parentIndices[i] = joints[i].parentIndex;
+            const MatrixSingle mat = MatrixSingle(joints[i].localBindPose);
+            VectorSingle scale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+            VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+            VectorSingle trans = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+            MatrixSingle decomp = MatrixIdentity();
+            if(MatrixDecompose(mat, decomp)){
+                scale = decomp[0u];
+                rot = decomp[1u];
+                trans = decomp[2u];
+            }
+            else{
+                trans = VectorSingle(mat[0u].w, mat[1u].w, mat[2u].w, 0.0f);
+            }
+            const VectorSingle normRot = QuaternionNormalize(rot);
+            this.translations[i] = f32x4u(trans.x, trans.y, trans.z, 0.0f);
+            this.rotations[i] = f32x4u(normRot.x, normRot.y, normRot.z, normRot.w);
+            this.scales[i] = f32x4u(scale.x, scale.y, scale.z, 1.0f);
+        }
+        return true;
+    }
+
+    public u32 findJointIndex(const NameHash nameHash)const{
+        const auto found = this.jointIndexByName.find(nameHash);
+        if(found == this.jointIndexByName.end())
+            return s_SkeletonInvalidJointIndex;
+        return found.value();
+    }
+}
+
+class AnimationLocalPose{
+    public Vector<f32x4u> translations;
+    public Vector<f32x4u> rotations;
+    public Vector<f32x4u> scales;
+    public Vector<f32> morphWeights;
+    public f32x3u rootMotionTranslation;
+    public f32x4u rootMotionRotation = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+    public b8 hasRootMotion = false;
+    public b8 isAdditive = false;
+
+    public void resize(const usize jointCount, const usize morphCount){
+        if(this.translations.size() != jointCount)
+            this.translations.resize(jointCount);
+        if(this.rotations.size() != jointCount)
+            this.rotations.resize(jointCount);
+        if(this.scales.size() != jointCount)
+            this.scales.resize(jointCount);
+        if(this.morphWeights.size() != morphCount)
+            this.morphWeights.resize(morphCount);
+    }
+
+    public void resetToBindPose(const AnimationSkeletonBindPose bindPose, const usize morphCount){
+        const usize jointCount = bindPose.jointCount();
+        this.resize(jointCount, morphCount);
+        for(usize i = 0u; i < jointCount; ++i){
+            this.translations[i] = bindPose.translations[i];
+            this.rotations[i] = bindPose.rotations[i];
+            this.scales[i] = bindPose.scales[i];
+        }
+        for(usize m = 0u; m < morphCount; ++m)
+            this.morphWeights[m] = 0.0f;
+        this.rootMotionTranslation = f32x3u(0.0f, 0.0f, 0.0f);
+        this.rootMotionRotation = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+        this.hasRootMotion = false;
+        this.isAdditive = false;
+    }
+
+    public void resetToAdditiveIdentity(const usize jointCount, const usize morphCount){
+        this.resize(jointCount, morphCount);
+        for(usize i = 0u; i < jointCount; ++i){
+            this.translations[i] = f32x4u(0.0f, 0.0f, 0.0f, 0.0f);
+            this.rotations[i] = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+            this.scales[i] = f32x4u(1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        for(usize m = 0u; m < morphCount; ++m)
+            this.morphWeights[m] = 0.0f;
+        this.rootMotionTranslation = f32x3u(0.0f, 0.0f, 0.0f);
+        this.rootMotionRotation = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+        this.hasRootMotion = false;
+        this.isAdditive = true;
+    }
+}
+
+class AnimationResolvedMask{
+    public Vector<f32> jointWeights;
+    public HashMap<NameHash, f32> morphWeights;
+    public Vector<f32> morphWeightsIndexed;
+    public f32 defaultMorphWeight = 1.0f;
+
+    public void buildFromMask(const AnimationSkeletonBindPose bindPose, const AnimationMask mask, const Span<Name> morphTargetNames){
+        const usize jointCount = bindPose.jointCount();
+        this.jointWeights.assign(jointCount, mask.defaultJointWeight());
+        this.defaultMorphWeight = mask.defaultMorphWeight();
+        this.morphWeights.clear();
+        for(const AnimationMaskWeightEntry entry : mask.morphWeights())
+            this.morphWeights.insert_or_assign(entry.nameHash, entry.weight);
+
+        Vector<u8> branchActive;
+        branchActive.assign(jointCount, 0u);
+        Vector<f32> branchWeight;
+        branchWeight.assign(jointCount, mask.defaultJointWeight());
+
+        HashMap<NameHash, f32> branchRoots;
+        for(const AnimationMaskBranchEntry entry : mask.includeBranches())
+            branchRoots.insert_or_assign(entry.rootJointNameHash, entry.weight);
+
+        for(usize i = 0u; i < jointCount; ++i){
+            const NameHash nameHash = bindPose.jointNames[i].hash();
+            const auto rootIt = branchRoots.find(nameHash);
+            if(rootIt != branchRoots.end()){
+                branchActive[i] = 1u;
+                branchWeight[i] = rootIt.value();
+                this.jointWeights[i] = rootIt.value();
+            }
+            else{
+                const u32 parent = bindPose.parentIndices[i];
+                if(parent != s_SkeletonInvalidJointIndex && cast<usize>(parent) < i && branchActive[cast<usize>(parent)] != 0u){
+                    branchActive[i] = 1u;
+                    branchWeight[i] = branchWeight[cast<usize>(parent)];
+                    this.jointWeights[i] = branchWeight[i];
+                }
+            }
+        }
+
+        for(const AnimationMaskWeightEntry entry : mask.jointWeights()){
+            const u32 jointIdx = bindPose.findJointIndex(entry.nameHash);
+            if(jointIdx != s_SkeletonInvalidJointIndex && cast<usize>(jointIdx) < jointCount)
+                this.jointWeights[cast<usize>(jointIdx)] = entry.weight;
+        }
+
+        this.morphWeightsIndexed.assign(morphTargetNames.size(), this.defaultMorphWeight);
+        for(usize m = 0u; m < morphTargetNames.size(); ++m){
+            const auto found = this.morphWeights.find(morphTargetNames[m].hash());
+            if(found != this.morphWeights.end())
+                this.morphWeightsIndexed[m] = found.value();
+        }
+    }
+
+    public f32 jointWeight(const usize jointIndex)const{
+        if(jointIndex < this.jointWeights.size())
+            return this.jointWeights[jointIndex];
+        return 1.0f;
+    }
+
+    public f32 morphWeight(const usize morphIndex)const{
+        if(morphIndex < this.morphWeightsIndexed.size())
+            return this.morphWeightsIndexed[morphIndex];
+        return this.defaultMorphWeight;
+    }
+}
+
+class AnimationClipBinding{
+    public Vector<u32> jointTrackToJoint;
+    public Vector<u32> morphTrackToMorph;
+    public u32 rootMotionJointIndex = s_SkeletonInvalidJointIndex;
+    public u32 rootMotionTrackIndex = s_SkeletonInvalidJointIndex;
+
+    public void build(const AnimationClip clip, const AnimationSkeletonBindPose bindPose, const HashMap<NameHash, u32> morphIndexByName){
+        const Span<AnimationJointTrack> jointTracks = clip.jointTracks();
+        this.jointTrackToJoint.assign(jointTracks.size(), s_SkeletonInvalidJointIndex);
+        this.rootMotionJointIndex = s_SkeletonInvalidJointIndex;
+        this.rootMotionTrackIndex = s_SkeletonInvalidJointIndex;
+
+        const NameHash rmHash = clip.rootMotionJoint().hash();
+        const b8 hasRootMotion = clip.rootMotionMode() != AnimationRootMotionMode::None && clip.rootMotionJoint() != s_NameNone;
+        if(hasRootMotion)
+            this.rootMotionJointIndex = bindPose.findJointIndex(rmHash);
+
+        for(usize i = 0u; i < jointTracks.size(); ++i){
+            const NameHash trackHash = jointTracks[i].jointNameHash;
+            this.jointTrackToJoint[i] = bindPose.findJointIndex(trackHash);
+            if(hasRootMotion && trackHash == rmHash)
+                this.rootMotionTrackIndex = cast<u32>(i);
+        }
+
+        const Span<AnimationMorphTrack> morphTracks = clip.morphTracks();
+        this.morphTrackToMorph.assign(morphTracks.size(), s_SkeletonInvalidJointIndex);
+        for(usize i = 0u; i < morphTracks.size(); ++i){
+            const auto found = morphIndexByName.find(morphTracks[i].targetNameHash);
+            if(found != morphIndexByName.end())
+                this.morphTrackToMorph[i] = found.value();
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

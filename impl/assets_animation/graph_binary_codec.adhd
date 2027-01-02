@@ -1,0 +1,99 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/graph_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SerializeAnimationGraphBinaryPayload(
+    const Span<AnimationGraphParameterBinary> parameters,
+    const Span<AnimationGraphClipEntryBinary> clips,
+    const Span<AnimationGraphNodeBinary> nodes,
+    const Span<AnimationGraphBlendSampleBinary> blendSamples,
+    const Span<AnimationGraphLayerBinary> layers,
+    const Span<AnimationGraphStateBinary> states,
+    const Span<AnimationGraphTransitionBinary> transitions,
+    const Span<AnimationGraphConditionBinary> conditions,
+    mut Vector<u8> outBinary
+){
+    outBinary.clear();
+    if(!ValidateAnimationGraphPayload(parameters, clips, nodes, blendSamples, layers, states, transitions, conditions))
+        return false;
+
+    AnimationGraphHeaderBinary header;
+    header.magic = s_AnimationGraphBinaryMagic;
+    header.reserved0 = 0u;
+    header.parameterCount = cast<u64>(parameters.size());
+    header.clipCount = cast<u64>(clips.size());
+    header.nodeCount = cast<u64>(nodes.size());
+    header.blendSampleCount = cast<u64>(blendSamples.size());
+    header.layerCount = cast<u64>(layers.size());
+    header.stateCount = cast<u64>(states.size());
+    header.transitionCount = cast<u64>(transitions.size());
+    header.conditionCount = cast<u64>(conditions.size());
+
+    AppendPOD(outBinary, header);
+    if(
+        !AppendBinaryVectorPayload(outBinary, parameters).has_value()
+        || !AppendBinaryVectorPayload(outBinary, clips).has_value()
+        || !AppendBinaryVectorPayload(outBinary, nodes).has_value()
+        || !AppendBinaryVectorPayload(outBinary, blendSamples).has_value()
+        || !AppendBinaryVectorPayload(outBinary, layers).has_value()
+        || !AppendBinaryVectorPayload(outBinary, states).has_value()
+        || !AppendBinaryVectorPayload(outBinary, transitions).has_value()
+        || !AppendBinaryVectorPayload(outBinary, conditions).has_value()
+    ){
+        outBinary.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 DeserializeAnimationGraphBinaryPayload(
+    const Span<u8> binary,
+    mut Vector<AnimationGraphParameterBinary> outParameters,
+    mut Vector<AnimationGraphClipEntryBinary> outClips,
+    mut Vector<AnimationGraphNodeBinary> outNodes,
+    mut Vector<AnimationGraphBlendSampleBinary> outBlendSamples,
+    mut Vector<AnimationGraphLayerBinary> outLayers,
+    mut Vector<AnimationGraphStateBinary> outStates,
+    mut Vector<AnimationGraphTransitionBinary> outTransitions,
+    mut Vector<AnimationGraphConditionBinary> outConditions
+){
+    usize cursor = 0u;
+    const Expected<AnimationGraphHeaderBinary> headerResult = ReadPOD<AnimationGraphHeaderBinary>(binary, cursor);
+    if(!headerResult.has_value()){
+        error("AnimationGraph::loadBinary failed: truncated header");
+        return false;
+    }
+    const AnimationGraphHeaderBinary header = headerResult.value();
+    if(header.magic != s_AnimationGraphBinaryMagic || header.reserved0 != 0u){
+        error("AnimationGraph::loadBinary failed: invalid header");
+        return false;
+    }
+    if(
+        !ReadBinaryVectorPayload(binary, cast<usize>(header.parameterCount), cursor, outParameters).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.clipCount), cursor, outClips).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.nodeCount), cursor, outNodes).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.blendSampleCount), cursor, outBlendSamples).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.layerCount), cursor, outLayers).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.stateCount), cursor, outStates).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.transitionCount), cursor, outTransitions).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.conditionCount), cursor, outConditions).has_value()
+    ){
+        error("AnimationGraph::loadBinary failed: truncated payload");
+        return false;
+    }
+    if(cursor != binary.size()){
+        error("AnimationGraph::loadBinary failed: trailing bytes");
+        return false;
+    }
+    return ValidateAnimationGraphPayload(outParameters, outClips, outNodes, outBlendSamples, outLayers, outStates, outTransitions, outConditions);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

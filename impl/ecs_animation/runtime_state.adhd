@@ -1,0 +1,416 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/graph_asset.adhd>
+#include <impl/ecs_animation/components.adhd>
+#include <impl/ecs_animation/pose_eval.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class AnimatorLayerRuntime{
+    public f32 weightOverride = -1.0f;
+    public AnimationLayerBlendMode blendModeOverride = AnimationLayerBlendMode::Override;
+    public b8 hasBlendModeOverride = false;
+    public AssetRef<AnimationMask> maskOverride;
+    public b8 hasMaskOverride = false;
+    public u32 currentStateIndex = 0u;
+    public f64 currentTime = 0.0;
+    public f64 prevTime = 0.0;
+    public f32 currentPhase = 0.0f;
+    public f32 currentPhaseWrapCycles = 0.0f;
+    public f32 lastStateDuration = 0.0f;
+    public b8 currentJustStarted = true;
+    public b8 currentWrapped = false;
+    public b8 transitioning = false;
+    public u32 fromStateIndex = 0u;
+    public f64 fromTime = 0.0;
+    public f64 fromPrevTime = 0.0;
+    public f32 fromPhase = 0.0f;
+    public f32 fromPrevPhase = 0.0f;
+    public f32 fromPhaseWrapCycles = 0.0f;
+    public b8 fromWrapped = false;
+    public f32 transitionElapsed = 0.0f;
+    public f32 transitionDuration = 0.0f;
+    public AnimationTransitionCurve transitionCurve = AnimationTransitionCurve::SmoothStep;
+    public b8 transitionCanInterrupt = true;
+    public AnimationResolvedMask resolvedMask;
+    public b8 hasResolvedMask = false;
+    public Name cachedMaskPath = s_NameNone;
+}
+
+class AnimatorRuntimeState{
+    public EntityID entity = s_InvalidEntityId;
+    public EntityID targetSkeletonEntity = s_InvalidEntityId;
+    public Name loadedGraphPath = s_NameNone;
+    public Name loadedClipPath = s_NameNone;
+    public AnimationSkeletonBindPose bindPose;
+    public b8 hasBindPose = false;
+    public Vector<Name> morphTargetNames;
+    public HashMap<NameHash, u32> morphIndexByName;
+    public HashMap<NameHash, AnimationClipBinding> clipBindings;
+    public Vector<f32> floatParams;
+    public Vector<i32> intParams;
+    public Vector<u8> boolParams;
+    public Vector<u8> triggerParams;
+    public HashMap<NameHash, u32> paramIndexByName;
+    public HashMap<NameHash, f32> pendingFloats;
+    public HashMap<NameHash, i32> pendingInts;
+    public HashMap<NameHash, u8> pendingBools;
+    public HashMap<NameHash, u8> pendingTriggers;
+    public Vector<AnimatorLayerRuntime> layers;
+    public b8 paused = false;
+    public b8 hasClipOverride = false;
+    public AssetRef<AnimationClip> overrideClip;
+    public f32 overrideSpeed = 1.0f;
+    public b8 overrideLooping = true;
+    public f32 clipTime = 0.0f;
+    public f32 clipPrevTime = 0.0f;
+    public b8 clipJustStarted = true;
+    public b8 clipWrapped = false;
+    public AnimationRootMotionDelta pendingRootMotion;
+    public b8 hasPendingRootMotion = false;
+    public b8 hasLastRootMotion = false;
+    public AnimationLocalPose scratchBasePose;
+    public AnimationLocalPose scratchLayerPose;
+    public AnimationLocalPose scratchFromPose;
+    public AnimationLocalPose scratchTempPose;
+    public Vector<AnimationEventMessage> pendingEvents;
+    public Vector<u32> consumedTriggers;
+    public f32 readbackNormalizedTime = 0.0f;
+    public Name readbackActiveStateName = s_NameNone;
+    public b8 readbackTransitioning = false;
+    public b8 readbackHasRootMotionDelta = false;
+    public b8 frameActive = false;
+    public f32 frameSpeed = 1.0f;
+    public b8 framePlaying = true;
+    public b8 frameHasValidSkeleton = false;
+    public b8 frameEvaluated = false;
+
+    public void initializeParametersFromGraph(const AnimationGraph graph){
+        const Span<AnimationGraphParameterBinary> params = graph.parameters();
+        const usize count = params.size();
+        this.floatParams.assign(count, 0.0f);
+        this.intParams.assign(count, 0);
+        this.boolParams.assign(count, 0u);
+        this.triggerParams.assign(count, 0u);
+        this.paramIndexByName.clear();
+        this.paramIndexByName.reserve(count);
+        for(usize i = 0u; i < count; ++i){
+            const AnimationGraphParameterBinary p = params[i];
+            this.floatParams[i] = p.defaultFloat;
+            this.intParams[i] = p.defaultInt;
+            this.boolParams[i] = p.defaultBool;
+            this.triggerParams[i] = 0u;
+            this.paramIndexByName.emplace(p.nameHash, cast<u32>(i));
+            const auto pendingF = this.pendingFloats.find(p.nameHash);
+            if(pendingF != this.pendingFloats.end())
+                this.floatParams[i] = pendingF.value();
+            const auto pendingI = this.pendingInts.find(p.nameHash);
+            if(pendingI != this.pendingInts.end())
+                this.intParams[i] = pendingI.value();
+            const auto pendingB = this.pendingBools.find(p.nameHash);
+            if(pendingB != this.pendingBools.end())
+                this.boolParams[i] = pendingB.value();
+            const auto pendingT = this.pendingTriggers.find(p.nameHash);
+            if(pendingT != this.pendingTriggers.end())
+                this.triggerParams[i] = pendingT.value();
+        }
+        this.pendingFloats.clear();
+        this.pendingInts.clear();
+        this.pendingBools.clear();
+        this.pendingTriggers.clear();
+    }
+
+    public void initializeLayersFromGraph(const AnimationGraph graph){
+        const Span<AnimationGraphLayerBinary> graphLayers = graph.layers();
+        this.layers.clear();
+        this.layers.resize(graphLayers.size());
+        for(usize i = 0u; i < graphLayers.size(); ++i){
+            this.layers[i].currentStateIndex = graphLayers[i].entryStateIndex;
+            this.layers[i].currentJustStarted = true;
+        }
+    }
+
+    public f32 getFloatParam(const u32 index)const{
+        if(cast<usize>(index) < this.floatParams.size())
+            return this.floatParams[cast<usize>(index)];
+        return 0.0f;
+    }
+
+    public b8 evaluateCondition(const AnimationGraph graph, const AnimationGraphConditionBinary cond, mut Vector<u32> outTriggered)const{
+        const usize idx = cast<usize>(cond.paramIndex);
+        if(idx >= graph.parameters().size())
+            return false;
+        const AnimationParameterType pType = cast<AnimationParameterType>(graph.parameters()[idx].type);
+        const AnimationConditionOp op = cast<AnimationConditionOp>(cond.op);
+        if(pType == AnimationParameterType::Trigger){
+            if(this.triggerParams[idx] != 0u){
+                outTriggered.push_back(cond.paramIndex);
+                return true;
+            }
+            return false;
+        }
+        if(pType == AnimationParameterType::Bool){
+            const b8 val = this.boolParams[idx] != 0u;
+            const b8 rhs = cond.intValue != 0;
+            if(op == AnimationConditionOp::IsTrue)
+                return val;
+            if(op == AnimationConditionOp::IsFalse)
+                return !val;
+            if(op == AnimationConditionOp::Equals)
+                return val == rhs;
+            if(op == AnimationConditionOp::NotEquals)
+                return val != rhs;
+            return false;
+        }
+        if(pType == AnimationParameterType::Float){
+            const f32 val = this.floatParams[idx];
+            if(op == AnimationConditionOp::Greater)
+                return val > cond.floatValue;
+            if(op == AnimationConditionOp::GreaterOrEqual)
+                return val >= cond.floatValue;
+            if(op == AnimationConditionOp::Less)
+                return val < cond.floatValue;
+            if(op == AnimationConditionOp::LessOrEqual)
+                return val <= cond.floatValue;
+            return false;
+        }
+        if(pType == AnimationParameterType::Int){
+            const i32 val = this.intParams[idx];
+            if(op == AnimationConditionOp::Equals)
+                return val == cond.intValue;
+            if(op == AnimationConditionOp::NotEquals)
+                return val != cond.intValue;
+            if(op == AnimationConditionOp::Greater)
+                return val > cond.intValue;
+            if(op == AnimationConditionOp::GreaterOrEqual)
+                return val >= cond.intValue;
+            if(op == AnimationConditionOp::Less)
+                return val < cond.intValue;
+            if(op == AnimationConditionOp::LessOrEqual)
+                return val <= cond.intValue;
+            return false;
+        }
+        return false;
+    }
+}
+
+b8 ComputeAnimationNodeTiming(
+    const AnimationGraph graph,
+    const u32 nodeIndex,
+    const u32 depth,
+    const AnimatorRuntimeState runtime,
+    const HashMap<Name, UniquePtr<AnimationClip>> loadedClips,
+    mut f32 outDuration,
+    mut b8 outLooping
+){
+    outDuration = 0.0f;
+    outLooping = false;
+    if(depth > s_AnimationMaxBlendTreeDepth || cast<usize>(nodeIndex) >= graph.nodes().size())
+        return false;
+    const AnimationGraphNodeBinary node = graph.nodes()[cast<usize>(nodeIndex)];
+    const AnimationNodeType kind = cast<AnimationNodeType>(node.type);
+    if(kind == AnimationNodeType::Clip){
+        const f32 speedMag = Abs(node.speed);
+        if(speedMag <= s_AnimationWeightEpsilon)
+            return false;
+        const Name clipPath(graph.clips()[cast<usize>(node.clipIndex)].clipPathHash);
+        const auto found = loadedClips.find(clipPath);
+        if(found == loadedClips.end())
+            return false;
+        const AnimationClip clip = found.value().deref();
+        outDuration = clip.duration() / speedMag;
+        outLooping = clip.looping();
+        return true;
+    }
+    if(kind == AnimationNodeType::Blend1D || kind == AnimationNodeType::Blend2D){
+        const Span<AnimationGraphBlendSampleBinary> allSamples = graph.blendSamples();
+        const Span<AnimationGraphBlendSampleBinary> samples = allSamples.subspan(cast<usize>(node.sampleOffset), cast<usize>(node.sampleCount));
+        Vector<f32> weights;
+        const f32 px = runtime.getFloatParam(node.paramXIndex);
+        if(kind == AnimationNodeType::Blend1D)
+            ComputeBlend1DWeights(samples, px, weights);
+        else
+            ComputeBlend2DWeights(samples, px, runtime.getFloatParam(node.paramYIndex), weights);
+        f32 weightedDuration = 0.0f;
+        f32 weightSum = 0.0f;
+        b8 anyLooping = false;
+        for(usize i = 0u; i < samples.size(); ++i){
+            if(weights[i] <= s_AnimationWeightEpsilon)
+                continue;
+            f32 sampleSpeedMag = 1.0f;
+            if(node.syncPhase == 0u){
+                sampleSpeedMag = Abs(samples[i].speed);
+                if(sampleSpeedMag <= s_AnimationWeightEpsilon)
+                    continue;
+            }
+            f32 subDur = 0.0f;
+            b8 subLoop = false;
+            if(ComputeAnimationNodeTiming(graph, samples[i].nodeIndex, depth + 1u, runtime, loadedClips, subDur, subLoop)){
+                if(node.syncPhase == 0u)
+                    subDur = subDur / sampleSpeedMag;
+                weightedDuration += subDur * weights[i];
+                weightSum += weights[i];
+                if(subLoop)
+                    anyLooping = true;
+            }
+        }
+        if(weightSum > s_AnimationWeightEpsilon)
+            outDuration = weightedDuration / weightSum;
+        outLooping = anyLooping;
+        return weightSum > 0.0f;
+    }
+    if(kind == AnimationNodeType::Blend2 || kind == AnimationNodeType::Additive){
+        const f32 speedMag = Abs(node.speed);
+        if(speedMag <= s_AnimationWeightEpsilon)
+            return false;
+        if(!ComputeAnimationNodeTiming(graph, node.childAIndex, depth + 1u, runtime, loadedClips, outDuration, outLooping))
+            return false;
+        outDuration = outDuration / speedMag;
+        return true;
+    }
+    return false;
+}
+
+void EvaluateAnimationGraphNodePose(
+    const AnimationGraph graph,
+    const u32 nodeIndex,
+    const u32 depth,
+    const f64 time,
+    const f64 prevTime,
+    const f32 normalizedPhase,
+    const f32 prevPhase,
+    const b8 forward,
+    const f32 phaseWrapCycles,
+    const b8 startedAtZero,
+    const AnimatorRuntimeState runtime,
+    const HashMap<Name, UniquePtr<AnimationClip>> loadedClips,
+    mut AnimationLocalPose outPose,
+    mut Vector<AnimationEventMessage> outEvents
+){
+    const usize morphCount = runtime.morphTargetNames.size();
+    if(depth > s_AnimationMaxBlendTreeDepth || cast<usize>(nodeIndex) >= graph.nodes().size()){
+        outPose.resetToBindPose(runtime.bindPose, morphCount);
+        return;
+    }
+    const AnimationGraphNodeBinary node = graph.nodes()[cast<usize>(nodeIndex)];
+    const AnimationNodeType kind = cast<AnimationNodeType>(node.type);
+    if(kind == AnimationNodeType::BindPose){
+        outPose.resetToBindPose(runtime.bindPose, morphCount);
+        return;
+    }
+    if(kind == AnimationNodeType::Clip){
+        const Name clipPath(graph.clips()[cast<usize>(node.clipIndex)].clipPathHash);
+        const auto clipIt = loadedClips.find(clipPath);
+        const auto bindIt = runtime.clipBindings.find(clipPath.hash());
+        if(clipIt == loadedClips.end() || bindIt == runtime.clipBindings.end()){
+            outPose.resetToBindPose(runtime.bindPose, morphCount);
+            return;
+        }
+        const AnimationClip clip = clipIt.value().deref();
+        const AnimationClipBinding binding = bindIt.value();
+        if(Abs(node.speed) <= s_AnimationWeightEpsilon){
+            SampleAnimationClipPose(clip, binding, runtime.bindPose, morphCount, 0.0f, outPose);
+            if(startedAtZero)
+                CollectAnimationEventsInInterval(clip, 0.0f, 0.0f, true, false, true, runtime.entity, outEvents);
+            return;
+        }
+        const f32 dur = clip.duration();
+        const f64 speed64 = cast<f64>(node.speed);
+        const f64 currScaled = time * speed64;
+        const f64 prevScaled = prevTime * speed64;
+        f64 currCycle = 0.0;
+        f64 prevCycle = 0.0;
+        const f32 sampleT = WrapOrClampAnimationTime64(currScaled, dur, clip.looping(), currCycle);
+        const f32 prevSampleT = WrapOrClampAnimationTime64(prevScaled, dur, clip.looping(), prevCycle);
+        const b8 clipForward = forward == (node.speed >= 0.0f);
+        b8 clipWrapped = false;
+        if(clip.looping() && dur > s_AnimationWeightEpsilon)
+            clipWrapped = currCycle != prevCycle;
+        SampleAnimationClipPose(clip, binding, runtime.bindPose, morphCount, sampleT, outPose);
+        if(clip.rootMotionMode() != AnimationRootMotionMode::None && Abs(currScaled - prevScaled) > cast<f64>(s_AnimationWeightEpsilon))
+            ExtractClipRootMotionDelta(clip, binding, runtime.bindPose, prevSampleT, sampleT, clipForward, clipWrapped, outPose);
+        CollectAnimationEventsInInterval(clip, prevSampleT, sampleT, clipForward, clipWrapped, startedAtZero, runtime.entity, outEvents);
+        return;
+    }
+    if(kind == AnimationNodeType::Blend1D || kind == AnimationNodeType::Blend2D){
+        const Span<AnimationGraphBlendSampleBinary> allSamples = graph.blendSamples();
+        const Span<AnimationGraphBlendSampleBinary> samples = allSamples.subspan(cast<usize>(node.sampleOffset), cast<usize>(node.sampleCount));
+        Vector<f32> weights;
+        const f32 px = runtime.getFloatParam(node.paramXIndex);
+        if(kind == AnimationNodeType::Blend1D)
+            ComputeBlend1DWeights(samples, px, weights);
+        else
+            ComputeBlend2DWeights(samples, px, runtime.getFloatParam(node.paramYIndex), weights);
+
+        b8 hasAccum = false;
+        f32 accumWeight = 0.0f;
+        AnimationLocalPose samplePose;
+        AnimationLocalPose blendedPose;
+        for(usize i = 0u; i < samples.size(); ++i){
+            const f32 w = weights[i];
+            if(w <= s_AnimationWeightEpsilon)
+                continue;
+            f32 subDur = 0.0f;
+            b8 subLoop = false;
+            const b8 hasDur = ComputeAnimationNodeTiming(graph, samples[i].nodeIndex, depth + 1u, runtime, loadedClips, subDur, subLoop);
+            if(node.syncPhase != 0u && hasDur && subDur > s_AnimationWeightEpsilon){
+                const f64 unwrappedPhase = cast<f64>(normalizedPhase) + cast<f64>(phaseWrapCycles);
+                const f64 samplePrevTime = cast<f64>(prevPhase) * cast<f64>(subDur);
+                const f64 sampleTime = unwrappedPhase * cast<f64>(subDur);
+                EvaluateAnimationGraphNodePose(graph, samples[i].nodeIndex, depth + 1u, sampleTime, samplePrevTime, normalizedPhase, prevPhase, forward, phaseWrapCycles, startedAtZero, runtime, loadedClips, samplePose, outEvents);
+            }
+            else if(Abs(samples[i].speed) <= s_AnimationWeightEpsilon){
+                EvaluateAnimationGraphNodePose(graph, samples[i].nodeIndex, depth + 1u, 0.0, 0.0, 0.0f, 0.0f, true, 0.0f, startedAtZero, runtime, loadedClips, samplePose, outEvents);
+            }
+            else{
+                EvaluateAnimationGraphNodePose(graph, samples[i].nodeIndex, depth + 1u, time * cast<f64>(samples[i].speed), prevTime * cast<f64>(samples[i].speed), normalizedPhase, prevPhase, forward == (samples[i].speed >= 0.0f), phaseWrapCycles, startedAtZero, runtime, loadedClips, samplePose, outEvents);
+            }
+            if(!hasAccum){
+                outPose = samplePose;
+                accumWeight = w;
+                hasAccum = true;
+            }
+            else{
+                const f32 normW = w / (accumWeight + w);
+                BlendPosesOverride(outPose, samplePose, normW, Optional<const AnimationResolvedMask>(), blendedPose);
+                outPose = blendedPose;
+                accumWeight += w;
+            }
+        }
+        if(!hasAccum)
+            outPose.resetToBindPose(runtime.bindPose, morphCount);
+        return;
+    }
+    if(kind == AnimationNodeType::Blend2 || kind == AnimationNodeType::Additive){
+        f32 w = node.blendWeight;
+        if(node.paramXIndex != s_AnimationInvalidIndex)
+            w = runtime.getFloatParam(node.paramXIndex);
+        w = Clamp(w, 0.0f, 1.0f);
+        AnimationLocalPose poseA;
+        AnimationLocalPose poseB;
+        if(Abs(node.speed) <= s_AnimationWeightEpsilon){
+            EvaluateAnimationGraphNodePose(graph, node.childAIndex, depth + 1u, 0.0, 0.0, 0.0f, 0.0f, true, 0.0f, startedAtZero, runtime, loadedClips, poseA, outEvents);
+            EvaluateAnimationGraphNodePose(graph, node.childBIndex, depth + 1u, 0.0, 0.0, 0.0f, 0.0f, true, 0.0f, startedAtZero, runtime, loadedClips, poseB, outEvents);
+        }
+        else{
+            const f64 speed64 = cast<f64>(node.speed);
+            const b8 childForward = forward == (node.speed >= 0.0f);
+            EvaluateAnimationGraphNodePose(graph, node.childAIndex, depth + 1u, time * speed64, prevTime * speed64, normalizedPhase, prevPhase, childForward, phaseWrapCycles, startedAtZero, runtime, loadedClips, poseA, outEvents);
+            EvaluateAnimationGraphNodePose(graph, node.childBIndex, depth + 1u, time * speed64, prevTime * speed64, normalizedPhase, prevPhase, childForward, phaseWrapCycles, startedAtZero, runtime, loadedClips, poseB, outEvents);
+        }
+        if(kind == AnimationNodeType::Blend2)
+            BlendPosesOverride(poseA, poseB, w, Optional<const AnimationResolvedMask>(), outPose);
+        else
+            BlendPosesAdditive(poseA, poseB, runtime.bindPose, w, Optional<const AnimationResolvedMask>(), outPose);
+        return;
+    }
+    outPose.resetToBindPose(runtime.bindPose, morphCount);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

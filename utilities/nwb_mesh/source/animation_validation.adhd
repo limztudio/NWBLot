@@ -1,0 +1,66 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateStrictlyIncreasingAnimationTimes(const Span<f32> times, mut f32 inOutDuration){
+    if(times.empty()){
+        error("Animation validation failed: keyframe time list is empty");
+        return false;
+    }
+    for(usize i = 0u; i < times.size(); ++i){
+        const f32 t = times[i];
+        if(!IsFinite(VectorSingle(t)) || t < 0.0f){
+            error("Animation validation failed: keyframe time must be finite and non-negative");
+            return false;
+        }
+        if(i > 0u && t <= times[i - 1u]){
+            error("Animation validation failed: keyframe times must be strictly increasing");
+            return false;
+        }
+    }
+    if(times.back() > inOutDuration)
+        inOutDuration = times.back();
+    return true;
+}
+
+b8 ValidateAndNormalizeQuatValues(mut Span<f32x4u> values, const b8 isCubicSpline){
+    b8 hasPrev = false;
+    VectorSingle prev(0.0f, 0.0f, 0.0f, 1.0f);
+    usize stride = 1u;
+    usize valueOffset = 0u;
+    if(isCubicSpline){
+        stride = 3u;
+        valueOffset = 1u;
+    }
+    for(usize i = 0u; i < values.size(); ++i){
+        if(!IsFinite(VectorSingle(values[i]))){
+            error("Animation validation failed: quaternion channel contains non-finite value");
+            return false;
+        }
+    }
+    for(usize base = 0u; base + valueOffset < values.size(); base += stride){
+        VectorSingle q(values[base + valueOffset]);
+        const f32 lenSq = VectorGetX(QuaternionLengthSq(q));
+        if(!IsFinite(VectorSingle(lenSq)) || lenSq <= 1.0e-12f){
+            error("Animation validation failed: quaternion channel contains zero-length quaternion");
+            return false;
+        }
+        q = QuaternionNormalize(q);
+        if(hasPrev && VectorGetX(QuaternionDot(prev, q)) < 0.0f){
+            q = VectorNegate(q);
+            if(isCubicSpline){
+                values[base + 0u] = f32x4u(VectorNegate(VectorSingle(values[base + 0u])));
+                if(base + 2u < values.size())
+                    values[base + 2u] = f32x4u(VectorNegate(VectorSingle(values[base + 2u])));
+            }
+        }
+        values[base + valueOffset] = f32x4u(q);
+        prev = q;
+        hasPrev = true;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

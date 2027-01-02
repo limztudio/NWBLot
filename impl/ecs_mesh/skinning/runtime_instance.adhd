@@ -41,6 +41,11 @@ class MeshSkinningRuntimeInstance{
     public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
     public Vector<u8> meshletPrimitiveIndices;
     public Vector<u32> attributeSkins;
+    public Vector<Name> morphTargetNames;
+    public Vector<MeshMorphDeltaRangeGpu> positionMorphRanges;
+    public Vector<MeshMorphDeltaGpu> positionMorphDeltas;
+    public Vector<MeshMorphDeltaRangeGpu> attributeMorphRanges;
+    public Vector<MeshMorphDeltaGpu> attributeMorphDeltas;
     public Span<u32> solidTriangleWords;
     public Vector<SkinInfluence4> skin;
     public Vector<SkeletonJointMatrix> inverseBindMatrices;
@@ -60,6 +65,10 @@ class MeshSkinningRuntimeInstance{
     public BufferHandle meshletLocalVertexRefBuffer;
     public BufferHandle meshletPrimitiveIndexBuffer;
     public BufferHandle attributeSkinBuffer;
+    public BufferHandle positionMorphRangeBuffer;
+    public BufferHandle positionMorphDeltaBuffer;
+    public BufferHandle attributeMorphRangeBuffer;
+    public BufferHandle attributeMorphDeltaBuffer;
     public BufferHandle triangleIndexBuffer;
     public BufferHandle attributeBuffer;
     public BufferHandle meshletLocalBoundsBuffer;
@@ -91,7 +100,12 @@ class MeshSkinningRuntimeInstance{
             this.meshletPrimitiveIndices.size(),
             this.meshletPositionRefCount,
             this.meshletAttributeRefCount,
-            this.attributeSkins.size()
+            this.attributeSkins.size(),
+            this.morphTargetNames.size(),
+            this.positionMorphRanges.size(),
+            this.positionMorphDeltas.size(),
+            this.attributeMorphRanges.size(),
+            this.attributeMorphDeltas.size()
         );
     }
 
@@ -112,6 +126,8 @@ class MeshSkinningRuntimeInstance{
     }
 
     public b8 hasPersistentComputeBuffers()const{
+        const b8 hasSkin = !this.skin.empty();
+        const b8 hasMorph = !this.morphTargetNames.empty();
         return
             this.restPositionBuffer.valid()
             && this.restNormalBuffer.valid()
@@ -125,7 +141,8 @@ class MeshSkinningRuntimeInstance{
             && this.meshletAttributeRefDeltaBuffer.valid()
             && this.meshletLocalVertexRefBuffer.valid()
             && this.meshletPrimitiveIndexBuffer.valid()
-            && this.attributeSkinBuffer.valid()
+            && (!hasSkin || this.attributeSkinBuffer.valid())
+            && (!hasMorph || (this.positionMorphRangeBuffer.valid() && this.positionMorphDeltaBuffer.valid() && this.attributeMorphRangeBuffer.valid() && this.attributeMorphDeltaBuffer.valid()))
             && this.meshletLocalBoundsBuffer.valid()
             && this.localBoundsBuffer.valid()
         ;
@@ -232,6 +249,10 @@ MeshSkinningResourceBuffers CaptureMeshSkinningResourceBuffers(const MeshSkinnin
     buffers[16u] = instance.attributeBuffer;
     buffers[17u] = instance.meshletLocalBoundsBuffer;
     buffers[18u] = instance.localBoundsBuffer;
+    buffers[19u] = instance.positionMorphRangeBuffer;
+    buffers[20u] = instance.positionMorphDeltaBuffer;
+    buffers[21u] = instance.attributeMorphRangeBuffer;
+    buffers[22u] = instance.attributeMorphDeltaBuffer;
     return buffers;
 }
 

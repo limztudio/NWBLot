@@ -1,0 +1,676 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/graph_types.adhd>
+#include <impl/ecs_animation/components.adhd>
+#include <impl/ecs_animation/pose_types.adhd>
+#include <impl/ecs_scene/view_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_AnimationWeightEpsilon = 1.0e-6f;
+const f32 s_AnimationBlendEpsilon = 1.0e-5f;
+
+usize FindAnimationKeyframeInterval(const Span<f32> times, const u32 timeOffset, const u32 keyCount, const f32 sampleTime){
+    usize lo = 0u;
+    usize hi = cast<usize>(keyCount - 1u);
+    while(lo + 1u < hi){
+        const usize mid = lo + ((hi - lo) >> 1u);
+        if(times[cast<usize>(timeOffset) + mid] <= sampleTime)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+f32 EvaluateAnimationTransitionCurve(const AnimationTransitionCurve curve, const f32 rawT){
+    const f32 t = Clamp(rawT, 0.0f, 1.0f);
+    if(curve == AnimationTransitionCurve::SmoothStep)
+        return t * t * (3.0f - 2.0f * t);
+    if(curve == AnimationTransitionCurve::EaseIn)
+        return t * t;
+    if(curve == AnimationTransitionCurve::EaseOut)
+        return 1.0f - (1.0f - t) * (1.0f - t);
+    return t;
+}
+
+f64 FloorAnimationTime(const f64 value){
+    return VectorDoubleGetX(VectorDoubleFloor(VectorDoubleReplicate(value)));
+}
+
+f32 WrapOrClampAnimationTime(const f32 rawTime, const f32 duration, const b8 looping, mut b8 outWrapped){
+    outWrapped = false;
+    if(duration <= s_AnimationWeightEpsilon)
+        return 0.0f;
+    if(!looping)
+        return Clamp(rawTime, 0.0f, duration);
+    const f64 dur64 = cast<f64>(duration);
+    const f64 raw64 = cast<f64>(rawTime);
+    const f64 cycle = FloorAnimationTime(raw64 / dur64);
+    outWrapped = cycle != 0.0;
+    return Clamp(cast<f32>(raw64 - cycle * dur64), 0.0f, duration);
+}
+
+f32 WrapOrClampAnimationTime64(const f64 rawTime, const f32 duration, const b8 looping, mut f64 outCycle){
+    outCycle = 0.0;
+    if(duration <= s_AnimationWeightEpsilon)
+        return 0.0f;
+    const f64 dur64 = cast<f64>(duration);
+    if(!looping)
+        return Clamp(cast<f32>(rawTime), 0.0f, duration);
+    const f64 cycle = FloorAnimationTime(rawTime / dur64);
+    outCycle = cycle;
+    return Clamp(cast<f32>(rawTime - cycle * dur64), 0.0f, duration);
+}
+
+VectorSingle EvaluateCubicSplineHermiteV(const VectorSingle p0, const VectorSingle outTan0, const VectorSingle inTan1, const VectorSingle p1, const f32 dt, const f32 t){
+    const f32 t2 = t * t;
+    const f32 t3 = t2 * t;
+    const f32 h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+    const f32 h10 = (t3 - 2.0f * t2 + t) * dt;
+    const f32 h01 = -2.0f * t3 + 3.0f * t2;
+    const f32 h11 = (t3 - t2) * dt;
+    return p0 * h00 + outTan0 * h10 + p1 * h01 + inTan1 * h11;
+}
+
+VectorSingle SampleAnimationVec3Channel(const Span<f32> times, const Span<f32x3u> values, const AnimationChannelRange range, const f32 sampleTime, const VectorSingle defaultValue){
+    if(range.keyCount == 0u)
+        return defaultValue;
+    const u32 stride = AnimationInterpolationValueStride(range.interpolation);
+    const usize baseT = cast<usize>(range.timeOffset);
+    const usize baseV = cast<usize>(range.valueOffset);
+    const usize lastIdx = cast<usize>(range.keyCount - 1u);
+    if(range.keyCount == 1u || sampleTime <= times[baseT]){
+        usize vIdx = baseV;
+        if(stride == 3u)
+            vIdx = baseV + 1u;
+        return VectorSingle(values[vIdx], defaultValue.w);
+    }
+    if(sampleTime >= times[baseT + lastIdx]){
+        usize vIdx = baseV + lastIdx;
+        if(stride == 3u)
+            vIdx = baseV + lastIdx * 3u + 1u;
+        return VectorSingle(values[vIdx], defaultValue.w);
+    }
+    const usize k0 = FindAnimationKeyframeInterval(times, range.timeOffset, range.keyCount, sampleTime);
+    const usize k1 = k0 + 1u;
+    const f32 t0 = times[baseT + k0];
+    const f32 t1 = times[baseT + k1];
+    const f32 dt = t1 - t0;
+    f32 alpha = 0.0f;
+    if(dt > s_AnimationWeightEpsilon)
+        alpha = Clamp((sampleTime - t0) / dt, 0.0f, 1.0f);
+    if(range.interpolation == cast<u8>(AnimationInterpolation::Step)){
+        usize vIdx = baseV + k0;
+        return VectorSingle(values[vIdx], defaultValue.w);
+    }
+    if(range.interpolation == cast<u8>(AnimationInterpolation::CubicSpline)){
+        const VectorSingle p0(values[baseV + k0 * 3u + 1u], defaultValue.w);
+        const VectorSingle m0(values[baseV + k0 * 3u + 2u], 0.0f);
+        const VectorSingle m1(values[baseV + k1 * 3u + 0u], 0.0f);
+        const VectorSingle p1(values[baseV + k1 * 3u + 1u], defaultValue.w);
+        return EvaluateCubicSplineHermiteV(p0, m0, m1, p1, dt, alpha);
+    }
+    const VectorSingle v0(values[baseV + k0], defaultValue.w);
+    const VectorSingle v1(values[baseV + k1], defaultValue.w);
+    return VectorLerp(v0, v1, alpha);
+}
+
+VectorSingle SampleAnimationQuatChannel(const Span<f32> times, const Span<f32x4u> values, const AnimationChannelRange range, const f32 sampleTime, const VectorSingle defaultValue){
+    if(range.keyCount == 0u)
+        return defaultValue;
+    const u32 stride = AnimationInterpolationValueStride(range.interpolation);
+    const usize baseT = cast<usize>(range.timeOffset);
+    const usize baseV = cast<usize>(range.valueOffset);
+    const usize lastIdx = cast<usize>(range.keyCount - 1u);
+    if(range.keyCount == 1u || sampleTime <= times[baseT]){
+        usize vIdx = baseV;
+        if(stride == 3u)
+            vIdx = baseV + 1u;
+        return QuaternionNormalize(VectorSingle(values[vIdx]));
+    }
+    if(sampleTime >= times[baseT + lastIdx]){
+        usize vIdx = baseV + lastIdx;
+        if(stride == 3u)
+            vIdx = baseV + lastIdx * 3u + 1u;
+        return QuaternionNormalize(VectorSingle(values[vIdx]));
+    }
+    const usize k0 = FindAnimationKeyframeInterval(times, range.timeOffset, range.keyCount, sampleTime);
+    const usize k1 = k0 + 1u;
+    const f32 t0 = times[baseT + k0];
+    const f32 t1 = times[baseT + k1];
+    const f32 dt = t1 - t0;
+    f32 alpha = 0.0f;
+    if(dt > s_AnimationWeightEpsilon)
+        alpha = Clamp((sampleTime - t0) / dt, 0.0f, 1.0f);
+    if(range.interpolation == cast<u8>(AnimationInterpolation::Step))
+        return QuaternionNormalize(VectorSingle(values[baseV + k0]));
+    if(range.interpolation == cast<u8>(AnimationInterpolation::CubicSpline)){
+        const VectorSingle q0(values[baseV + k0 * 3u + 1u]);
+        const VectorSingle m0(values[baseV + k0 * 3u + 2u]);
+        const VectorSingle m1(values[baseV + k1 * 3u + 0u]);
+        VectorSingle q1(values[baseV + k1 * 3u + 1u]);
+        VectorSingle adjM1 = m1;
+        if(VectorGetX(QuaternionDot(q0, q1)) < 0.0f){
+            q1 = VectorNegate(q1);
+            adjM1 = VectorNegate(m1);
+        }
+        return QuaternionNormalize(EvaluateCubicSplineHermiteV(q0, m0, adjM1, q1, dt, alpha));
+    }
+    const VectorSingle q0 = QuaternionNormalize(VectorSingle(values[baseV + k0]));
+    const VectorSingle q1 = QuaternionNormalize(VectorSingle(values[baseV + k1]));
+    return QuaternionSlerp(q0, q1, alpha);
+}
+
+f32 SampleAnimationScalarChannel(const Span<f32> times, const Span<f32> values, const AnimationChannelRange range, const f32 sampleTime, const f32 defaultValue){
+    if(range.keyCount == 0u)
+        return defaultValue;
+    const u32 stride = AnimationInterpolationValueStride(range.interpolation);
+    const usize baseT = cast<usize>(range.timeOffset);
+    const usize baseV = cast<usize>(range.valueOffset);
+    const usize lastIdx = cast<usize>(range.keyCount - 1u);
+    if(range.keyCount == 1u || sampleTime <= times[baseT]){
+        usize vIdx = baseV;
+        if(stride == 3u)
+            vIdx = baseV + 1u;
+        return values[vIdx];
+    }
+    if(sampleTime >= times[baseT + lastIdx]){
+        usize vIdx = baseV + lastIdx;
+        if(stride == 3u)
+            vIdx = baseV + lastIdx * 3u + 1u;
+        return values[vIdx];
+    }
+    const usize k0 = FindAnimationKeyframeInterval(times, range.timeOffset, range.keyCount, sampleTime);
+    const usize k1 = k0 + 1u;
+    const f32 t0 = times[baseT + k0];
+    const f32 t1 = times[baseT + k1];
+    const f32 dt = t1 - t0;
+    f32 alpha = 0.0f;
+    if(dt > s_AnimationWeightEpsilon)
+        alpha = Clamp((sampleTime - t0) / dt, 0.0f, 1.0f);
+    if(range.interpolation == cast<u8>(AnimationInterpolation::Step))
+        return values[baseV + k0];
+    if(range.interpolation == cast<u8>(AnimationInterpolation::CubicSpline)){
+        const VectorSingle res = EvaluateCubicSplineHermiteV(
+            VectorSingle(values[baseV + k0 * 3u + 1u]),
+            VectorSingle(values[baseV + k0 * 3u + 2u]),
+            VectorSingle(values[baseV + k1 * 3u + 0u]),
+            VectorSingle(values[baseV + k1 * 3u + 1u]),
+            dt,
+            alpha
+        );
+        return VectorGetX(res);
+    }
+    return values[baseV + k0] + (values[baseV + k1] - values[baseV + k0]) * alpha;
+}
+
+VectorSingle ExtractYawOnlyQuaternion(const VectorSingle quat){
+    const VectorSingle forward = RotateSceneVector3(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), quat);
+    const f32 yaw = VectorGetX(VectorATan2(VectorReplicate(forward.x), VectorReplicate(forward.z)));
+    const f32 halfYaw = yaw * 0.5f;
+    VectorSingle sinVal = VectorZero();
+    VectorSingle cosVal = VectorZero();
+    VectorSinCos(sinVal, cosVal, VectorReplicate(halfYaw));
+    return QuaternionNormalize(VectorSingle(0.0f, VectorGetX(sinVal), 0.0f, VectorGetX(cosVal)));
+}
+
+void FilterAndAssignRootMotionDelta(
+    const AnimationRootMotionMode mode,
+    const VectorSingle rawDeltaTrans,
+    const VectorSingle rawDeltaRot,
+    mut AnimationLocalPose outPose
+){
+    if(mode == AnimationRootMotionMode::None){
+        outPose.rootMotionTranslation = f32x3u(0.0f, 0.0f, 0.0f);
+        outPose.rootMotionRotation = f32x4u(0.0f, 0.0f, 0.0f, 1.0f);
+        outPose.hasRootMotion = false;
+        return;
+    }
+    VectorSingle trans = rawDeltaTrans;
+    VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    if(mode == AnimationRootMotionMode::XZTranslation){
+        trans = VectorSingle(rawDeltaTrans.x, 0.0f, rawDeltaTrans.z, 0.0f);
+    }
+    else if(mode == AnimationRootMotionMode::XZTranslationYaw){
+        trans = VectorSingle(rawDeltaTrans.x, 0.0f, rawDeltaTrans.z, 0.0f);
+        rot = ExtractYawOnlyQuaternion(rawDeltaRot);
+    }
+    else if(mode == AnimationRootMotionMode::FullTransform){
+        rot = QuaternionNormalize(rawDeltaRot);
+    }
+    outPose.rootMotionTranslation = f32x3u(trans.x, trans.y, trans.z);
+    outPose.rootMotionRotation = f32x4u(rot.x, rot.y, rot.z, rot.w);
+    outPose.hasRootMotion = true;
+}
+
+void SampleAnimationClipPose(
+    const AnimationClip clip,
+    const AnimationClipBinding binding,
+    const AnimationSkeletonBindPose bindPose,
+    const usize morphCount,
+    const f32 sampleTime,
+    mut AnimationLocalPose outPose
+){
+    if(clip.additive())
+        outPose.resetToAdditiveIdentity(bindPose.jointCount(), morphCount);
+    else
+        outPose.resetToBindPose(bindPose, morphCount);
+
+    const Span<f32> times = clip.times();
+    const Span<f32x3u> vec3s = clip.vec3Values();
+    const Span<f32x4u> quats = clip.quatValues();
+    const Span<f32> morphs = clip.morphValues();
+    const Span<AnimationJointTrack> jointTracks = clip.jointTracks();
+    const usize jointCount = bindPose.jointCount();
+
+    for(usize ti = 0u; ti < jointTracks.size(); ++ti){
+        const u32 jointIdxU32 = binding.jointTrackToJoint[ti];
+        if(jointIdxU32 == s_SkeletonInvalidJointIndex || cast<usize>(jointIdxU32) >= jointCount)
+            continue;
+        const usize j = cast<usize>(jointIdxU32);
+        const AnimationJointTrack track = jointTracks[ti];
+        if(track.translation.keyCount > 0u){
+            const VectorSingle t = SampleAnimationVec3Channel(times, vec3s, track.translation, sampleTime, VectorSingle(outPose.translations[j]));
+            outPose.translations[j] = f32x4u(t.x, t.y, t.z, 0.0f);
+        }
+        if(track.rotation.keyCount > 0u){
+            const VectorSingle r = SampleAnimationQuatChannel(times, quats, track.rotation, sampleTime, VectorSingle(outPose.rotations[j]));
+            outPose.rotations[j] = f32x4u(r.x, r.y, r.z, r.w);
+        }
+        if(track.scale.keyCount > 0u){
+            const VectorSingle s = SampleAnimationVec3Channel(times, vec3s, track.scale, sampleTime, VectorSingle(outPose.scales[j]));
+            outPose.scales[j] = f32x4u(s.x, s.y, s.z, 1.0f);
+        }
+    }
+
+    const Span<AnimationMorphTrack> morphTracks = clip.morphTracks();
+    for(usize ti = 0u; ti < morphTracks.size(); ++ti){
+        const u32 morphIdxU32 = binding.morphTrackToMorph[ti];
+        if(morphIdxU32 == s_SkeletonInvalidJointIndex || cast<usize>(morphIdxU32) >= morphCount)
+            continue;
+        const f32 w = SampleAnimationScalarChannel(times, morphs, morphTracks[ti].weights, sampleTime, outPose.morphWeights[cast<usize>(morphIdxU32)]);
+        outPose.morphWeights[cast<usize>(morphIdxU32)] = w;
+    }
+}
+
+void ExtractClipRootMotionDelta(
+    const AnimationClip clip,
+    const AnimationClipBinding binding,
+    const AnimationSkeletonBindPose bindPose,
+    const f32 prevTime,
+    const f32 currTime,
+    const b8 forward,
+    const b8 wrapped,
+    mut AnimationLocalPose inOutPose
+){
+    const AnimationRootMotionMode mode = clip.rootMotionMode();
+    if(mode == AnimationRootMotionMode::None || binding.rootMotionTrackIndex == s_SkeletonInvalidJointIndex || binding.rootMotionJointIndex == s_SkeletonInvalidJointIndex)
+        return;
+    const usize rmTrackIdx = cast<usize>(binding.rootMotionTrackIndex);
+    const usize rmJointIdx = cast<usize>(binding.rootMotionJointIndex);
+    if(rmTrackIdx >= clip.jointTracks().size() || rmJointIdx >= bindPose.jointCount())
+        return;
+
+    const AnimationJointTrack track = clip.jointTracks()[rmTrackIdx];
+    const Span<f32> times = clip.times();
+    const Span<f32x3u> vec3s = clip.vec3Values();
+    const Span<f32x4u> quats = clip.quatValues();
+    const VectorSingle bindT(bindPose.translations[rmJointIdx]);
+    const VectorSingle bindR(bindPose.rotations[rmJointIdx]);
+
+    const VectorSingle tPrev = SampleAnimationVec3Channel(times, vec3s, track.translation, prevTime, bindT);
+    const VectorSingle tCurr = SampleAnimationVec3Channel(times, vec3s, track.translation, currTime, bindT);
+    const VectorSingle rPrev = SampleAnimationQuatChannel(times, quats, track.rotation, prevTime, bindR);
+    const VectorSingle rCurr = SampleAnimationQuatChannel(times, quats, track.rotation, currTime, bindR);
+
+    VectorSingle deltaT = tCurr - tPrev;
+    VectorSingle deltaR = QuaternionNormalize(QuaternionMultiply(rCurr, QuaternionInverse(rPrev)));
+    if(wrapped && clip.duration() > s_AnimationWeightEpsilon){
+        const VectorSingle tStart = SampleAnimationVec3Channel(times, vec3s, track.translation, 0.0f, bindT);
+        const VectorSingle tEnd = SampleAnimationVec3Channel(times, vec3s, track.translation, clip.duration(), bindT);
+        const VectorSingle rStart = SampleAnimationQuatChannel(times, quats, track.rotation, 0.0f, bindR);
+        const VectorSingle rEnd = SampleAnimationQuatChannel(times, quats, track.rotation, clip.duration(), bindR);
+        if(!forward){
+            deltaT = (tStart - tPrev) + (tCurr - tEnd);
+            deltaR = QuaternionNormalize(QuaternionMultiply(QuaternionMultiply(rCurr, QuaternionInverse(rEnd)), QuaternionMultiply(rStart, QuaternionInverse(rPrev))));
+        }
+        else{
+            deltaT = (tEnd - tPrev) + (tCurr - tStart);
+            deltaR = QuaternionNormalize(QuaternionMultiply(QuaternionMultiply(rCurr, QuaternionInverse(rStart)), QuaternionMultiply(rEnd, QuaternionInverse(rPrev))));
+        }
+    }
+
+    FilterAndAssignRootMotionDelta(mode, deltaT, deltaR, inOutPose);
+
+    if(mode == AnimationRootMotionMode::XZTranslation || mode == AnimationRootMotionMode::XZTranslationYaw){
+        const VectorSingle curT(inOutPose.translations[rmJointIdx]);
+        inOutPose.translations[rmJointIdx] = f32x4u(bindT.x, curT.y, bindT.z, 0.0f);
+        if(mode == AnimationRootMotionMode::XZTranslationYaw){
+            const VectorSingle curR(inOutPose.rotations[rmJointIdx]);
+            const VectorSingle yawDelta = ExtractYawOnlyQuaternion(QuaternionMultiply(curR, QuaternionInverse(bindR)));
+            const VectorSingle stripped = QuaternionNormalize(QuaternionMultiply(QuaternionInverse(yawDelta), curR));
+            inOutPose.rotations[rmJointIdx] = f32x4u(stripped.x, stripped.y, stripped.z, stripped.w);
+        }
+    }
+    else if(mode == AnimationRootMotionMode::FullTranslation){
+        inOutPose.translations[rmJointIdx] = f32x4u(bindT.x, bindT.y, bindT.z, 0.0f);
+    }
+    else if(mode == AnimationRootMotionMode::FullTransform){
+        inOutPose.translations[rmJointIdx] = f32x4u(bindT.x, bindT.y, bindT.z, 0.0f);
+        inOutPose.rotations[rmJointIdx] = f32x4u(bindR.x, bindR.y, bindR.z, bindR.w);
+    }
+}
+
+void CollectAnimationEventsInInterval(
+    const AnimationClip clip,
+    const f32 prevTime,
+    const f32 currTime,
+    const b8 forward,
+    const b8 wrapped,
+    const b8 startedAtZero,
+    const EntityID entity,
+    mut Vector<AnimationEventMessage> outEvents
+){
+    const Span<AnimationEvent> events = clip.events();
+    if(events.empty())
+        return;
+
+    for(const AnimationEvent ev : events){
+        b8 fire = false;
+        if(startedAtZero && ev.time <= s_AnimationWeightEpsilon){
+            fire = true;
+        }
+        else if(forward){
+            if(wrapped)
+                fire = (ev.time > prevTime && ev.time <= clip.duration()) || (ev.time >= 0.0f && ev.time <= currTime);
+            else
+                fire = (ev.time > prevTime && ev.time <= currTime);
+        }
+        else{
+            if(wrapped)
+                fire = (ev.time < prevTime && ev.time >= 0.0f) || (ev.time <= clip.duration() && ev.time >= currTime);
+            else
+                fire = (ev.time < prevTime && ev.time >= currTime);
+        }
+        if(fire){
+            AnimationEventMessage msg = AnimationEventMessage();
+            msg.entity = entity;
+            msg.eventName = Name(ev.nameHash);
+            msg.time = ev.time;
+            msg.floatPayload = ev.floatPayload;
+            msg.intPayload = ev.intPayload;
+            outEvents.push_back(msg);
+        }
+    }
+}
+
+void BlendPosesOverride(
+    const AnimationLocalPose basePose,
+    const AnimationLocalPose srcPose,
+    const f32 blendWeight,
+    const Optional<const AnimationResolvedMask> maskOpt,
+    mut AnimationLocalPose outPose
+){
+    const usize jointCount = basePose.translations.size();
+    const usize morphCount = basePose.morphWeights.size();
+    outPose.resize(jointCount, morphCount);
+
+    for(usize i = 0u; i < jointCount; ++i){
+        f32 w = blendWeight;
+        if(maskOpt.has_value())
+            w *= maskOpt.value().jointWeight(i);
+        w = Clamp(w, 0.0f, 1.0f);
+        if(w <= s_AnimationWeightEpsilon){
+            outPose.translations[i] = basePose.translations[i];
+            outPose.rotations[i] = basePose.rotations[i];
+            outPose.scales[i] = basePose.scales[i];
+        }
+        else if(w >= 1.0f - s_AnimationWeightEpsilon){
+            outPose.translations[i] = srcPose.translations[i];
+            outPose.rotations[i] = srcPose.rotations[i];
+            outPose.scales[i] = srcPose.scales[i];
+        }
+        else{
+            const VectorSingle t = VectorLerp(VectorSingle(basePose.translations[i]), VectorSingle(srcPose.translations[i]), w);
+            const VectorSingle r = QuaternionNlerp(VectorSingle(basePose.rotations[i]), VectorSingle(srcPose.rotations[i]), w);
+            const VectorSingle s = VectorLerp(VectorSingle(basePose.scales[i]), VectorSingle(srcPose.scales[i]), w);
+            outPose.translations[i] = f32x4u(t.x, t.y, t.z, 0.0f);
+            outPose.rotations[i] = f32x4u(r.x, r.y, r.z, r.w);
+            outPose.scales[i] = f32x4u(s.x, s.y, s.z, 1.0f);
+        }
+    }
+
+    for(usize m = 0u; m < morphCount; ++m){
+        f32 w = blendWeight;
+        if(maskOpt.has_value())
+            w *= maskOpt.value().morphWeight(m);
+        w = Clamp(w, 0.0f, 1.0f);
+        outPose.morphWeights[m] = basePose.morphWeights[m] + (srcPose.morphWeights[m] - basePose.morphWeights[m]) * w;
+    }
+
+    const f32 rmW = Clamp(blendWeight, 0.0f, 1.0f);
+    if(srcPose.hasRootMotion){
+        const VectorSingle rmT = VectorLerp(VectorSingle(basePose.rootMotionTranslation, 0.0f), VectorSingle(srcPose.rootMotionTranslation, 0.0f), rmW);
+        const VectorSingle rmR = QuaternionNlerp(VectorSingle(basePose.rootMotionRotation), VectorSingle(srcPose.rootMotionRotation), rmW);
+        outPose.rootMotionTranslation = f32x3u(rmT.x, rmT.y, rmT.z);
+        outPose.rootMotionRotation = f32x4u(rmR.x, rmR.y, rmR.z, rmR.w);
+        outPose.hasRootMotion = true;
+    }
+    else{
+        outPose.rootMotionTranslation = basePose.rootMotionTranslation;
+        outPose.rootMotionRotation = basePose.rootMotionRotation;
+        outPose.hasRootMotion = basePose.hasRootMotion;
+    }
+    outPose.isAdditive = basePose.isAdditive && srcPose.isAdditive;
+}
+
+void BlendPosesAdditive(
+    const AnimationLocalPose basePose,
+    const AnimationLocalPose addPose,
+    const AnimationSkeletonBindPose bindPose,
+    const f32 blendWeight,
+    const Optional<const AnimationResolvedMask> maskOpt,
+    mut AnimationLocalPose outPose
+){
+    const usize jointCount = basePose.translations.size();
+    const usize morphCount = basePose.morphWeights.size();
+    outPose.resize(jointCount, morphCount);
+
+    const VectorSingle identityQuat(0.0f, 0.0f, 0.0f, 1.0f);
+    const VectorSingle oneScale(1.0f, 1.0f, 1.0f, 1.0f);
+    const b8 addIsRelativeToIdentity = addPose.isAdditive;
+
+    for(usize i = 0u; i < jointCount; ++i){
+        f32 w = blendWeight;
+        if(maskOpt.has_value())
+            w *= maskOpt.value().jointWeight(i);
+        w = Clamp(w, 0.0f, 1.0f);
+        if(w <= s_AnimationWeightEpsilon){
+            outPose.translations[i] = basePose.translations[i];
+            outPose.rotations[i] = basePose.rotations[i];
+            outPose.scales[i] = basePose.scales[i];
+            continue;
+        }
+        VectorSingle deltaT(addPose.translations[i]);
+        VectorSingle deltaR(addPose.rotations[i]);
+        VectorSingle deltaS(addPose.scales[i]);
+        if(!addIsRelativeToIdentity){
+            deltaT = deltaT - VectorSingle(bindPose.translations[i]);
+            deltaR = QuaternionNormalize(QuaternionMultiply(deltaR, QuaternionInverse(VectorSingle(bindPose.rotations[i]))));
+            const VectorSingle bindS = VectorMax(Abs(VectorSingle(bindPose.scales[i])), VectorSingle(s_AnimationWeightEpsilon));
+            deltaS = deltaS / bindS;
+        }
+        const VectorSingle t = VectorSingle(basePose.translations[i]) + deltaT * w;
+        const VectorSingle rDelta = QuaternionNlerp(identityQuat, deltaR, w);
+        const VectorSingle r = QuaternionNormalize(QuaternionMultiply(VectorSingle(basePose.rotations[i]), rDelta));
+        const VectorSingle s = VectorSingle(basePose.scales[i]) * (oneScale + (deltaS - oneScale) * w);
+        outPose.translations[i] = f32x4u(t.x, t.y, t.z, 0.0f);
+        outPose.rotations[i] = f32x4u(r.x, r.y, r.z, r.w);
+        outPose.scales[i] = f32x4u(s.x, s.y, s.z, 1.0f);
+    }
+
+    for(usize m = 0u; m < morphCount; ++m){
+        f32 w = blendWeight;
+        if(maskOpt.has_value())
+            w *= maskOpt.value().morphWeight(m);
+        w = Clamp(w, 0.0f, 1.0f);
+        outPose.morphWeights[m] = basePose.morphWeights[m] + addPose.morphWeights[m] * w;
+    }
+
+    outPose.rootMotionTranslation = basePose.rootMotionTranslation;
+    outPose.rootMotionRotation = basePose.rootMotionRotation;
+    outPose.hasRootMotion = basePose.hasRootMotion;
+    outPose.isAdditive = basePose.isAdditive;
+}
+
+void ComputeBlend1DWeights(const Span<AnimationGraphBlendSampleBinary> samples, const f32 paramX, mut Vector<f32> outWeights){
+    const usize count = samples.size();
+    outWeights.assign(count, 0.0f);
+    if(count == 0u)
+        return;
+    if(count == 1u){
+        outWeights[0u] = 1.0f;
+        return;
+    }
+
+    usize leftIdx = 0u;
+    usize rightIdx = 0u;
+    b8 hasLeft = false;
+    b8 hasRight = false;
+    f32 leftDist = f32.max;
+    f32 rightDist = f32.max;
+    f32 minPos = f32.max;
+    f32 maxPos = -f32.max;
+    usize minIdx = 0u;
+    usize maxIdx = 0u;
+
+    for(usize i = 0u; i < count; ++i){
+        const f32 px = samples[i].posX;
+        if(px < minPos){
+            minPos = px;
+            minIdx = i;
+        }
+        if(px > maxPos){
+            maxPos = px;
+            maxIdx = i;
+        }
+        if(px <= paramX){
+            const f32 d = paramX - px;
+            if(d < leftDist){
+                leftDist = d;
+                leftIdx = i;
+                hasLeft = true;
+            }
+        }
+        if(px >= paramX){
+            const f32 d = px - paramX;
+            if(d < rightDist){
+                rightDist = d;
+                rightIdx = i;
+                hasRight = true;
+            }
+        }
+    }
+
+    if(!hasLeft){
+        outWeights[minIdx] = 1.0f;
+        return;
+    }
+    if(!hasRight){
+        outWeights[maxIdx] = 1.0f;
+        return;
+    }
+    if(leftIdx == rightIdx || Abs(samples[rightIdx].posX - samples[leftIdx].posX) <= s_AnimationWeightEpsilon){
+        outWeights[leftIdx] = 1.0f;
+        return;
+    }
+    const f32 alpha = Clamp((paramX - samples[leftIdx].posX) / (samples[rightIdx].posX - samples[leftIdx].posX), 0.0f, 1.0f);
+    outWeights[leftIdx] = 1.0f - alpha;
+    outWeights[rightIdx] = alpha;
+}
+
+void ComputeBlend2DWeights(const Span<AnimationGraphBlendSampleBinary> samples, const f32 paramX, const f32 paramY, mut Vector<f32> outWeights){
+    const usize count = samples.size();
+    outWeights.assign(count, 0.0f);
+    if(count == 0u)
+        return;
+    if(count == 1u){
+        outWeights[0u] = 1.0f;
+        return;
+    }
+
+    const VectorSingle p(paramX, paramY, 0.0f, 0.0f);
+    f32 sum = 0.0f;
+    for(usize i = 0u; i < count; ++i){
+        const VectorSingle si(samples[i].posX, samples[i].posY, 0.0f, 0.0f);
+        const VectorSingle pi = p - si;
+        const f32 piLenSq = Dot(pi.xyz, pi.xyz);
+        if(piLenSq <= s_AnimationBlendEpsilon * s_AnimationBlendEpsilon){
+            outWeights.assign(count, 0.0f);
+            outWeights[i] = 1.0f;
+            return;
+        }
+        f32 minWeight = 1.0f;
+        for(usize j = 0u; j < count; ++j){
+            if(i == j)
+                continue;
+            const VectorSingle sj(samples[j].posX, samples[j].posY, 0.0f, 0.0f);
+            const VectorSingle ij = sj - si;
+            const f32 ijLenSq = Dot(ij.xyz, ij.xyz);
+            if(ijLenSq <= s_AnimationBlendEpsilon * s_AnimationBlendEpsilon)
+                continue;
+            const f32 h = 1.0f - Dot(pi.xyz, ij.xyz) / ijLenSq;
+            if(h < minWeight)
+                minWeight = h;
+        }
+        const f32 w = Max(0.0f, minWeight);
+        outWeights[i] = w;
+        sum += w;
+    }
+
+    if(sum <= s_AnimationWeightEpsilon){
+        usize bestIdx = 0u;
+        f32 bestDist = f32.max;
+        for(usize i = 0u; i < count; ++i){
+            const VectorSingle d = p - VectorSingle(samples[i].posX, samples[i].posY, 0.0f, 0.0f);
+            const f32 distSq = Dot(d.xyz, d.xyz);
+            if(distSq < bestDist){
+                bestDist = distSq;
+                bestIdx = i;
+            }
+        }
+        outWeights[bestIdx] = 1.0f;
+        return;
+    }
+    const f32 invSum = 1.0f / sum;
+    for(usize i = 0u; i < count; ++i)
+        outWeights[i] *= invSum;
+}
+
+void WriteAnimationPoseToSkeletonPose(const AnimationLocalPose localPose, const AnimationSkeletonBindPose bindPose, mut SkeletonPoseComponent outSkeletonPose){
+    const usize count = bindPose.jointCount();
+    if(outSkeletonPose.localJoints.size() != count)
+        return;
+    for(usize i = 0u; i < count; ++i){
+        const VectorSingle scale(localPose.scales[i]);
+        const VectorSingle rot = QuaternionNormalize(VectorSingle(localPose.rotations[i]));
+        const VectorSingle trans(localPose.translations[i]);
+        const MatrixSingle localMat = MatrixAffineTransformation(scale, VectorZero(), rot, trans);
+        if(IsInvertibleAffineJointMatrix3x4(localMat, s_SkeletonJointDeterminantEpsilon)){
+            outSkeletonPose.localJoints[i] = f32x3x4(localMat);
+        }
+        else{
+            const MatrixSingle bindMat = MatrixAffineTransformation(VectorSingle(bindPose.scales[i]), VectorZero(), QuaternionNormalize(VectorSingle(bindPose.rotations[i])), VectorSingle(bindPose.translations[i]));
+            outSkeletonPose.localJoints[i] = f32x3x4(bindMat);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -33,6 +33,8 @@ class MeshSkinningDeformationInputs{
 class MeshSkinningDeformationState{
     private Vector<SkeletonJointMatrix> m_acceptedJoints;
     private Vector<SkeletonJointMatrix> m_pendingJoints;
+    private Vector<f32> m_acceptedMorphWeights;
+    private Vector<f32> m_pendingMorphWeights;
     private MeshSkinningDeformationInputs m_acceptedInputs;
     private MeshSkinningDeformationInputs m_pendingInputs;
     private u64 m_acceptedRevision = 0u;
@@ -45,7 +47,7 @@ class MeshSkinningDeformationState{
         this.m_pendingCandidate = 0u;
     }
 
-    public void refreshCurrent(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints, const b8 inputDirty){
+    public void refreshCurrent(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints, const Span<f32> morphWeights, const b8 inputDirty){
         this.invalidateCurrent();
         this.m_current = CanReuseMeshSkinningDeformationState(
             inputDirty,
@@ -57,13 +59,24 @@ class MeshSkinningDeformationState{
             this.m_acceptedInputs.skinningMode,
             !joints.empty(),
             joints,
-            this.m_acceptedJoints
+            this.m_acceptedJoints,
+            morphWeights,
+            this.m_acceptedMorphWeights
         );
     }
 
-    public Expected<u64> stage(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints){
+    public Expected<u64> stage(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints, const Span<f32> morphWeights){
         this.invalidateCurrent();
-        const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(inputs.skinnedPositionBuffer.valid(), joints, !joints.empty(), this.m_acceptedRevision, this.m_candidateSerial, this.m_pendingJoints);
+        const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(
+            inputs.skinnedPositionBuffer.valid(),
+            joints,
+            !joints.empty(),
+            morphWeights,
+            this.m_acceptedRevision,
+            this.m_candidateSerial,
+            this.m_pendingJoints,
+            this.m_pendingMorphWeights
+        );
         if(!candidate.has_value())
             return MakeUnexpected(Failure());
         this.m_pendingInputs = inputs;
@@ -75,6 +88,7 @@ class MeshSkinningDeformationState{
         if(!TryAcceptMeshSkinningDeformationCandidate(candidate, this.m_pendingCandidate, this.m_acceptedRevision, this.m_current))
             return false;
         this.m_acceptedJoints.swap(this.m_pendingJoints);
+        this.m_acceptedMorphWeights.swap(this.m_pendingMorphWeights);
         this.m_acceptedInputs = this.m_pendingInputs;
         return true;
     }

@@ -1,0 +1,45 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/mask_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[asset("animation_mask")]
+class AnimationMask{
+    private f32 m_defaultJointWeight = 1.0f;
+    private f32 m_defaultMorphWeight = 1.0f;
+    private Vector<AnimationMaskWeightEntry> m_jointWeights;
+    private Vector<AnimationMaskBranchEntry> m_includeBranches;
+    private Vector<AnimationMaskWeightEntry> m_morphWeights;
+
+    public b8 loadBinary(const Span<u8> binary);
+    public b8 validatePayload()const;
+
+    public void setPayload(
+        const f32 defaultJointWeight,
+        const f32 defaultMorphWeight,
+        const Vector<AnimationMaskWeightEntry> jointWeights,
+        const Vector<AnimationMaskBranchEntry> includeBranches,
+        const Vector<AnimationMaskWeightEntry> morphWeights
+    ){
+        this.m_defaultJointWeight = defaultJointWeight;
+        this.m_defaultMorphWeight = defaultMorphWeight;
+        this.m_jointWeights = jointWeights;
+        this.m_includeBranches = includeBranches;
+        this.m_morphWeights = morphWeights;
+    }
+
+    public f32 defaultJointWeight()const{ return this.m_defaultJointWeight; }
+    public f32 defaultMorphWeight()const{ return this.m_defaultMorphWeight; }
+    public const Vector<AnimationMaskWeightEntry> jointWeights()const{ return this.m_jointWeights; }
+    public const Vector<AnimationMaskBranchEntry> includeBranches()const{ return this.m_includeBranches; }
+    public const Vector<AnimationMaskWeightEntry> morphWeights()const{ return this.m_morphWeights; }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

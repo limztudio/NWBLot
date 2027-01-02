@@ -76,7 +76,7 @@ b8 BuildMeshSkinningGraphResourceUsesInto(const Span<MeshSkinningGraphDispatchPl
     mut GpuGraphResourceUseCollector<s_SkinningPostDispatchUseCapacity> postDispatch = scratch.postDispatch;
     mut GpuGraphResourceUseCollector<s_SkinningLocalBoundsUseCapacity> localBounds = scratch.localBounds;
     for(const MeshSkinningGraphDispatchPlan plan : plans){
-        if(!plan.hasActiveSkin)
+        if(!plan.hasActiveSkin && !plan.hasActiveMorph)
             continue;
         if(
             !deformation.add(plan.restPositionResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
@@ -88,9 +88,18 @@ b8 BuildMeshSkinningGraphResourceUsesInto(const Span<MeshSkinningGraphDispatchPl
             || !deformation.add(plan.meshletDescResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
             || !deformation.add(plan.meshletPositionRefDeltaResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
             || !deformation.add(plan.meshletAttributeRefDeltaResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
-            || !deformation.add(plan.attributeSkinResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
-            || !deformation.add(plan.skinResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
-            || !deformation.add(plan.jointPaletteResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+            || (plan.hasActiveSkin && (
+                !deformation.add(plan.attributeSkinResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.skinResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.jointPaletteResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+            ))
+            || (plan.hasActiveMorph && (
+                !deformation.add(plan.positionMorphRangeResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.positionMorphDeltaResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.attributeMorphRangeResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.attributeMorphDeltaResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+                || !deformation.add(plan.morphWeightsResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
+            ))
         ){
             ReportSkinningGraphResourceUseError(SkinningGraphResourceUseError::DeformationUsesFailed);
             return false;

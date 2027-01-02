@@ -1,0 +1,308 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/animation_types.adhd>
+#include <utilities/nwb_mesh/text_write.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendQuotedStringText(const StringView text, mut String out){
+    out.push_back(34u);
+    for(usize i = 0u; i < text.size(); ++i){
+        const u8 ch = text[i];
+        if(ch == 34u || ch == 92u)
+            out.push_back(92u);
+        out.push_back(ch);
+    }
+    out.push_back(34u);
+}
+
+void AppendFloatListText(const Span<f32> values, mut String out){
+    out.push_back(91u);
+    for(usize i = 0u; i < values.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        out.append(StringFormat("{:.6g}", values[i]));
+    }
+    out.push_back(93u);
+}
+
+void AppendVec3ListText(const Span<Vec3> values, mut String out){
+    out.push_back(91u);
+    for(usize i = 0u; i < values.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        out.append(StringFormat("[{:.6g}, {:.6g}, {:.6g}]", values[i].x, values[i].y, values[i].z));
+    }
+    out.push_back(93u);
+}
+
+void AppendVec4ListText(const Span<Vec4> values, mut String out){
+    out.push_back(91u);
+    for(usize i = 0u; i < values.size(); ++i){
+        if(i > 0u)
+            out.append(", ");
+        out.append(StringFormat("[{:.6g}, {:.6g}, {:.6g}, {:.6g}]", values[i].x, values[i].y, values[i].z, values[i].w));
+    }
+    out.push_back(93u);
+}
+
+void AppendVec3ChannelMapText(const StringView fieldName, const SourceAnimationVec3Channel ch, const StringView indent, const b8 hasTrailingComma, mut String out){
+    if(ch.times.empty())
+        return;
+    out.append(indent);
+    out.append("    ");
+    AppendQuotedStringText(fieldName, out);
+    out.append(": {\n");
+    out.append(indent);
+    out.append("        \"interpolation\": ");
+    if(ch.interpolation.empty())
+        AppendQuotedStringText("linear", out);
+    else
+        AppendQuotedStringText(ch.interpolation, out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"times\": ");
+    AppendFloatListText(Span<f32>(ch.times), out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"values\": ");
+    AppendVec3ListText(Span<Vec3>(ch.values), out);
+    out.append("\n");
+    out.append(indent);
+    if(hasTrailingComma)
+        out.append("    },\n");
+    else
+        out.append("    }\n");
+}
+
+void AppendQuatChannelMapText(const StringView fieldName, const SourceAnimationQuatChannel ch, const StringView indent, const b8 hasTrailingComma, mut String out){
+    if(ch.times.empty())
+        return;
+    out.append(indent);
+    out.append("    ");
+    AppendQuotedStringText(fieldName, out);
+    out.append(": {\n");
+    out.append(indent);
+    out.append("        \"interpolation\": ");
+    if(ch.interpolation.empty())
+        AppendQuotedStringText("linear", out);
+    else
+        AppendQuotedStringText(ch.interpolation, out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"times\": ");
+    AppendFloatListText(Span<f32>(ch.times), out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"values\": ");
+    AppendVec4ListText(Span<Vec4>(ch.values), out);
+    out.append("\n");
+    out.append(indent);
+    if(hasTrailingComma)
+        out.append("    },\n");
+    else
+        out.append("    }\n");
+}
+
+void AppendScalarChannelMapText(const StringView fieldName, const SourceAnimationScalarChannel ch, const StringView indent, const b8 hasTrailingComma, mut String out){
+    if(ch.times.empty())
+        return;
+    out.append(indent);
+    out.append("    ");
+    AppendQuotedStringText(fieldName, out);
+    out.append(": {\n");
+    out.append(indent);
+    out.append("        \"interpolation\": ");
+    if(ch.interpolation.empty())
+        AppendQuotedStringText("linear", out);
+    else
+        AppendQuotedStringText(ch.interpolation, out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"times\": ");
+    AppendFloatListText(Span<f32>(ch.times), out);
+    out.append(",\n");
+    out.append(indent);
+    out.append("        \"values\": ");
+    AppendFloatListText(Span<f32>(ch.values), out);
+    out.append("\n");
+    out.append(indent);
+    if(hasTrailingComma)
+        out.append("    },\n");
+    else
+        out.append("    }\n");
+}
+
+void AppendAnimationClipBodyText(const SourceAnimationClip clip, const StringView variableName, mut String out){
+    out.append(variableName);
+    out.append(".duration = ");
+    out.append(StringFormat("{:.6g}", clip.duration));
+    out.append(";\n");
+
+    out.append(variableName);
+    if(clip.looping)
+        out.append(".looping = 1;\n");
+    else
+        out.append(".looping = 0;\n");
+
+    if(clip.additive){
+        out.append(variableName);
+        out.append(".additive = 1;\n");
+    }
+
+    if(!clip.rootMotionMode.empty() && clip.rootMotionMode != "none"){
+        out.append(variableName);
+        out.append(".root_motion_mode = ");
+        AppendQuotedStringText(clip.rootMotionMode, out);
+        out.append(";\n");
+    }
+    if(!clip.rootMotionJoint.empty()){
+        out.append(variableName);
+        out.append(".root_motion_joint = ");
+        AppendQuotedStringText(clip.rootMotionJoint, out);
+        out.append(";\n");
+    }
+
+    if(!clip.jointTracks.empty()){
+        out.append(variableName);
+        out.append(".joint_tracks = [\n");
+        for(usize ti = 0u; ti < clip.jointTracks.size(); ++ti){
+            const SourceAnimationJointTrack track = clip.jointTracks[ti];
+            const b8 hasTrans = !track.translation.times.empty();
+            const b8 hasRot = !track.rotation.times.empty();
+            const b8 hasScale = !track.scale.times.empty();
+            out.append("    {\n");
+            out.append("        \"joint\": ");
+            AppendQuotedStringText(track.jointName, out);
+            if(hasTrans || hasRot || hasScale)
+                out.append(",\n");
+            else
+                out.append("\n");
+            if(hasTrans)
+                AppendVec3ChannelMapText("translation", track.translation, "    ", hasRot || hasScale, out);
+            if(hasRot)
+                AppendQuatChannelMapText("rotation", track.rotation, "    ", hasScale, out);
+            if(hasScale)
+                AppendVec3ChannelMapText("scale", track.scale, "    ", false, out);
+            if(ti + 1u < clip.jointTracks.size())
+                out.append("    },\n");
+            else
+                out.append("    }\n");
+        }
+        out.append("];\n");
+    }
+
+    if(!clip.morphTracks.empty()){
+        out.append(variableName);
+        out.append(".morph_tracks = [\n");
+        for(usize ti = 0u; ti < clip.morphTracks.size(); ++ti){
+            const SourceAnimationMorphTrack track = clip.morphTracks[ti];
+            const b8 hasWeights = !track.weights.times.empty();
+            out.append("    {\n");
+            out.append("        \"target\": ");
+            AppendQuotedStringText(track.targetName, out);
+            if(hasWeights)
+                out.append(",\n");
+            else
+                out.append("\n");
+            if(hasWeights)
+                AppendScalarChannelMapText("weights", track.weights, "    ", false, out);
+            if(ti + 1u < clip.morphTracks.size())
+                out.append("    },\n");
+            else
+                out.append("    }\n");
+        }
+        out.append("];\n");
+    }
+}
+
+String BuildAnimationClipDocumentText(const SourceAnimationClip clip){
+    String out;
+    out.reserve(512u + clip.jointTracks.size() * 256u + clip.morphTracks.size() * 128u);
+    out.append("animation asset;\n\n");
+    AppendAnimationClipBodyText(clip, s_AssetVariableName, out);
+    return out;
+}
+
+String SanitizeAnimationIdentifier(const StringView rawName, const usize fallbackIndex){
+    String out;
+    for(usize i = 0u; i < rawName.size(); ++i){
+        const u8 ch = rawName[i];
+        const b8 isAlphaNum = (ch >= 48u && ch <= 57u) || (ch >= 65u && ch <= 90u) || (ch >= 97u && ch <= 122u);
+        if(isAlphaNum || ch == 95u)
+            out.push_back(ch);
+        else
+            out.push_back(95u);
+    }
+    if(out.empty() || (out[0u] >= 48u && out[0u] <= 57u))
+        return StringFormat("anim_{}", fallbackIndex);
+    return out;
+}
+
+void AppendMorphTargetsFieldText(const Span<SourceMeshMorphTarget> morphTargets, const StringView variableName, const StringView indent, mut String out){
+    if(morphTargets.empty())
+        return;
+    out.append(indent);
+    out.append(variableName);
+    out.append(".morph_targets = [\n");
+    for(usize ti = 0u; ti < morphTargets.size(); ++ti){
+        const SourceMeshMorphTarget target = morphTargets[ti];
+        const b8 hasPos = !target.positionDeltas.empty();
+        const b8 hasNorm = !target.normalDeltas.empty();
+        out.append(indent);
+        out.append("    {\n");
+        out.append(indent);
+        out.append("        \"name\": ");
+        AppendQuotedStringText(target.name, out);
+        if(hasPos || hasNorm)
+            out.append(",\n");
+        else
+            out.append("\n");
+        if(hasPos){
+            out.append(indent);
+            out.append("        \"position_deltas\": [\n");
+            for(usize di = 0u; di < target.positionDeltas.size(); ++di){
+                const SourceMeshMorphDelta d = target.positionDeltas[di];
+                out.append(indent);
+                if(di + 1u < target.positionDeltas.size())
+                    out.append(StringFormat("            [{}, {:.6g}, {:.6g}, {:.6g}],\n", d.streamIndex, d.delta.x, d.delta.y, d.delta.z));
+                else
+                    out.append(StringFormat("            [{}, {:.6g}, {:.6g}, {:.6g}]\n", d.streamIndex, d.delta.x, d.delta.y, d.delta.z));
+            }
+            out.append(indent);
+            if(hasNorm)
+                out.append("        ],\n");
+            else
+                out.append("        ]\n");
+        }
+        if(hasNorm){
+            out.append(indent);
+            out.append("        \"normal_deltas\": [\n");
+            for(usize di = 0u; di < target.normalDeltas.size(); ++di){
+                const SourceMeshMorphDelta d = target.normalDeltas[di];
+                out.append(indent);
+                if(di + 1u < target.normalDeltas.size())
+                    out.append(StringFormat("            [{}, {:.6g}, {:.6g}, {:.6g}],\n", d.streamIndex, d.delta.x, d.delta.y, d.delta.z));
+                else
+                    out.append(StringFormat("            [{}, {:.6g}, {:.6g}, {:.6g}]\n", d.streamIndex, d.delta.x, d.delta.y, d.delta.z));
+            }
+            out.append(indent);
+            out.append("        ]\n");
+        }
+        out.append(indent);
+        if(ti + 1u < morphTargets.size())
+            out.append("    },\n");
+        else
+            out.append("    }\n");
+    }
+    out.append(indent);
+    out.append("];\n");
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

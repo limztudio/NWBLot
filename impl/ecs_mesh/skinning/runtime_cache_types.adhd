@@ -112,15 +112,22 @@ b8 HasCompleteSplitMeshSkinningPayload(
     const usize meshletPrimitiveIndexCount,
     const u32 meshletPositionRefCount,
     const u32 meshletAttributeRefCount,
-    const usize attributeSkinCount
+    const usize attributeSkinCount,
+    const usize morphTargetCount,
+    const usize positionMorphRangeCount,
+    const usize positionMorphDeltaCount,
+    const usize attributeMorphRangeCount,
+    const usize attributeMorphDeltaCount
 ){
+    const b8 hasSkin = skinCount != 0u;
+    const b8 hasMorph = morphTargetCount != 0u;
     return
         restPositionCount != 0u
         && restNormalCount != 0u
         && restTangentCount == restNormalCount
         && uv0Count != 0u
         && colorCount != 0u
-        && skinCount != 0u
+        && (hasSkin || hasMorph)
         && meshletCount != 0u
         && meshletBoundsCount == meshletCount
         && meshletPositionRefDeltaCount != 0u
@@ -129,7 +136,8 @@ b8 HasCompleteSplitMeshSkinningPayload(
         && meshletPrimitiveIndexCount != 0u
         && meshletPositionRefCount > 0u
         && meshletAttributeRefCount > 0u
-        && attributeSkinCount == cast<usize>(meshletAttributeRefCount)
+        && (!hasSkin || attributeSkinCount == cast<usize>(meshletAttributeRefCount))
+        && (!hasMorph || (positionMorphRangeCount == restPositionCount && positionMorphDeltaCount != 0u && attributeMorphRangeCount == restNormalCount && attributeMorphDeltaCount != 0u))
     ;
 }
 

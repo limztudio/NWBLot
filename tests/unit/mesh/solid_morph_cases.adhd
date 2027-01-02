@@ -1,0 +1,209 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/common/value_storage.adhd>
+
+#include <impl/assets_mesh/cook/mesh.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_MorphCaseArena = "tests/mesh/morph_codec/cook";
+const Name s_MorphMeshPath = "tests/mesh/morph_codec";
+
+const StringView s_MorphMeshSource = "mesh asset;\nasset.positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];\nasset.normals = [[0, 0, 1], [1, 0, 0], [0, 1, 0], [0, 0, -1]];\nasset.tangents = [[1, 0, 0, 1]];\nasset.uv0 = [[0, 0]];\nasset.colors = [[1, 1, 1, 1]];\nasset.vertex_refs = [[0, 0, 0, 0, 0], [1, 1, 0, 0, 0], [2, 2, 0, 0, 0], [3, 3, 0, 0, 0]];\nasset.indices = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];\nasset.morph_targets = [{\"name\": \"smile\", \"position_deltas\": [[3, 0.0, 0.0, 0.5], [1, 0.25, 0.0, 0.0]], \"normal_deltas\": [[3, 0.0, 0.0, 0.2], [1, 0.1, 0.0, 0.0]]}, {\"name\": \"blink\", \"position_deltas\": [[2, 0.0, -0.3, 0.0]]}];\n";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<Mesh> CookMorphMeshFromSource(const StringView source){
+    MetascriptDocumentWorkspace workspace(s_MorphCaseArena);
+    if(!workspace.document.parse(source))
+        return MakeUnexpected(Failure());
+    const auto asset = workspace.document.borrowVariable("asset");
+    if(!asset.has_value())
+        return MakeUnexpected(Failure());
+
+    CpuTaskScheduler scheduler(1u);
+    auto entry = ParseMeshCookMetadata(s_MorphMeshPath, Path("tests/mesh/morph_codec.nwb"), asset.value(), scheduler);
+    if(!entry.has_value())
+        return MakeUnexpected(Failure());
+    return BuildMeshAsset(entry.value());
+}
+
+Expected<Vector<u8>> SerializeMorphMesh(const Mesh mesh){
+    DeclaredAssetCodec<Mesh> codec = DeclaredAssetCodec<Mesh>();
+    HeapStorage storage(s_MorphCaseArena);
+    TestValueSlot<AssetByteBuffer> binarySlot;
+    mut AssetByteBuffer binary = binarySlot.constructIn(storage);
+    if(!codec.serialize(mesh, binary))
+        return MakeUnexpected(Failure());
+    Vector<u8> result;
+    result.reserve(binary.size());
+    for(usize index = 0u; index < binary.size(); ++index)
+        result.push_back(binary[index]);
+    return result;
+}
+
+b8 NearF32(const f32 a, const f32 b, const f32 eps){
+    return Abs(a - b) <= eps;
+}
+
+void VerifyMeshMorphTargets_CookRoundtripAndReorderRemap(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    EXPECT_EQ(s_MeshBinaryMagic, 0x4D534839u);
+
+    const Expected<Mesh> cooked = CookMorphMeshFromSource(s_MorphMeshSource);
+    ASSERT_TRUE(cooked.has_value());
+    const Mesh built = cooked.value();
+    ASSERT_EQ(built.morphTargetCount(), 2u);
+    EXPECT_EQ(built.findMorphTargetIndex("smile"), 0u);
+    EXPECT_EQ(built.findMorphTargetIndex("blink"), 1u);
+    EXPECT_EQ(built.findMorphTargetIndex("missing"), s_MeshMissingStreamIndex);
+
+    const Expected<Vector<u8>> binary = SerializeMorphMesh(built);
+    ASSERT_TRUE(binary.has_value());
+
+    Mesh loaded(s_MorphMeshPath);
+    ASSERT_TRUE(loaded.loadBinary(binary.value()));
+    ASSERT_EQ(loaded.morphTargetCount(), 2u);
+    ASSERT_EQ(loaded.morphPositionDeltas().size(), 3u);
+    ASSERT_EQ(loaded.morphNormalDeltas().size(), 2u);
+
+    const MeshMorphTarget smile = loaded.morphTargets()[0u];
+    EXPECT_EQ(smile.positionDeltaCount, 2u);
+    EXPECT_EQ(smile.normalDeltaCount, 2u);
+
+    b8 sawPosX1 = false;
+    b8 sawPosZ3 = false;
+    for(u32 i = 0u; i < smile.positionDeltaCount; ++i){
+        const MeshMorphDelta d = loaded.morphPositionDeltas()[cast<usize>(smile.positionDeltaOffset + i)];
+        if(i > 0u){
+            const MeshMorphDelta prev = loaded.morphPositionDeltas()[cast<usize>(smile.positionDeltaOffset + i - 1u)];
+            EXPECT_LT(prev.streamIndex, d.streamIndex);
+        }
+        const f32x3u pos = loaded.positionStream()[cast<usize>(d.streamIndex)];
+        if(NearF32(pos.x, 1.0f, 1.0e-5f) && NearF32(pos.y, 0.0f, 1.0e-5f) && NearF32(pos.z, 0.0f, 1.0e-5f)){
+            EXPECT_NEAR(d.delta.x, 0.25f, 1.0e-5f);
+            EXPECT_NEAR(d.delta.z, 0.0f, 1.0e-5f);
+            sawPosX1 = true;
+        }
+        else if(NearF32(pos.x, 0.0f, 1.0e-5f) && NearF32(pos.y, 0.0f, 1.0e-5f) && NearF32(pos.z, 1.0f, 1.0e-5f)){
+            EXPECT_NEAR(d.delta.x, 0.0f, 1.0e-5f);
+            EXPECT_NEAR(d.delta.z, 0.5f, 1.0e-5f);
+            sawPosZ3 = true;
+        }
+    }
+    EXPECT_TRUE(sawPosX1);
+    EXPECT_TRUE(sawPosZ3);
+
+    const MeshMorphTarget blink = loaded.morphTargets()[1u];
+    ASSERT_EQ(blink.positionDeltaCount, 1u);
+    ASSERT_EQ(blink.normalDeltaCount, 0u);
+    const MeshMorphDelta blinkDelta = loaded.morphPositionDeltas()[cast<usize>(blink.positionDeltaOffset)];
+    const f32x3u blinkPos = loaded.positionStream()[cast<usize>(blinkDelta.streamIndex)];
+    EXPECT_NEAR(blinkPos.y, 1.0f, 1.0e-5f);
+    EXPECT_NEAR(blinkDelta.delta.y, -0.3f, 1.0e-5f);
+
+    Vector<u8> oldMagic = binary.value();
+    const u32 magicMsh8 = 0x4D534838u;
+    Vector<u8> magicBytes;
+    AppendPOD(magicBytes, magicMsh8);
+    for(usize i = 0u; i < magicBytes.size(); ++i)
+        oldMagic[i] = magicBytes[i];
+    Mesh rejected(s_MorphMeshPath);
+    EXPECT_FALSE(rejected.loadBinary(oldMagic));
+    EXPECT_GT(logger.errorCount(), 0u);
+}
+
+void VerifyMeshMorphTargets_RejectsInvalidCookMetadata(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    const StringView baseMesh = "mesh asset;\nasset.positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];\nasset.normals = [[0, 0, 1]];\nasset.tangents = [[1, 0, 0, 1]];\nasset.uv0 = [[0, 0]];\nasset.colors = [[1, 1, 1, 1]];\nasset.vertex_refs = [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 0, 0, 0], [3, 0, 0, 0, 0]];\nasset.indices = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];\n";
+
+    const String duplicateNames = String(baseMesh) + "asset.morph_targets = [{\"name\": \"a\"}, {\"name\": \"a\"}];\n";
+    EXPECT_FALSE(CookMorphMeshFromSource(duplicateNames).has_value());
+
+    const String outOfRange = String(baseMesh) + "asset.morph_targets = [{\"name\": \"a\", \"position_deltas\": [[4, 1, 0, 0]]}];\n";
+    EXPECT_FALSE(CookMorphMeshFromSource(outOfRange).has_value());
+
+    const String duplicateIndex = String(baseMesh) + "asset.morph_targets = [{\"name\": \"a\", \"position_deltas\": [[1, 1, 0, 0], [1, 0, 1, 0]]}];\n";
+    EXPECT_FALSE(CookMorphMeshFromSource(duplicateIndex).has_value());
+
+    const String badField = String(baseMesh) + "asset.morph_targets = [{\"name\": \"a\", \"unknown\": 1}];\n";
+    EXPECT_FALSE(CookMorphMeshFromSource(badField).has_value());
+
+    EXPECT_GE(logger.errorCount(), 4u);
+}
+
+void VerifyMeshMorphTargets_RejectsInvalidBinaryValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    Vector<MeshMorphTarget> emptyTargets;
+    Vector<MeshMorphDelta> orphanDeltas;
+    MeshMorphDelta d0;
+    d0.streamIndex = 0u;
+    d0.delta = f32x3u(1.0f, 0.0f, 0.0f);
+    orphanDeltas.push_back(d0);
+    Vector<MeshMorphDelta> emptyNormals;
+    EXPECT_FALSE(ValidateMeshMorphTargets(emptyTargets, orphanDeltas, emptyNormals, 4u, 4u, "test", "morph"));
+
+    Vector<MeshMorphTarget> targets;
+    MeshMorphTarget t0;
+    t0.nameHash = Name("smile").hash();
+    t0.positionDeltaOffset = 0u;
+    t0.positionDeltaCount = 2u;
+    targets.push_back(t0);
+
+    Vector<MeshMorphDelta> unsorted;
+    MeshMorphDelta d1;
+    d1.streamIndex = 2u;
+    d1.delta = f32x3u(0.0f, 1.0f, 0.0f);
+    unsorted.push_back(d1);
+    unsorted.push_back(d0);
+    EXPECT_FALSE(ValidateMeshMorphTargets(targets, unsorted, emptyNormals, 4u, 4u, "test", "morph"));
+
+    Vector<MeshMorphDelta> nonFinite;
+    MeshMorphDelta dn;
+    dn.streamIndex = 0u;
+    dn.delta = f32x3u(bit_cast<f32>(0x7fc00000u), 0.0f, 0.0f);
+    nonFinite.push_back(dn);
+    targets[0u].positionDeltaCount = 1u;
+    EXPECT_FALSE(ValidateMeshMorphTargets(targets, nonFinite, emptyNormals, 4u, 4u, "test", "morph"));
+
+    Vector<MeshMorphDelta> trailing;
+    trailing.push_back(d0);
+    trailing.push_back(d1);
+    EXPECT_FALSE(ValidateMeshMorphTargets(targets, trailing, emptyNormals, 4u, 4u, "test", "morph"));
+
+    Vector<MeshMorphDelta> oob;
+    MeshMorphDelta dOob;
+    dOob.streamIndex = 4u;
+    dOob.delta = f32x3u(0.0f, 0.0f, 1.0f);
+    oob.push_back(dOob);
+    EXPECT_FALSE(ValidateMeshMorphTargets(targets, oob, emptyNormals, 4u, 4u, "test", "morph"));
+
+    EXPECT_EQ(logger.errorCount(), 5u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(MeshMorphTargets, CookRoundtripAndReorderRemap, VerifyMeshMorphTargets_CookRoundtripAndReorderRemap)
+NWB_ADHD_GTEST(MeshMorphTargets, RejectsInvalidCookMetadata, VerifyMeshMorphTargets_RejectsInvalidCookMetadata)
+NWB_ADHD_GTEST(MeshMorphTargets, RejectsInvalidBinaryValidation, VerifyMeshMorphTargets_RejectsInvalidBinaryValidation)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,109 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/global.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AnimationClipBinaryMagic = 0x414E4D31u;
+const u32 s_AnimationClipFlagLooping = 1u;
+const u32 s_AnimationClipFlagAdditive = 2u;
+const u32 s_AnimationClipAllowedFlagsMask = s_AnimationClipFlagLooping | s_AnimationClipFlagAdditive;
+const f32 s_AnimationQuaternionLengthEpsilon = 1.0e-12f;
+
+enum<u8> AnimationInterpolation{
+    Step = 0u,
+    Linear = 1u,
+    CubicSpline = 2u,
+    kCount
+}
+
+enum<u8> AnimationRootMotionMode{
+    None = 0u,
+    XZTranslation = 1u,
+    XZTranslationYaw = 2u,
+    FullTranslation = 3u,
+    FullTransform = 4u,
+    kCount
+}
+
+[align(8), serialize]
+class AnimationClipHeaderBinary{
+    public u32 magic = s_AnimationClipBinaryMagic;
+    public f32 duration = 0.0f;
+    public u32 flags = 0u;
+    public u32 rootMotionMode = 0u;
+    public NameHash rootMotionJointHash;
+    public u64 timeCount = 0u;
+    public u64 vec3Count = 0u;
+    public u64 quatCount = 0u;
+    public u64 morphValueCount = 0u;
+    public u64 jointTrackCount = 0u;
+    public u64 morphTrackCount = 0u;
+    public u64 eventCount = 0u;
+}
+
+[align(4), serialize]
+class AnimationChannelRange{
+    public u32 timeOffset = 0u;
+    public u32 valueOffset = 0u;
+    public u32 keyCount = 0u;
+    public u8 interpolation = cast<u8>(AnimationInterpolation::Linear);
+    public Array<u8, 3u> reserved;
+}
+
+[align(8), serialize]
+class AnimationJointTrack{
+    public NameHash jointNameHash;
+    public AnimationChannelRange translation;
+    public AnimationChannelRange rotation;
+    public AnimationChannelRange scale;
+}
+
+[align(8), serialize]
+class AnimationMorphTrack{
+    public NameHash targetNameHash;
+    public AnimationChannelRange weights;
+}
+
+[align(8), serialize]
+class AnimationEvent{
+    public f32 time = 0.0f;
+    public u32 reserved0 = 0u;
+    public NameHash nameHash;
+    public f32 floatPayload = 0.0f;
+    public i32 intPayload = 0;
+}
+
+const usize s_AnimationClipHeaderBinaryBytes = 136u;
+const usize s_AnimationChannelRangeBytes = 16u;
+const usize s_AnimationJointTrackBytes = 112u;
+const usize s_AnimationMorphTrackBytes = 80u;
+const usize s_AnimationEventBytes = 80u;
+
+static_assert(size_of<AnimationClipHeaderBinary>() == s_AnimationClipHeaderBinaryBytes, "AnimationClipHeaderBinary size mismatch");
+static_assert(size_of<AnimationChannelRange>() == s_AnimationChannelRangeBytes, "AnimationChannelRange size mismatch");
+static_assert(size_of<AnimationJointTrack>() == s_AnimationJointTrackBytes, "AnimationJointTrack size mismatch");
+static_assert(size_of<AnimationMorphTrack>() == s_AnimationMorphTrackBytes, "AnimationMorphTrack size mismatch");
+static_assert(size_of<AnimationEvent>() == s_AnimationEventBytes, "AnimationEvent size mismatch");
+
+u32 AnimationInterpolationValueStride(const u8 interpolation){
+    if(interpolation == cast<u8>(AnimationInterpolation::CubicSpline))
+        return 3u;
+    return 1u;
+}
+
+b8 IsValidAnimationInterpolation(const u8 interpolation){
+    return interpolation < cast<u8>(AnimationInterpolation::kCount);
+}
+
+b8 IsValidAnimationRootMotionMode(const u32 mode){
+    return mode < cast<u32>(AnimationRootMotionMode::kCount);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

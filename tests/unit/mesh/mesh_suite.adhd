@@ -3,16 +3,19 @@
 
 
 #include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/unit/mesh/skinning_name_cases.adhd>
 
+#include <impl/ecs_mesh/components.adhd>
 #include <impl/ecs_mesh/skinning/constants.adhd>
 #include <impl/assets_mesh/meshlet/ref_validation.adhd>
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
+#include <impl/ecs_mesh/skinning/runtime_cache.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>
 
 
@@ -573,7 +576,7 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
     mut MeshSkinningDeformationState state = stateSlot.constructIn(arena);
     const ArenaMemoryStats before = arena.memoryStats();
 
-    const Expected<u64> rejected = state.stage(MeshSkinningDeformationInputs(), Span<SkeletonJointMatrix>());
+    const Expected<u64> rejected = state.stage(MeshSkinningDeformationInputs(), Span<SkeletonJointMatrix>(), Span<f32>());
     ASSERT_FALSE(rejected.has_value());
 
     EXPECT_FALSE(state.accept(1u));
@@ -582,6 +585,76 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
     EXPECT_EQ(after.reservedBytes, before.reservedBytes);
     EXPECT_EQ(after.usedBytes, before.usedBytes);
     EXPECT_EQ(after.allocationCount, before.allocationCount);
+}
+
+void VerifyMorphTargetWeights_ComponentHelpersAndDeformationState(){
+    MorphTargetWeightComponent comp = MorphTargetWeightComponent();
+    EXPECT_FLOAT_EQ(FindMorphTargetWeight(comp, Name("smile")), 0.0f);
+    SetMorphTargetWeight(comp, s_NameNone, 0.75f);
+    EXPECT_TRUE(comp.weights.empty());
+
+    SetMorphTargetWeight(comp, Name("smile"), 0.4f);
+    SetMorphTargetWeight(comp, Name("blink"), 0.8f);
+    EXPECT_FLOAT_EQ(FindMorphTargetWeight(comp, Name("smile")), 0.4f);
+    EXPECT_FLOAT_EQ(FindMorphTargetWeight(comp, Name("blink")), 0.8f);
+    EXPECT_EQ(comp.weights.size(), 2u);
+
+    SetMorphTargetWeight(comp, Name("smile"), 0.9f);
+    EXPECT_FLOAT_EQ(FindMorphTargetWeight(comp, Name("smile")), 0.9f);
+    EXPECT_EQ(comp.weights.size(), 2u);
+
+    Vector<f32> weights;
+    weights.push_back(0.25f);
+    weights.push_back(0.75f);
+
+    Vector<SkeletonJointMatrix> pendingJoints;
+    Vector<f32> pendingMorphWeights;
+    u64 serial = 0u;
+    u64 acceptedRevision = 0u;
+    b8 isCurrent = false;
+
+    const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(true, Span<SkeletonJointMatrix>(), false, Span<f32>(weights), acceptedRevision, serial, pendingJoints, pendingMorphWeights);
+    ASSERT_TRUE(candidate.has_value());
+    ASSERT_TRUE(TryAcceptMeshSkinningDeformationCandidate(candidate.value(), serial, acceptedRevision, isCurrent));
+    EXPECT_TRUE(isCurrent);
+    EXPECT_GT(ResolveMeshSkinningDeformationContentRevision(isCurrent, acceptedRevision, 0u), 0u);
+
+    EXPECT_TRUE(CanReuseMeshSkinningDeformationState(false, acceptedRevision, true, 0u, 0u, 0u, 0u, false, Span<SkeletonJointMatrix>(), Span<SkeletonJointMatrix>(), Span<f32>(weights), Span<f32>(pendingMorphWeights)));
+
+    weights[1u] = 0.5f;
+    EXPECT_FALSE(CanReuseMeshSkinningDeformationState(false, acceptedRevision, true, 0u, 0u, 0u, 0u, false, Span<SkeletonJointMatrix>(), Span<SkeletonJointMatrix>(), Span<f32>(weights), Span<f32>(pendingMorphWeights)));
+}
+
+void VerifyMorphTargetWeights_ResolvesModelChildOwnerAndMorphOnlyTarget(){
+    EcsTestWorld testWorld;
+    mut World world = testWorld.world;
+
+    Entity owner = world.createEntity();
+    owner.addComponent<MorphTargetWeightComponent>();
+
+    Entity child = world.createEntity();
+    child.addComponent<MeshComponent>();
+    mut ModelObjectComponent childObj = child.addComponent<ModelObjectComponent>();
+    childObj.owner = owner.id();
+    childObj.kind = ModelObjectKind::StaticMesh;
+
+    EXPECT_EQ(ResolveEntityMorphWeightOwner(world, child.id(), child.id()), owner.id());
+    EXPECT_TRUE(EntityHasMorphOnlyDeformationTarget(world, child.id()));
+
+    child.addComponent<SkinnedMeshBindingComponent>();
+    EXPECT_FALSE(EntityHasMorphOnlyDeformationTarget(world, child.id()));
+
+    Entity direct = world.createEntity();
+    direct.addComponent<MeshComponent>();
+    direct.addComponent<MorphTargetWeightComponent>();
+    EXPECT_EQ(ResolveEntityMorphWeightOwner(world, direct.id(), owner.id()), direct.id());
+    EXPECT_TRUE(EntityHasMorphOnlyDeformationTarget(world, direct.id()));
+
+    Entity bare = world.createEntity();
+    bare.addComponent<MeshComponent>();
+    EXPECT_FALSE(ResolveEntityMorphWeightOwner(world, bare.id(), bare.id()).valid());
+    EXPECT_FALSE(EntityHasMorphOnlyDeformationTarget(world, bare.id()));
+    EXPECT_EQ(ResolveEntityMorphWeightOwner(world, bare.id(), owner.id()), owner.id());
 }
 
 
@@ -746,6 +819,8 @@ registration GoogleTestFinalCase(SkinningPayload, StaticInfluenceEncodingRejects
 
 
 NWB_ADHD_GTEST(SkinningDeformation, MissingResourceRejectsWithoutCandidateOrArenaPublication, VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPublication)
+NWB_ADHD_GTEST(MorphTargetWeights, ComponentHelpersAndDeformationState, VerifyMorphTargetWeights_ComponentHelpersAndDeformationState)
+NWB_ADHD_GTEST(MorphTargetWeights, ResolvesModelChildOwnerAndMorphOnlyTarget, VerifyMorphTargetWeights_ResolvesModelChildOwnerAndMorphOnlyTarget)
 NWB_ADHD_GTEST(Mesh, DegenerateUvsUseStableTangentFallback, VerifyMesh_DegenerateUvsUseStableTangentFallback)
 NWB_ADHD_GTEST(Mesh, RejectsDegenerateTangentFrameTriangle, VerifyMesh_RejectsDegenerateTangentFrameTriangle)
 NWB_ADHD_GTEST(Mesh, RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame, VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame)

@@ -28,10 +28,104 @@ enum<u8> ExistingRuntimeMeshDisposition{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void BuildRuntimeMorphDeltaCsr(
+    const Span<MeshMorphTarget> morphTargets,
+    const Span<MeshMorphDelta> sourceDeltas,
+    const b8 usePositionDeltas,
+    const usize sourceStreamCount,
+    const Span<u32> runtimeSourceIndices,
+    mut Vector<MeshMorphDeltaRangeGpu> outRanges,
+    mut Vector<MeshMorphDeltaGpu> outDeltas
+){
+    outRanges.clear();
+    outDeltas.clear();
+    outRanges.resize(runtimeSourceIndices.size());
+
+    Vector<u32> srcCounts;
+    srcCounts.assign(sourceStreamCount, 0u);
+    usize totalSourceDeltas = 0u;
+    for(usize targetIndex = 0u; targetIndex < morphTargets.size(); ++targetIndex){
+        const MeshMorphTarget target = morphTargets[targetIndex];
+        u32 offset = target.normalDeltaOffset;
+        u32 count = target.normalDeltaCount;
+        if(usePositionDeltas){
+            offset = target.positionDeltaOffset;
+            count = target.positionDeltaCount;
+        }
+        const usize begin = cast<usize>(offset);
+        const usize end = begin + cast<usize>(count);
+        for(usize di = begin; di < end; ++di){
+            const usize srcIdx = cast<usize>(sourceDeltas[di].streamIndex);
+            if(srcIdx < sourceStreamCount){
+                ++srcCounts[srcIdx];
+                ++totalSourceDeltas;
+            }
+        }
+    }
+
+    if(totalSourceDeltas > 0u){
+        Vector<u32> srcOffsets;
+        srcOffsets.resize(sourceStreamCount + 1u);
+        u32 running = 0u;
+        for(usize s = 0u; s < sourceStreamCount; ++s){
+            srcOffsets[s] = running;
+            running += srcCounts[s];
+        }
+        srcOffsets[sourceStreamCount] = running;
+        Vector<u32> srcCursor = srcOffsets;
+        Vector<MeshMorphDeltaGpu> srcDeltas;
+        srcDeltas.resize(totalSourceDeltas);
+        for(usize targetIndex = 0u; targetIndex < morphTargets.size(); ++targetIndex){
+            const MeshMorphTarget target = morphTargets[targetIndex];
+            u32 offset = target.normalDeltaOffset;
+            u32 count = target.normalDeltaCount;
+            if(usePositionDeltas){
+                offset = target.positionDeltaOffset;
+                count = target.positionDeltaCount;
+            }
+            const usize begin = cast<usize>(offset);
+            const usize end = begin + cast<usize>(count);
+            for(usize di = begin; di < end; ++di){
+                const MeshMorphDelta srcDelta = sourceDeltas[di];
+                const usize srcIdx = cast<usize>(srcDelta.streamIndex);
+                if(srcIdx >= sourceStreamCount)
+                    continue;
+                const u32 dst = srcCursor[srcIdx];
+                srcCursor[srcIdx] = dst + 1u;
+                MeshMorphDeltaGpu gpuDelta;
+                gpuDelta.delta = srcDelta.delta;
+                gpuDelta.targetIndex = cast<u32>(targetIndex);
+                srcDeltas[cast<usize>(dst)] = gpuDelta;
+            }
+        }
+
+        outDeltas.reserve(runtimeSourceIndices.size());
+        for(usize r = 0u; r < runtimeSourceIndices.size(); ++r){
+            const usize srcIdx = cast<usize>(runtimeSourceIndices[r]);
+            if(srcIdx >= sourceStreamCount)
+                continue;
+            const u32 begin = srcOffsets[srcIdx];
+            const u32 count = srcOffsets[srcIdx + 1u] - begin;
+            if(count == 0u)
+                continue;
+            MeshMorphDeltaRangeGpu range;
+            range.offset = cast<u32>(outDeltas.size());
+            range.count = count;
+            outRanges[r] = range;
+            for(u32 k = 0u; k < count; ++k)
+                outDeltas.push_back(srcDeltas[cast<usize>(begin + k)]);
+        }
+    }
+
+    if(outDeltas.empty())
+        outDeltas.push_back(MeshMorphDeltaGpu());
+}
+
 b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStream, mut MeshSkinningRuntimeInstance instance){
     const Expected<MeshletRefTotalCounts> totalCounts = TrySumRuntimeMeshletRefCounts(mesh.meshlets());
     if(!totalCounts.has_value())
         return false;
+    const b8 hasSkin = !skinStream.empty();
     Vector<MeshletPositionStreamRef> runtimePositionRefs = Vector<MeshletPositionStreamRef>();
     Vector<MeshletAttributeStreamRef> runtimeAttributeRefs = Vector<MeshletAttributeStreamRef>();
     runtimePositionRefs.resize(totalCounts.value().positionRefCount);
@@ -39,6 +133,13 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
     instance.meshletPositionRefDeltas.clear();
     instance.meshletAttributeRefDeltas.clear();
     instance.attributeSkins.clear();
+    instance.morphTargetNames.clear();
+    instance.positionMorphRanges.clear();
+    instance.positionMorphDeltas.clear();
+    instance.attributeMorphRanges.clear();
+    instance.attributeMorphDeltas.clear();
+    Vector<u32> runtimeSourcePositions;
+    Vector<u32> runtimeSourceNormals;
     Vector<UnpackedMeshletDesc> runtimeUnpackedMeshlets;
     if(!TryDecodeRuntimeZippedMeshletStreams(
         mesh.meshlets(),
@@ -53,27 +154,31 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
         instance.restPositions,
         instance.restNormals,
         instance.restTangents,
+        runtimeSourcePositions,
+        runtimeSourceNormals,
         runtimeUnpackedMeshlets,
         runtimePositionRefs,
         runtimeAttributeRefs
     ))
         return false;
 
-    const Expected<void, MeshletAttributeSkinFailure> resolvedSkins = ResolveMeshletAttributeSkins(runtimeUnpackedMeshlets, runtimePositionRefs, instance.meshletLocalVertexRefs, runtimeAttributeRefs.size(), instance.attributeSkins);
-    if(!resolvedSkins.has_value()){
-        const MeshletAttributeSkinFailure failure = resolvedSkins.error();
-        if(failure.kind == MeshletAttributeSkinFailureKind::ConflictingSkin)
-            error("MeshSkinningRuntimeCache: source meshlet {} shares an attribute across skin identities", failure.meshletIndex);
-        else
-            error("MeshSkinningRuntimeCache: source attribute ref {} is unreferenced", failure.attributeIndex);
-        return false;
+    if(hasSkin){
+        const Expected<void, MeshletAttributeSkinFailure> resolvedSkins = ResolveMeshletAttributeSkins(runtimeUnpackedMeshlets, runtimePositionRefs, instance.meshletLocalVertexRefs, runtimeAttributeRefs.size(), instance.attributeSkins);
+        if(!resolvedSkins.has_value()){
+            const MeshletAttributeSkinFailure failure = resolvedSkins.error();
+            if(failure.kind == MeshletAttributeSkinFailureKind::ConflictingSkin)
+                error("MeshSkinningRuntimeCache: source meshlet {} shares an attribute across skin identities", failure.meshletIndex);
+            else
+                error("MeshSkinningRuntimeCache: source attribute ref {} is unreferenced", failure.attributeIndex);
+            return false;
+        }
     }
 
     instance.meshlets.resize(runtimeUnpackedMeshlets.size());
     if(!EncodeMeshletRefDeltas(
         runtimePositionRefs,
         runtimeAttributeRefs,
-        true,
+        hasSkin,
         runtimeUnpackedMeshlets,
         lambda[](const usize meshletIndex, const auto reason) -> b8{
             error("MeshSkinningRuntimeCache: runtime meshlet {} {}", meshletIndex, reason);
@@ -84,6 +189,15 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
         instance.meshletAttributeRefDeltas
     ))
         return false;
+
+    const Span<MeshMorphTarget> morphTargets = mesh.morphTargets();
+    if(!morphTargets.empty()){
+        instance.morphTargetNames.reserve(morphTargets.size());
+        for(const MeshMorphTarget target : morphTargets)
+            instance.morphTargetNames.push_back(Name(target.nameHash));
+        BuildRuntimeMorphDeltaCsr(morphTargets, mesh.morphPositionDeltas(), true, mesh.positionStream().size(), Span<u32>(runtimeSourcePositions), instance.positionMorphRanges, instance.positionMorphDeltas);
+        BuildRuntimeMorphDeltaCsr(morphTargets, mesh.morphNormalDeltas(), false, mesh.normalStream().size(), Span<u32>(runtimeSourceNormals), instance.attributeMorphRanges, instance.attributeMorphDeltas);
+    }
 
     instance.meshletPositionRefCount = cast<u32>(runtimePositionRefs.size());
     instance.meshletAttributeRefCount = cast<u32>(runtimeAttributeRefs.size());
@@ -192,17 +306,24 @@ b8 ValidateRuntimeMeshUploadPayload(const MeshSkinningRuntimeInstance instance){
         instance.meshletAttributeRefDeltas,
         instance.meshletLocalVertexRefs.size(),
         instance.meshletPrimitiveIndices.size(),
-        instance.attributeSkins
+        instance.attributeSkins,
+        instance.morphTargetNames.size(),
+        instance.positionMorphRanges.size(),
+        instance.positionMorphDeltas.size(),
+        instance.attributeMorphRanges.size(),
+        instance.attributeMorphDeltas.size()
     ))
         return false;
-    assert(instance.skeletonJointCount > 0u && instance.skeletonJointCount <= cast<u32>(u16.max) + 1u);
-    assert(ValidInverseBindMatrixCount(instance.inverseBindMatrices.size(), instance.skeletonJointCount));
+    if(!instance.skin.empty()){
+        assert(instance.skeletonJointCount > 0u && instance.skeletonJointCount <= cast<u32>(u16.max) + 1u);
+        assert(ValidInverseBindMatrixCount(instance.inverseBindMatrices.size(), instance.skeletonJointCount));
 #if defined(NWB_DEBUG)
-    for(const SkeletonJointMatrix matrix : instance.inverseBindMatrices)
-        assert(MatrixIsInvertibleAffine(LoadFloat(matrix), s_SkinValidationEpsilon, s_SkinValidationEpsilon));
-    for(const SkinInfluence4 skin : instance.skin)
-        assert(ValidSkinInfluenceWeights(LoadFloat(skin.weight)) && SkinInfluenceFitsSkeleton(skin, instance.skeletonJointCount));
+        for(const SkeletonJointMatrix matrix : instance.inverseBindMatrices)
+            assert(MatrixIsInvertibleAffine(LoadFloat(matrix), s_SkinValidationEpsilon, s_SkinValidationEpsilon));
+        for(const SkinInfluence4 skin : instance.skin)
+            assert(ValidSkinInfluenceWeights(LoadFloat(skin.weight)) && SkinInfluenceFitsSkeleton(skin, instance.skeletonJointCount));
 #endif
+    }
     return true;
 }
 
@@ -277,6 +398,10 @@ void ResetSkinningRuntimeUploadBuffers(mut MeshSkinningRuntimeInstance instance)
     instance.meshletLocalVertexRefBuffer.reset();
     instance.meshletPrimitiveIndexBuffer.reset();
     instance.attributeSkinBuffer.reset();
+    instance.positionMorphRangeBuffer.reset();
+    instance.positionMorphDeltaBuffer.reset();
+    instance.attributeMorphRangeBuffer.reset();
+    instance.attributeMorphDeltaBuffer.reset();
     instance.triangleIndexBuffer.reset();
     instance.attributeBuffer.reset();
     instance.meshletLocalBoundsBuffer.reset();
@@ -287,30 +412,137 @@ void ResetSkinningRuntimeUploadBuffers(mut MeshSkinningRuntimeInstance instance)
 }
 
 void MeshSkinningRuntimeCache::prepareResources(mut World world){
-    auto view = world.view<SkinnedMeshBindingComponent>();
-    const usize count = view.candidateCount();
-    if(count == 0u){
+    auto skinView = world.view<SkinnedMeshBindingComponent>();
+    auto morphWeightView = world.view<MorphTargetWeightComponent>();
+    if(skinView.candidateCount() == 0u && morphWeightView.candidateCount() == 0u){
         this.clear();
         return;
     }
+    auto morphDirectView = world.view<MeshComponent, MorphTargetWeightComponent>();
+    auto modelMeshView = world.view<MeshComponent, ModelObjectComponent>();
+    usize count = skinView.candidateCount();
+    if(morphWeightView.candidateCount() > 0u)
+        count += morphDirectView.candidateCount() + modelMeshView.candidateCount();
     this.m_instances.reserve(count);
     this.m_handleToEntity.reserve(count);
     this.m_sources.reserve(count);
     const b8 prune = !this.m_instances.empty();
     mut MeshSkinningRuntimeCache cache = this;
-    view.each(lambda[mut cache](const EntityID entity, mut SkinnedMeshBindingComponent binding) -> void{
+    skinView.each(lambda[mut cache](const EntityID entity, mut SkinnedMeshBindingComponent binding) -> void{
         if(!cache.ensureRuntimeMesh(entity, binding))
             binding.runtimeMesh.reset();
     });
+    if(morphWeightView.candidateCount() > 0u){
+        morphDirectView.each(lambda[mut cache, mut world](const EntityID entity, const MeshComponent meshComp, const MorphTargetWeightComponent morphWeights) -> void{
+            if(world.hasComponent<SkinnedMeshBindingComponent>(entity))
+                return;
+            cache.ensureMorphOnlyRuntimeMesh(entity, meshComp.mesh);
+        });
+        modelMeshView.each(lambda[mut cache, mut world](const EntityID entity, const MeshComponent meshComp, const ModelObjectComponent obj) -> void{
+            if(world.hasComponent<MorphTargetWeightComponent>(entity) || !EntityHasMorphOnlyDeformationTarget(world, entity))
+                return;
+            cache.ensureMorphOnlyRuntimeMesh(entity, meshComp.mesh);
+        });
+    }
     if(prune){
         Vector<EntityID> stale;
         for(const auto item : this.m_instances){
-            if(!world.hasComponent<SkinnedMeshBindingComponent>(item.first))
+            const b8 isSkinned = world.hasComponent<SkinnedMeshBindingComponent>(item.first);
+            const b8 isMorphOnly = EntityHasMorphOnlyDeformationTarget(world, item.first);
+            if(!isSkinned && !isMorphOnly)
                 stale.push_back(item.first);
         }
         for(const EntityID entity : stale)
             this.releaseRuntimeMesh(entity);
     }
+}
+
+b8 MeshSkinningRuntimeCache::ensureMeshOnlySourceLoaded(const AssetRef<Mesh> ref){
+    assert(ref.valid());
+    if(this.m_sources.contains(ref.name()))
+        return true;
+    auto mesh = LoadTypedAssetSync<Mesh>(this.m_assets, ref.name(), s_MeshSkinningAssetLoadContext);
+    if(!mesh.has_value())
+        return false;
+    const auto stored = this.m_sources.try_emplace(ref.name());
+    if(!stored.second){
+        error("MeshSkinningRuntimeCache: mesh source identity was already registered");
+        return false;
+    }
+    mut MeshSkinningSource source = stored.first.value();
+    mut UniquePtr<Mesh> loadedMesh = mesh.value();
+    MoveInto<UniquePtr<Mesh>>(source.meshAsset, loadedMesh);
+    return true;
+}
+
+b8 MeshSkinningRuntimeCache::ensureMorphOnlyRuntimeMesh(const EntityID entity, const AssetRef<Mesh> meshRef){
+    if(!meshRef.valid()){
+        this.releaseRuntimeMesh(entity);
+        return false;
+    }
+    const Name sourceName = meshRef.name();
+    const auto existing = this.m_instances.find(entity);
+    if(existing != this.m_instances.end()){
+        mut MeshSkinningRuntimeInstance instance = existing.value();
+        const auto disposition = ClassifyExistingRuntimeMesh(true, instance.sourceName, sourceName, instance.dirtyFlags);
+        if(disposition == ExistingRuntimeMeshDisposition::ReuseClean || disposition == ExistingRuntimeMeshDisposition::ReuploadDirty){
+            if(disposition == ExistingRuntimeMeshDisposition::ReuploadDirty){
+                if(!this.uploadRuntimeMeshBuffers(instance)){
+                    this.releaseRuntimeMesh(entity);
+                    return false;
+                }
+                instance.dirtyFlags &= ~RuntimeMeshDirtyFlag::All;
+            }
+            return instance.valid();
+        }
+        this.releaseRuntimeMesh(entity);
+    }
+    if(!this.ensureMeshOnlySourceLoaded(meshRef))
+        return false;
+    mut MeshSkinningSource source = this.m_sources.at(sourceName);
+    const Mesh mesh = source.meshAsset.deref();
+    if(mesh.morphTargetCount() == 0u){
+        if(source.referenceCount == 0u)
+            this.m_sources.erase(sourceName);
+        return false;
+    }
+    PendingSkinningInstance pending(this.m_instances, this.m_sources, entity, sourceName);
+    const auto handle = TryAllocateRuntimeMeshHandleValue(this.m_handleToEntity, this.m_nextHandleValue);
+    if(!handle.has_value())
+        return false;
+    const auto stored = this.m_instances.try_emplace(entity, this.emptyInstance());
+    if(!stored.second){
+        error("MeshSkinningRuntimeCache: runtime instance identity was already registered");
+        return false;
+    }
+    pending.inserted = true;
+    mut MeshSkinningRuntimeInstance instance = stored.first.value();
+    instance.handle.value = handle.value();
+    instance.entity = entity;
+    instance.sourceName = sourceName;
+    instance.uv0 = mesh.uv0Stream();
+    instance.colors = mesh.colorStream();
+    instance.skeletonJointCount = 0u;
+    instance.meshletBounds = mesh.meshletBounds();
+    instance.meshletLocalVertexRefs = mesh.meshletLocalVertexRefs();
+    instance.meshletPrimitiveIndices = mesh.meshletPrimitiveIndices();
+    instance.solidTriangleWords = Span<u32>(mesh.solidTriangleWords());
+    instance.dirtyFlags = RuntimeMeshDirtyFlag::All;
+    const Span<SkinInfluence4> emptySkin = Span<SkinInfluence4>();
+    if(!BuildRuntimeZippedPayload(mesh, emptySkin, instance) || !this.uploadRuntimeMeshBuffers(instance))
+        return false;
+    instance.dirtyFlags &= ~RuntimeMeshDirtyFlag::All;
+    if(!instance.valid()){
+        error("MeshSkinningRuntimeCache: prepared morph-only runtime mesh is incomplete");
+        return false;
+    }
+    if(!this.m_handleToEntity.emplace(handle.value(), entity).second){
+        error("MeshSkinningRuntimeCache: runtime mesh handle was already registered");
+        return false;
+    }
+    ++source.referenceCount;
+    pending.published = true;
+    return true;
 }
 
 b8 MeshSkinningRuntimeCache::ensureSourceLoaded(const AssetRef<Skin> ref){
@@ -435,7 +667,14 @@ b8 MeshSkinningRuntimeCache::uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeIns
     created = created && CreatePaddedRawRuntimeBuffer(instance, s_MeshletAttributeRefDeltasSuffix, instance.meshletAttributeRefDeltas, s_RuntimeCacheMeshletAttributeRefDeltaLabel, this.m_graphics, instance.meshletAttributeRefDeltaBuffer);
     created = created && CreateTypedRuntimeBuffer<MeshletLocalVertexRef>(instance, s_MeshletLocalVertexRefsSuffix, instance.meshletLocalVertexRefs, s_RuntimeCacheMeshletLocalVertexRefLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.meshletLocalVertexRefBuffer);
     created = created && CreatePaddedRawRuntimeBuffer(instance, s_MeshletPrimitiveIndicesSuffix, instance.meshletPrimitiveIndices, s_RuntimeCacheMeshletPrimitiveIndexLabel, this.m_graphics, instance.meshletPrimitiveIndexBuffer);
-    created = created && CreateTypedRuntimeBuffer<u32>(instance, s_AttributeSkinsSuffix, instance.attributeSkins, s_RuntimeCacheAttributeSkinLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.attributeSkinBuffer);
+    if(!instance.skin.empty())
+        created = created && CreateTypedRuntimeBuffer<u32>(instance, s_AttributeSkinsSuffix, instance.attributeSkins, s_RuntimeCacheAttributeSkinLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.attributeSkinBuffer);
+    if(!instance.morphTargetNames.empty()){
+        created = created && CreateTypedRuntimeBuffer<MeshMorphDeltaRangeGpu>(instance, s_PositionMorphRangesSuffix, instance.positionMorphRanges, s_RuntimeCachePositionMorphRangeLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.positionMorphRangeBuffer);
+        created = created && CreateTypedRuntimeBuffer<MeshMorphDeltaGpu>(instance, s_PositionMorphDeltasSuffix, instance.positionMorphDeltas, s_RuntimeCachePositionMorphDeltaLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.positionMorphDeltaBuffer);
+        created = created && CreateTypedRuntimeBuffer<MeshMorphDeltaRangeGpu>(instance, s_AttributeMorphRangesSuffix, instance.attributeMorphRanges, s_RuntimeCacheAttributeMorphRangeLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.attributeMorphRangeBuffer);
+        created = created && CreateTypedRuntimeBuffer<MeshMorphDeltaGpu>(instance, s_AttributeMorphDeltasSuffix, instance.attributeMorphDeltas, s_RuntimeCacheAttributeMorphDeltaLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.attributeMorphDeltaBuffer);
+    }
     created = created && CreateTypedRuntimeBuffer<u32>(instance, s_RtTriangleIndicesBufferName, triangleIndices.value(), s_RuntimeCacheRtTriangleIndexLabel, false, true, rtSupported, sharedQueues, true, this.m_graphics, instance.triangleIndexBuffer);
     created = created && CreateTypedRuntimeBuffer<AttribGpu>(instance, s_RtTriangleAttributesBufferName, triangleAttributes.value(), s_RuntimeCacheRtTriangleAttributeLabel, true, true, false, sharedQueues, false, this.m_graphics, instance.attributeBuffer);
     if(!created){

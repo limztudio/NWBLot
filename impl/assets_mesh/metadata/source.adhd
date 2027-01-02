@@ -20,6 +20,9 @@ class MeshMetadataStreams{
     public Vector<f32x4u> colors;
     public Vector<MeshVertexRef> vertexRefs;
     public Vector<u32> indices;
+    public Vector<MeshMorphTarget> morphTargets;
+    public Vector<MeshMorphDelta> morphPositionDeltas;
+    public Vector<MeshMorphDelta> morphNormalDeltas;
 }
 
 
@@ -169,6 +172,141 @@ b8 ValidateSourceVertexRefStreams<VertexRef>(const Path file, const Span<VertexR
     return true;
 }
 
+b8 ParseMeshMorphDeltaList(
+    const Path file,
+    const MetascriptValue targetValue,
+    const StringView fieldName,
+    const usize streamCount,
+    const usize targetIndex,
+    mut Vector<MeshMorphDelta> outDeltas,
+    mut u32 outOffset,
+    mut u32 outCount
+){
+    outOffset = cast<u32>(outDeltas.size());
+    outCount = 0u;
+    const Optional<const MetascriptValue> fieldOpt = targetValue.borrowField(fieldName);
+    if(!fieldOpt.has_value())
+        return true;
+    if(!fieldOpt.value().isList()){
+        error("{} '{}': 'morph_targets[{}].{}' must be a list", s_MeshMetaText, PathToString(file), targetIndex, fieldName);
+        return false;
+    }
+    const Span<MetascriptValue> items = fieldOpt.value().listView();
+    if(items.size() > cast<usize>(u32.max) - outDeltas.size()){
+        error("{} '{}': 'morph_targets[{}].{}' count overflows", s_MeshMetaText, PathToString(file), targetIndex, fieldName);
+        return false;
+    }
+    HashSet<u32> seenIndices;
+    seenIndices.reserve(items.size());
+    const usize startSize = outDeltas.size();
+    outDeltas.reserve(startSize + items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const MetascriptValue entry = items[i];
+        if(!entry.isList() || entry.listView().size() != 4u){
+            error("{} '{}': 'morph_targets[{}].{}[{}]' must be [index, dx, dy, dz]", s_MeshMetaText, PathToString(file), targetIndex, fieldName, i);
+            return false;
+        }
+        const Span<MetascriptValue> cols = entry.listView();
+        const Expected<u32, MetadataU32ValueFailure> idx = ValidateMetadataU32Value(cols[0u]);
+        if(!idx.has_value() || cast<usize>(idx.value()) >= streamCount){
+            error("{} '{}': 'morph_targets[{}].{}[{}]' index is invalid or out of range", s_MeshMetaText, PathToString(file), targetIndex, fieldName, i);
+            return false;
+        }
+        if(!seenIndices.insert(idx.value()).second){
+            error("{} '{}': 'morph_targets[{}].{}' contains duplicate index {}", s_MeshMetaText, PathToString(file), targetIndex, fieldName, idx.value());
+            return false;
+        }
+        const Expected<f32, MetadataF32ValueFailure> dx = ValidateMetadataFiniteF32Value(cols[1u]);
+        const Expected<f32, MetadataF32ValueFailure> dy = ValidateMetadataFiniteF32Value(cols[2u]);
+        const Expected<f32, MetadataF32ValueFailure> dz = ValidateMetadataFiniteF32Value(cols[3u]);
+        if(!dx.has_value() || !dy.has_value() || !dz.has_value()){
+            error("{} '{}': 'morph_targets[{}].{}[{}]' delta components must be finite f32 values", s_MeshMetaText, PathToString(file), targetIndex, fieldName, i);
+            return false;
+        }
+        MeshMorphDelta delta;
+        delta.streamIndex = idx.value();
+        delta.delta = f32x3u(dx.value(), dy.value(), dz.value());
+        outDeltas.push_back(delta);
+    }
+    const usize deltaCount = outDeltas.size() - startSize;
+    for(usize i = 1u; i < deltaCount; ++i){
+        const MeshMorphDelta key = outDeltas[startSize + i];
+        usize j = i;
+        while(j > 0u && outDeltas[startSize + j - 1u].streamIndex > key.streamIndex){
+            outDeltas[startSize + j] = outDeltas[startSize + j - 1u];
+            --j;
+        }
+        outDeltas[startSize + j] = key;
+    }
+    outCount = cast<u32>(deltaCount);
+    return true;
+}
+
+b8 ParseMeshMorphTargets(const Path file, const MetascriptValue asset, mut MeshMetadataStreams streams){
+    streams.morphTargets.clear();
+    streams.morphPositionDeltas.clear();
+    streams.morphNormalDeltas.clear();
+    const Optional<const MetascriptValue> fieldOpt = asset.borrowField(s_MeshMorphTargetsFieldNameView);
+    if(!fieldOpt.has_value())
+        return true;
+    if(!fieldOpt.value().isList()){
+        error("{} '{}': '{}' must be a list", s_MeshMetaText, PathToString(file), s_MeshMorphTargetsFieldNameView);
+        return false;
+    }
+    const Span<MetascriptValue> items = fieldOpt.value().listView();
+    if(items.size() > cast<usize>(u32.max)){
+        error("{} '{}': '{}' count overflows", s_MeshMetaText, PathToString(file), s_MeshMorphTargetsFieldNameView);
+        return false;
+    }
+    streams.morphTargets.reserve(items.size());
+    HashSet<NameHash> seenNames;
+    seenNames.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const MetascriptValue entry = items[i];
+        if(!entry.isMap()){
+            error("{} '{}': 'morph_targets[{}]' must be a map", s_MeshMetaText, PathToString(file), i);
+            return false;
+        }
+        const borrow auto fileRef = file;
+        const b8 validFields = entry.forEachMapEntry(lambda[const fileRef, const i](const StringView key, const MetascriptValue val) -> b8{
+            if(key == s_MeshMorphNameFieldNameView || key == s_MeshMorphPositionDeltasFieldNameView || key == s_MeshMorphNormalDeltasFieldNameView)
+                return true;
+            error("{} '{}': 'morph_targets[{}]' has unsupported field '{}'", s_MeshMetaText, PathToString(fileRef), i, key);
+            return false;
+        });
+        if(!validFields)
+            return false;
+        const Optional<const MetascriptValue> nameOpt = entry.borrowField(s_MeshMorphNameFieldNameView);
+        if(!nameOpt.has_value() || !nameOpt.value().isString()){
+            error("{} '{}': 'morph_targets[{}].name' must be a non-empty string", s_MeshMetaText, PathToString(file), i);
+            return false;
+        }
+        const StringView rawName = TrimView(nameOpt.value().asString());
+        if(rawName.empty() || rawName != nameOpt.value().asString()){
+            error("{} '{}': 'morph_targets[{}].name' must not be empty or padded", s_MeshMetaText, PathToString(file), i);
+            return false;
+        }
+        const Expected<Name> parsedName = ParseName(rawName);
+        if(!parsedName.has_value() || parsedName.value() == s_NameNone){
+            error("{} '{}': 'morph_targets[{}].name' is invalid", s_MeshMetaText, PathToString(file), i);
+            return false;
+        }
+        const NameHash nameHash = parsedName.value().hash();
+        if(!seenNames.insert(nameHash).second){
+            error("{} '{}': duplicate morph target name '{}'", s_MeshMetaText, PathToString(file), rawName);
+            return false;
+        }
+        MeshMorphTarget target;
+        target.nameHash = nameHash;
+        if(!ParseMeshMorphDeltaList(file, entry, s_MeshMorphPositionDeltasFieldNameView, streams.positions.size(), i, streams.morphPositionDeltas, target.positionDeltaOffset, target.positionDeltaCount))
+            return false;
+        if(!ParseMeshMorphDeltaList(file, entry, s_MeshMorphNormalDeltasFieldNameView, streams.normals.size(), i, streams.morphNormalDeltas, target.normalDeltaOffset, target.normalDeltaCount))
+            return false;
+        streams.morphTargets.push_back(target);
+    }
+    return true;
+}
+
 b8 ReadCommonSourceMeshStreams(const Path file, const MetascriptValue asset, mut MeshMetadataStreams streams){
     return
         FillMeshMetadataFloatListField<f32x3u, 3u>(file, asset, s_MeshPositionsFieldNameView, streams.positions)
@@ -180,6 +318,7 @@ b8 ReadCommonSourceMeshStreams(const Path file, const MetascriptValue asset, mut
         && ParseMeshSourceIndices(file, asset, streams.indices)
         && ValidateSourceMeshIndices(file, streams.indices, streams.vertexRefs.size())
         && ValidateSourceVertexRefStreams<MeshVertexRef>(file, streams.vertexRefs, streams.positions.size(), streams.normals.size(), streams.tangents.size(), streams.uv0.size(), streams.colors.size())
+        && ParseMeshMorphTargets(file, asset, streams)
     ;
 }
 

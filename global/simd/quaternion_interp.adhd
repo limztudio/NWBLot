@@ -6,6 +6,14 @@ extern VectorDouble QuaternionDoubleSlerp(const VectorDouble q0, const VectorDou
 
 extern VectorDouble QuaternionDoubleSlerpV(const VectorDouble q0, const VectorDouble q1, const VectorDouble t);
 
+extern VectorSingle QuaternionNlerp(const VectorSingle q0, const VectorSingle q1, const auto t);
+
+extern VectorSingle QuaternionNlerpV(const VectorSingle q0, const VectorSingle q1, const VectorSingle t);
+
+extern VectorSingle QuaternionSlerp(const VectorSingle q0, const VectorSingle q1, const auto t);
+
+extern VectorSingle QuaternionSlerpV(const VectorSingle q0, const VectorSingle q1, const VectorSingle t);
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

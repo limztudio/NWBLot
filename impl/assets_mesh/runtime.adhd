@@ -25,7 +25,10 @@ b8 Mesh::validatePayload()const{
         this.m_meshletAttributeRefDeltas,
         this.m_meshletLocalVertexRefs,
         this.m_meshletPrimitiveIndices,
-        this.m_solidTriangleWords
+        this.m_solidTriangleWords,
+        this.m_morphTargets,
+        this.m_morphPositionDeltas,
+        this.m_morphNormalDeltas
     );
 }
 
@@ -47,7 +50,10 @@ b8 Mesh::loadBinary(const Span<u8> binary){
         candidate.m_meshletAttributeRefDeltas,
         candidate.m_meshletLocalVertexRefs,
         candidate.m_meshletPrimitiveIndices,
-        candidate.m_solidTriangleWords
+        candidate.m_solidTriangleWords,
+        candidate.m_morphTargets,
+        candidate.m_morphPositionDeltas,
+        candidate.m_morphNormalDeltas
     ))
         return false;
 

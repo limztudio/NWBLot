@@ -1,0 +1,123 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_asset.adhd>
+#include <impl/assets_animation/clip_binary_codec.adhd>
+#include <impl/assets_animation/mask_asset.adhd>
+#include <impl/assets_animation/mask_binary_codec.adhd>
+#include <impl/assets_animation/graph_asset.adhd>
+#include <impl/assets_animation/graph_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AnimationClip::validatePayload()const{
+    if(!this.checkVirtualPath("AnimationClip::validatePayload"))
+        return false;
+    return ValidateAnimationClipPayload(
+        this.m_duration,
+        this.m_flags,
+        this.m_rootMotionMode,
+        this.m_rootMotionJoint.hash(),
+        Span<f32>(this.m_times),
+        Span<f32x3u>(this.m_vec3Values),
+        Span<f32x4u>(this.m_quatValues),
+        Span<f32>(this.m_morphValues),
+        Span<AnimationJointTrack>(this.m_jointTracks),
+        Span<AnimationMorphTrack>(this.m_morphTracks),
+        Span<AnimationEvent>(this.m_events)
+    );
+}
+
+b8 AnimationClip::loadBinary(const Span<u8> binary){
+    AnimationClip candidate(this.virtualPath());
+    if(!DeserializeAnimationClipBinaryPayload(
+        binary,
+        candidate.m_duration,
+        candidate.m_flags,
+        candidate.m_rootMotionMode,
+        candidate.m_rootMotionJoint,
+        candidate.m_times,
+        candidate.m_vec3Values,
+        candidate.m_quatValues,
+        candidate.m_morphValues,
+        candidate.m_jointTracks,
+        candidate.m_morphTracks,
+        candidate.m_events
+    ))
+        return false;
+    if(!candidate.validatePayload())
+        return false;
+    this = candidate;
+    return true;
+}
+
+b8 AnimationMask::validatePayload()const{
+    if(!this.checkVirtualPath("AnimationMask::validatePayload"))
+        return false;
+    return ValidateAnimationMaskPayload(
+        this.m_defaultJointWeight,
+        this.m_defaultMorphWeight,
+        Span<AnimationMaskWeightEntry>(this.m_jointWeights),
+        Span<AnimationMaskBranchEntry>(this.m_includeBranches),
+        Span<AnimationMaskWeightEntry>(this.m_morphWeights)
+    );
+}
+
+b8 AnimationMask::loadBinary(const Span<u8> binary){
+    AnimationMask candidate(this.virtualPath());
+    if(!DeserializeAnimationMaskBinaryPayload(
+        binary,
+        candidate.m_defaultJointWeight,
+        candidate.m_defaultMorphWeight,
+        candidate.m_jointWeights,
+        candidate.m_includeBranches,
+        candidate.m_morphWeights
+    ))
+        return false;
+    if(!candidate.validatePayload())
+        return false;
+    this = candidate;
+    return true;
+}
+
+b8 AnimationGraph::validatePayload()const{
+    if(!this.checkVirtualPath("AnimationGraph::validatePayload"))
+        return false;
+    return ValidateAnimationGraphPayload(
+        Span<AnimationGraphParameterBinary>(this.m_parameters),
+        Span<AnimationGraphClipEntryBinary>(this.m_clips),
+        Span<AnimationGraphNodeBinary>(this.m_nodes),
+        Span<AnimationGraphBlendSampleBinary>(this.m_blendSamples),
+        Span<AnimationGraphLayerBinary>(this.m_layers),
+        Span<AnimationGraphStateBinary>(this.m_states),
+        Span<AnimationGraphTransitionBinary>(this.m_transitions),
+        Span<AnimationGraphConditionBinary>(this.m_conditions)
+    );
+}
+
+b8 AnimationGraph::loadBinary(const Span<u8> binary){
+    AnimationGraph candidate(this.virtualPath());
+    if(!DeserializeAnimationGraphBinaryPayload(
+        binary,
+        candidate.m_parameters,
+        candidate.m_clips,
+        candidate.m_nodes,
+        candidate.m_blendSamples,
+        candidate.m_layers,
+        candidate.m_states,
+        candidate.m_transitions,
+        candidate.m_conditions
+    ))
+        return false;
+    if(!candidate.validatePayload())
+        return false;
+    this = candidate;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

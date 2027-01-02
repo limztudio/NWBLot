@@ -1,0 +1,621 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_asset.adhd>
+#include <impl/assets_animation/mask_asset.adhd>
+#include <impl/assets_animation/graph_asset.adhd>
+#include <impl/assets_animation/graph_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AnimationGraphDiagnosticPrefix = "Animation graph meta";
+
+class AnimationGraphCookEntry{
+    public Name virtualPath = s_NameNone;
+    public Vector<AnimationGraphParameterBinary> parameters;
+    public Vector<AnimationGraphClipEntryBinary> clips;
+    public Vector<AnimationGraphNodeBinary> nodes;
+    public Vector<AnimationGraphBlendSampleBinary> blendSamples;
+    public Vector<AnimationGraphLayerBinary> layers;
+    public Vector<AnimationGraphStateBinary> states;
+    public Vector<AnimationGraphTransitionBinary> transitions;
+    public Vector<AnimationGraphConditionBinary> conditions;
+}
+
+b8 SerializeAnimationGraphAsset(const AnimationGraph graph, mut Vector<u8> outBinary){
+    if(!graph.validatePayload())
+        return false;
+    return SerializeAnimationGraphBinaryPayload(
+        Span<AnimationGraphParameterBinary>(graph.parameters()),
+        Span<AnimationGraphClipEntryBinary>(graph.clips()),
+        Span<AnimationGraphNodeBinary>(graph.nodes()),
+        Span<AnimationGraphBlendSampleBinary>(graph.blendSamples()),
+        Span<AnimationGraphLayerBinary>(graph.layers()),
+        Span<AnimationGraphStateBinary>(graph.states()),
+        Span<AnimationGraphTransitionBinary>(graph.transitions()),
+        Span<AnimationGraphConditionBinary>(graph.conditions()),
+        outBinary
+    );
+}
+
+b8 IsAllowedAnimationGraphField(const StringView field){
+    return field == "parameters" || field == "layers";
+}
+
+b8 IsAllowedAnimationGraphParamField(const StringView field){
+    return field == "name" || field == "type" || field == "default";
+}
+
+b8 IsAllowedAnimationGraphLayerField(const StringView field){
+    return field == "name" || field == "mask" || field == "weight" || field == "blend_mode" || field == "entry_state" || field == "states" || field == "transitions";
+}
+
+b8 IsAllowedAnimationGraphStateField(const StringView field){
+    return field == "name" || field == "speed" || field == "root";
+}
+
+b8 IsAllowedAnimationGraphNodeFieldForType(const AnimationNodeType nodeType, const StringView field){
+    if(field == "type")
+        return true;
+    if(nodeType == AnimationNodeType::BindPose)
+        return false;
+    if(nodeType == AnimationNodeType::Clip)
+        return field == "clip" || field == "speed";
+    if(nodeType == AnimationNodeType::Blend1D)
+        return field == "param_x" || field == "samples" || field == "sync_phase" || field == "speed";
+    if(nodeType == AnimationNodeType::Blend2D)
+        return field == "param_x" || field == "param_y" || field == "samples" || field == "sync_phase" || field == "speed";
+    if(nodeType == AnimationNodeType::Blend2 || nodeType == AnimationNodeType::Additive)
+        return field == "child_a" || field == "child_b" || field == "param_x" || field == "blend_weight" || field == "speed";
+    return false;
+}
+
+b8 IsAllowedAnimationGraphSampleField(const StringView field){
+    return field == "node" || field == "clip" || field == "pos_x" || field == "pos_y" || field == "speed";
+}
+
+b8 IsAllowedAnimationGraphTransitionField(const StringView field){
+    return field == "from" || field == "to" || field == "duration" || field == "exit_time" || field == "curve" || field == "can_interrupt" || field == "priority" || field == "conditions";
+}
+
+b8 IsAllowedAnimationGraphConditionField(const StringView field){
+    return field == "param" || field == "op" || field == "value";
+}
+
+u32 FindAnimationGraphParamIndex(const HashMap<NameHash, u32> paramMap, const Name paramName){
+    const auto found = paramMap.find(paramName.hash());
+    if(found == paramMap.end())
+        return s_AnimationInvalidIndex;
+    return found.value();
+}
+
+u32 InternAnimationGraphClip(const Name clipPath, mut HashMap<NameHash, u32> clipMap, mut Vector<AnimationGraphClipEntryBinary> clips){
+    const auto found = clipMap.find(clipPath.hash());
+    if(found != clipMap.end())
+        return found.value();
+    const u32 index = cast<u32>(clips.size());
+    AnimationGraphClipEntryBinary entry;
+    entry.clipPathHash = clipPath.hash();
+    clips.push_back(entry);
+    clipMap.emplace(clipPath.hash(), index);
+    return index;
+}
+
+Expected<AnimationParameterType> ParseAnimationParamTypeText(const Path file, const StringView text){
+    if(text == "float")
+        return AnimationParameterType::Float;
+    if(text == "bool")
+        return AnimationParameterType::Bool;
+    if(text == "trigger")
+        return AnimationParameterType::Trigger;
+    if(text == "int")
+        return AnimationParameterType::Int;
+    error("{} '{}': invalid parameter type '{}'", s_AnimationGraphDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<AnimationLayerBlendMode> ParseAnimationLayerBlendModeText(const Path file, const StringView text){
+    if(text == "override")
+        return AnimationLayerBlendMode::Override;
+    if(text == "additive")
+        return AnimationLayerBlendMode::Additive;
+    error("{} '{}': invalid blend_mode '{}'", s_AnimationGraphDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<AnimationNodeType> ParseAnimationNodeTypeText(const Path file, const StringView text){
+    if(text == "clip")
+        return AnimationNodeType::Clip;
+    if(text == "blend1d")
+        return AnimationNodeType::Blend1D;
+    if(text == "blend2d")
+        return AnimationNodeType::Blend2D;
+    if(text == "blend2")
+        return AnimationNodeType::Blend2;
+    if(text == "additive")
+        return AnimationNodeType::Additive;
+    if(text == "bind_pose")
+        return AnimationNodeType::BindPose;
+    error("{} '{}': invalid node type '{}'", s_AnimationGraphDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<AnimationTransitionCurve> ParseAnimationTransitionCurveText(const Path file, const StringView text){
+    if(text == "linear")
+        return AnimationTransitionCurve::Linear;
+    if(text == "smoothstep")
+        return AnimationTransitionCurve::SmoothStep;
+    if(text == "ease_in")
+        return AnimationTransitionCurve::EaseIn;
+    if(text == "ease_out")
+        return AnimationTransitionCurve::EaseOut;
+    error("{} '{}': invalid transition curve '{}'", s_AnimationGraphDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<AnimationConditionOp> ParseAnimationConditionOpText(const Path file, const StringView text){
+    if(text == "equals")
+        return AnimationConditionOp::Equals;
+    if(text == "not_equals")
+        return AnimationConditionOp::NotEquals;
+    if(text == "greater")
+        return AnimationConditionOp::Greater;
+    if(text == "greater_or_equal")
+        return AnimationConditionOp::GreaterOrEqual;
+    if(text == "less")
+        return AnimationConditionOp::Less;
+    if(text == "less_or_equal")
+        return AnimationConditionOp::LessOrEqual;
+    if(text == "is_true")
+        return AnimationConditionOp::IsTrue;
+    if(text == "is_false")
+        return AnimationConditionOp::IsFalse;
+    error("{} '{}': invalid condition op '{}'", s_AnimationGraphDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<u32> ParseAnimationGraphNodeRecursive(
+    const Path file,
+    const MetascriptValue nodeVal,
+    const u32 depth,
+    const HashMap<NameHash, u32> paramMap,
+    mut HashMap<NameHash, u32> clipMap,
+    mut AnimationGraphCookEntry entry
+){
+    if(depth > s_AnimationMaxBlendTreeDepth){
+        error("{} '{}': blend tree exceeds max depth {}", s_AnimationGraphDiagnosticPrefix, file, s_AnimationMaxBlendTreeDepth);
+        return MakeUnexpected(Failure());
+    }
+    if(!nodeVal.isMap()){
+        error("{} '{}': invalid node map", s_AnimationGraphDiagnosticPrefix, file);
+        return MakeUnexpected(Failure());
+    }
+    const Expected<MetadataStringField> typeField = ReadMetadataStringField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "type", true);
+    if(!typeField.has_value())
+        return MakeUnexpected(Failure());
+    const Expected<AnimationNodeType> nodeTypeRes = ParseAnimationNodeTypeText(file, typeField.value().text);
+    if(!nodeTypeRes.has_value())
+        return MakeUnexpected(Failure());
+    const AnimationNodeType nodeType = nodeTypeRes.value();
+    if(!ValidateMetadataAssetFields(file, nodeVal, s_AnimationGraphDiagnosticPrefix, lambda[const nodeType](const StringView field) -> b8{
+        return IsAllowedAnimationGraphNodeFieldForType(nodeType, field);
+    }))
+        return MakeUnexpected(Failure());
+
+    AnimationGraphNodeBinary node;
+    node.type = cast<u8>(nodeType);
+    b8 syncPhase = false;
+    if(!ReadOptionalMetadataBoolField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "sync_phase", syncPhase))
+        return MakeUnexpected(Failure());
+    if(syncPhase)
+        node.syncPhase = 1u;
+    if(!ReadOptionalFiniteF32Field(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "speed", node.speed))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalFiniteF32Field(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "blend_weight", node.blendWeight))
+        return MakeUnexpected(Failure());
+
+    if(nodeType == AnimationNodeType::Clip){
+        const Expected<MetadataStringField> clipField = ReadMetadataStringField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "clip", true);
+        if(!clipField.has_value())
+            return MakeUnexpected(Failure());
+        const Expected<AssetRef<AnimationClip>> clipRef = ParseReservedAssetRefText<AnimationClip>(file, s_AnimationGraphDiagnosticPrefix, "clip", clipField.value().text);
+        if(!clipRef.has_value())
+            return MakeUnexpected(Failure());
+        node.clipIndex = InternAnimationGraphClip(clipRef.value().name(), clipMap, entry.clips);
+    }
+    else if(nodeType == AnimationNodeType::Blend1D || nodeType == AnimationNodeType::Blend2D){
+        const Expected<Name> paramXName = ReadMetadataNameField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "param_x", true);
+        if(!paramXName.has_value())
+            return MakeUnexpected(Failure());
+        node.paramXIndex = FindAnimationGraphParamIndex(paramMap, paramXName.value());
+        if(node.paramXIndex == s_AnimationInvalidIndex){
+            error("{} '{}': unknown param_x '{}'", s_AnimationGraphDiagnosticPrefix, file, paramXName.value().resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        if(nodeType == AnimationNodeType::Blend2D){
+            const Expected<Name> paramYName = ReadMetadataNameField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "param_y", true);
+            if(!paramYName.has_value())
+                return MakeUnexpected(Failure());
+            node.paramYIndex = FindAnimationGraphParamIndex(paramMap, paramYName.value());
+            if(node.paramYIndex == s_AnimationInvalidIndex){
+                error("{} '{}': unknown param_y '{}'", s_AnimationGraphDiagnosticPrefix, file, paramYName.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+        }
+        const Expected<Span<MetascriptValue>> sampleList = ReadMetadataListField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "samples");
+        if(!sampleList.has_value() || sampleList.value().empty()){
+            error("{} '{}': blend node requires non-empty 'samples'", s_AnimationGraphDiagnosticPrefix, file);
+            return MakeUnexpected(Failure());
+        }
+        Vector<AnimationGraphBlendSampleBinary> localSamples;
+        localSamples.reserve(sampleList.value().size());
+        for(const MetascriptValue sampleVal : sampleList.value()){
+            if(!sampleVal.isMap() || !ValidateMetadataAssetFields(file, sampleVal, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphSampleField)){
+                error("{} '{}': invalid blend sample", s_AnimationGraphDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            AnimationGraphBlendSampleBinary sample;
+            if(!ReadOptionalFiniteF32Field(file, sampleVal, s_AnimationGraphDiagnosticPrefix, "pos_x", sample.posX))
+                return MakeUnexpected(Failure());
+            if(!ReadOptionalFiniteF32Field(file, sampleVal, s_AnimationGraphDiagnosticPrefix, "pos_y", sample.posY))
+                return MakeUnexpected(Failure());
+            if(!ReadOptionalFiniteF32Field(file, sampleVal, s_AnimationGraphDiagnosticPrefix, "speed", sample.speed))
+                return MakeUnexpected(Failure());
+            if(nodeType == AnimationNodeType::Blend1D && sampleVal.hasField("pos_y")){
+                error("{} '{}': blend1d sample does not accept 'pos_y'", s_AnimationGraphDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const b8 hasNode = sampleVal.hasField("node");
+            const b8 hasClip = sampleVal.hasField("clip");
+            if(hasNode && hasClip){
+                error("{} '{}': blend sample must specify either 'node' or 'clip', not both", s_AnimationGraphDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Optional<const MetascriptValue> subNodeOpt = sampleVal.borrowField("node");
+            if(subNodeOpt.has_value()){
+                const Expected<u32> subIdx = ParseAnimationGraphNodeRecursive(file, subNodeOpt.value(), depth + 1u, paramMap, clipMap, entry);
+                if(!subIdx.has_value())
+                    return MakeUnexpected(Failure());
+                sample.nodeIndex = subIdx.value();
+            }
+            else{
+                const Expected<MetadataStringField> clipField = ReadMetadataStringField(file, sampleVal, s_AnimationGraphDiagnosticPrefix, "clip", true);
+                if(!clipField.has_value())
+                    return MakeUnexpected(Failure());
+                const Expected<AssetRef<AnimationClip>> clipRef = ParseReservedAssetRefText<AnimationClip>(file, s_AnimationGraphDiagnosticPrefix, "clip", clipField.value().text);
+                if(!clipRef.has_value())
+                    return MakeUnexpected(Failure());
+                AnimationGraphNodeBinary leaf;
+                leaf.type = cast<u8>(AnimationNodeType::Clip);
+                leaf.clipIndex = InternAnimationGraphClip(clipRef.value().name(), clipMap, entry.clips);
+                sample.nodeIndex = cast<u32>(entry.nodes.size());
+                entry.nodes.push_back(leaf);
+            }
+            localSamples.push_back(sample);
+        }
+        node.sampleOffset = cast<u32>(entry.blendSamples.size());
+        node.sampleCount = cast<u32>(localSamples.size());
+        for(const AnimationGraphBlendSampleBinary sample : localSamples)
+            entry.blendSamples.push_back(sample);
+    }
+    else if(nodeType == AnimationNodeType::Blend2 || nodeType == AnimationNodeType::Additive){
+        if(nodeVal.hasField("param_x")){
+            const Expected<Name> paramXName = ReadMetadataNameField(file, nodeVal, s_AnimationGraphDiagnosticPrefix, "param_x", true);
+            if(!paramXName.has_value())
+                return MakeUnexpected(Failure());
+            node.paramXIndex = FindAnimationGraphParamIndex(paramMap, paramXName.value());
+            if(node.paramXIndex == s_AnimationInvalidIndex){
+                error("{} '{}': unknown param_x '{}'", s_AnimationGraphDiagnosticPrefix, file, paramXName.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+        }
+        const Optional<const MetascriptValue> childAVal = nodeVal.borrowField("child_a");
+        const Optional<const MetascriptValue> childBVal = nodeVal.borrowField("child_b");
+        if(!childAVal.has_value() || !childBVal.has_value()){
+            error("{} '{}': blend2/additive node requires child_a and child_b", s_AnimationGraphDiagnosticPrefix, file);
+            return MakeUnexpected(Failure());
+        }
+        const Expected<u32> idxA = ParseAnimationGraphNodeRecursive(file, childAVal.value(), depth + 1u, paramMap, clipMap, entry);
+        const Expected<u32> idxB = ParseAnimationGraphNodeRecursive(file, childBVal.value(), depth + 1u, paramMap, clipMap, entry);
+        if(!idxA.has_value() || !idxB.has_value())
+            return MakeUnexpected(Failure());
+        node.childAIndex = idxA.value();
+        node.childBIndex = idxB.value();
+    }
+
+    const u32 resultIndex = cast<u32>(entry.nodes.size());
+    entry.nodes.push_back(node);
+    return resultIndex;
+}
+
+Expected<AnimationGraph> BuildAnimationGraphAsset(const AnimationGraphCookEntry entry){
+    AnimationGraph asset(entry.virtualPath);
+    asset.setPayload(entry.parameters, entry.clips, entry.nodes, entry.blendSamples, entry.layers, entry.states, entry.transitions, entry.conditions);
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+Expected<AnimationGraphCookEntry> ParseAnimationGraphCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
+    AnimationGraphCookEntry entry;
+    if(
+        !CheckMetadataAssetMap(file, asset, s_AnimationGraphDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_AnimationGraphDiagnosticPrefix, entry)
+        || !ValidateMetadataAssetFields(file, asset, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphField)
+    )
+        return MakeUnexpected(Failure());
+
+    HashMap<NameHash, u32> paramMap;
+    if(asset.hasField("parameters")){
+        const Expected<Span<MetascriptValue>> paramList = ReadMetadataListField(file, asset, s_AnimationGraphDiagnosticPrefix, "parameters");
+        if(!paramList.has_value())
+            return MakeUnexpected(Failure());
+        entry.parameters.reserve(paramList.value().size());
+        for(const MetascriptValue item : paramList.value()){
+            if(!item.isMap() || !ValidateMetadataAssetFields(file, item, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphParamField)){
+                error("{} '{}': invalid parameter entry", s_AnimationGraphDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<Name> nameRes = ReadMetadataNameField(file, item, s_AnimationGraphDiagnosticPrefix, "name", true);
+            const Expected<MetadataStringField> typeField = ReadMetadataStringField(file, item, s_AnimationGraphDiagnosticPrefix, "type", true);
+            if(!nameRes.has_value() || !typeField.has_value())
+                return MakeUnexpected(Failure());
+            const Expected<AnimationParameterType> paramType = ParseAnimationParamTypeText(file, typeField.value().text);
+            if(!paramType.has_value())
+                return MakeUnexpected(Failure());
+            AnimationGraphParameterBinary param;
+            param.nameHash = nameRes.value().hash();
+            param.type = cast<u8>(paramType.value());
+            if(item.hasField("default")){
+                if(paramType.value() == AnimationParameterType::Float){
+                    if(!ReadOptionalFiniteF32Field(file, item, s_AnimationGraphDiagnosticPrefix, "default", param.defaultFloat))
+                        return MakeUnexpected(Failure());
+                }
+                else if(paramType.value() == AnimationParameterType::Int){
+                    if(!ReadOptionalI32Field(file, item, s_AnimationGraphDiagnosticPrefix, "default", param.defaultInt))
+                        return MakeUnexpected(Failure());
+                }
+                else if(paramType.value() == AnimationParameterType::Bool){
+                    b8 val = false;
+                    if(!ReadOptionalMetadataBoolField(file, item, s_AnimationGraphDiagnosticPrefix, "default", val))
+                        return MakeUnexpected(Failure());
+                    if(val)
+                        param.defaultBool = 1u;
+                }
+                else if(paramType.value() == AnimationParameterType::Trigger){
+                    error("{} '{}': trigger parameter does not accept 'default'", s_AnimationGraphDiagnosticPrefix, file);
+                    return MakeUnexpected(Failure());
+                }
+            }
+            const u32 paramIndex = cast<u32>(entry.parameters.size());
+            if(!paramMap.emplace(param.nameHash, paramIndex).second){
+                error("{} '{}': duplicate parameter '{}'", s_AnimationGraphDiagnosticPrefix, file, nameRes.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            entry.parameters.push_back(param);
+        }
+    }
+
+    HashMap<NameHash, u32> clipMap;
+    const Expected<Span<MetascriptValue>> layerList = ReadMetadataListField(file, asset, s_AnimationGraphDiagnosticPrefix, "layers");
+    if(!layerList.has_value() || layerList.value().empty()){
+        error("{} '{}': requires non-empty 'layers'", s_AnimationGraphDiagnosticPrefix, file);
+        return MakeUnexpected(Failure());
+    }
+    entry.layers.reserve(layerList.value().size());
+    for(const MetascriptValue layerVal : layerList.value()){
+        if(!layerVal.isMap() || !ValidateMetadataAssetFields(file, layerVal, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphLayerField)){
+            error("{} '{}': invalid layer entry", s_AnimationGraphDiagnosticPrefix, file);
+            return MakeUnexpected(Failure());
+        }
+        AnimationGraphLayerBinary layer;
+        const Expected<Name> layerName = ReadMetadataNameField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "name", true);
+        if(!layerName.has_value())
+            return MakeUnexpected(Failure());
+        layer.nameHash = layerName.value().hash();
+        if(layerVal.hasField("mask")){
+            const Expected<MetadataStringField> maskField = ReadMetadataStringField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "mask", true);
+            if(!maskField.has_value())
+                return MakeUnexpected(Failure());
+            const Expected<AssetRef<AnimationMask>> maskRef = ParseReservedAssetRefText<AnimationMask>(file, s_AnimationGraphDiagnosticPrefix, "mask", maskField.value().text);
+            if(!maskRef.has_value())
+                return MakeUnexpected(Failure());
+            layer.maskPathHash = maskRef.value().name().hash();
+        }
+        if(!ReadOptionalFiniteF32Field(file, layerVal, s_AnimationGraphDiagnosticPrefix, "weight", layer.weight))
+            return MakeUnexpected(Failure());
+        if(layerVal.hasField("blend_mode")){
+            const Expected<MetadataStringField> modeField = ReadMetadataStringField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "blend_mode", true);
+            if(!modeField.has_value())
+                return MakeUnexpected(Failure());
+            const Expected<AnimationLayerBlendMode> mode = ParseAnimationLayerBlendModeText(file, modeField.value().text);
+            if(!mode.has_value())
+                return MakeUnexpected(Failure());
+            layer.blendMode = cast<u8>(mode.value());
+        }
+        const Expected<Span<MetascriptValue>> stateList = ReadMetadataListField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "states");
+        if(!stateList.has_value() || stateList.value().empty()){
+            error("{} '{}': layer '{}' requires non-empty 'states'", s_AnimationGraphDiagnosticPrefix, file, layerName.value().resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        layer.stateOffset = cast<u32>(entry.states.size());
+        layer.stateCount = cast<u32>(stateList.value().size());
+        HashMap<NameHash, u32> localStateMap;
+        for(const MetascriptValue stateVal : stateList.value()){
+            if(!stateVal.isMap() || !ValidateMetadataAssetFields(file, stateVal, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphStateField)){
+                error("{} '{}': invalid state entry", s_AnimationGraphDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            AnimationGraphStateBinary state;
+            const Expected<Name> stateName = ReadMetadataNameField(file, stateVal, s_AnimationGraphDiagnosticPrefix, "name", true);
+            if(!stateName.has_value())
+                return MakeUnexpected(Failure());
+            state.nameHash = stateName.value().hash();
+            if(!ReadOptionalFiniteF32Field(file, stateVal, s_AnimationGraphDiagnosticPrefix, "speed", state.speed))
+                return MakeUnexpected(Failure());
+            const Optional<const MetascriptValue> rootVal = stateVal.borrowField("root");
+            if(!rootVal.has_value()){
+                error("{} '{}': state '{}' requires 'root' node", s_AnimationGraphDiagnosticPrefix, file, stateName.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            const Expected<u32> rootIdx = ParseAnimationGraphNodeRecursive(file, rootVal.value(), 0u, paramMap, clipMap, entry);
+            if(!rootIdx.has_value())
+                return MakeUnexpected(Failure());
+            state.rootNodeIndex = rootIdx.value();
+            const u32 localStateIdx = cast<u32>(entry.states.size() - cast<usize>(layer.stateOffset));
+            if(!localStateMap.emplace(state.nameHash, localStateIdx).second){
+                error("{} '{}': duplicate state '{}'", s_AnimationGraphDiagnosticPrefix, file, stateName.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            entry.states.push_back(state);
+        }
+        if(layerVal.hasField("entry_state")){
+            const Expected<Name> entryName = ReadMetadataNameField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "entry_state", true);
+            if(!entryName.has_value())
+                return MakeUnexpected(Failure());
+            const auto foundEntry = localStateMap.find(entryName.value().hash());
+            if(foundEntry == localStateMap.end()){
+                error("{} '{}': unknown entry_state '{}'", s_AnimationGraphDiagnosticPrefix, file, entryName.value().resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            layer.entryStateIndex = foundEntry.value();
+        }
+        layer.transitionOffset = cast<u32>(entry.transitions.size());
+        if(layerVal.hasField("transitions")){
+            const Expected<Span<MetascriptValue>> trList = ReadMetadataListField(file, layerVal, s_AnimationGraphDiagnosticPrefix, "transitions");
+            if(!trList.has_value())
+                return MakeUnexpected(Failure());
+            for(const MetascriptValue trVal : trList.value()){
+                if(!trVal.isMap() || !ValidateMetadataAssetFields(file, trVal, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphTransitionField)){
+                    error("{} '{}': invalid transition entry", s_AnimationGraphDiagnosticPrefix, file);
+                    return MakeUnexpected(Failure());
+                }
+                AnimationGraphTransitionBinary tr;
+                const Expected<MetadataStringField> fromField = ReadMetadataStringField(file, trVal, s_AnimationGraphDiagnosticPrefix, "from", true);
+                const Expected<Name> toName = ReadMetadataNameField(file, trVal, s_AnimationGraphDiagnosticPrefix, "to", true);
+                if(!fromField.has_value() || !toName.has_value())
+                    return MakeUnexpected(Failure());
+                if(fromField.value().text == "*"){
+                    tr.fromStateIndex = s_AnimationAnyStateIndex;
+                }
+                else{
+                    const Expected<Name> fromName = ParseName(fromField.value().text);
+                    if(!fromName.has_value() || fromName.value() == s_NameNone){
+                        error("{} '{}': invalid transition from state '{}'", s_AnimationGraphDiagnosticPrefix, file, fromField.value().text);
+                        return MakeUnexpected(Failure());
+                    }
+                    const auto foundFrom = localStateMap.find(fromName.value().hash());
+                    if(foundFrom == localStateMap.end()){
+                        error("{} '{}': unknown transition from state '{}'", s_AnimationGraphDiagnosticPrefix, file, fromName.value().resolvedText());
+                        return MakeUnexpected(Failure());
+                    }
+                    tr.fromStateIndex = foundFrom.value();
+                }
+                const auto foundTo = localStateMap.find(toName.value().hash());
+                if(foundTo == localStateMap.end()){
+                    error("{} '{}': unknown transition to state '{}'", s_AnimationGraphDiagnosticPrefix, file, toName.value().resolvedText());
+                    return MakeUnexpected(Failure());
+                }
+                tr.toStateIndex = foundTo.value();
+                if(!ReadOptionalFiniteF32Field(file, trVal, s_AnimationGraphDiagnosticPrefix, "duration", tr.duration))
+                    return MakeUnexpected(Failure());
+                if(!ReadOptionalFiniteF32Field(file, trVal, s_AnimationGraphDiagnosticPrefix, "exit_time", tr.exitTime))
+                    return MakeUnexpected(Failure());
+                if(trVal.hasField("curve")){
+                    const Expected<MetadataStringField> curveField = ReadMetadataStringField(file, trVal, s_AnimationGraphDiagnosticPrefix, "curve", true);
+                    if(!curveField.has_value())
+                        return MakeUnexpected(Failure());
+                    const Expected<AnimationTransitionCurve> curve = ParseAnimationTransitionCurveText(file, curveField.value().text);
+                    if(!curve.has_value())
+                        return MakeUnexpected(Failure());
+                    tr.curve = cast<u8>(curve.value());
+                }
+                b8 canInterrupt = true;
+                if(!ReadOptionalMetadataBoolField(file, trVal, s_AnimationGraphDiagnosticPrefix, "can_interrupt", canInterrupt))
+                    return MakeUnexpected(Failure());
+                if(canInterrupt)
+                    tr.canInterrupt = 1u;
+                else
+                    tr.canInterrupt = 0u;
+                if(!ReadOptionalI32Field(file, trVal, s_AnimationGraphDiagnosticPrefix, "priority", tr.priority))
+                    return MakeUnexpected(Failure());
+                tr.conditionOffset = cast<u32>(entry.conditions.size());
+                if(trVal.hasField("conditions")){
+                    const Expected<Span<MetascriptValue>> condList = ReadMetadataListField(file, trVal, s_AnimationGraphDiagnosticPrefix, "conditions");
+                    if(!condList.has_value())
+                        return MakeUnexpected(Failure());
+                    for(const MetascriptValue condVal : condList.value()){
+                        if(!condVal.isMap() || !ValidateMetadataAssetFields(file, condVal, s_AnimationGraphDiagnosticPrefix, IsAllowedAnimationGraphConditionField)){
+                            error("{} '{}': invalid condition entry", s_AnimationGraphDiagnosticPrefix, file);
+                            return MakeUnexpected(Failure());
+                        }
+                        AnimationGraphConditionBinary cond;
+                        const Expected<Name> paramName = ReadMetadataNameField(file, condVal, s_AnimationGraphDiagnosticPrefix, "param", true);
+                        const Expected<MetadataStringField> opField = ReadMetadataStringField(file, condVal, s_AnimationGraphDiagnosticPrefix, "op", true);
+                        if(!paramName.has_value() || !opField.has_value())
+                            return MakeUnexpected(Failure());
+                        cond.paramIndex = FindAnimationGraphParamIndex(paramMap, paramName.value());
+                        if(cond.paramIndex == s_AnimationInvalidIndex){
+                            error("{} '{}': unknown condition parameter '{}'", s_AnimationGraphDiagnosticPrefix, file, paramName.value().resolvedText());
+                            return MakeUnexpected(Failure());
+                        }
+                        const Expected<AnimationConditionOp> op = ParseAnimationConditionOpText(file, opField.value().text);
+                        if(!op.has_value())
+                            return MakeUnexpected(Failure());
+                        cond.op = cast<u8>(op.value());
+                        const AnimationParameterType pType = cast<AnimationParameterType>(entry.parameters[cast<usize>(cond.paramIndex)].type);
+                        if(pType == AnimationParameterType::Float){
+                            if(!ReadOptionalFiniteF32Field(file, condVal, s_AnimationGraphDiagnosticPrefix, "value", cond.floatValue))
+                                return MakeUnexpected(Failure());
+                        }
+                        else if(pType == AnimationParameterType::Int){
+                            if(!ReadOptionalI32Field(file, condVal, s_AnimationGraphDiagnosticPrefix, "value", cond.intValue))
+                                return MakeUnexpected(Failure());
+                        }
+                        else if(pType == AnimationParameterType::Bool && condVal.hasField("value")){
+                            if(op.value() == AnimationConditionOp::IsTrue || op.value() == AnimationConditionOp::IsFalse){
+                                error("{} '{}': boolean is_true/is_false condition does not accept 'value'", s_AnimationGraphDiagnosticPrefix, file);
+                                return MakeUnexpected(Failure());
+                            }
+                            b8 bval = false;
+                            if(!ReadOptionalMetadataBoolField(file, condVal, s_AnimationGraphDiagnosticPrefix, "value", bval))
+                                return MakeUnexpected(Failure());
+                            if(bval)
+                                cond.intValue = 1;
+                            else
+                                cond.intValue = 0;
+                        }
+                        else if(pType == AnimationParameterType::Trigger && condVal.hasField("value")){
+                            error("{} '{}': trigger condition does not accept 'value'", s_AnimationGraphDiagnosticPrefix, file);
+                            return MakeUnexpected(Failure());
+                        }
+                        entry.conditions.push_back(cond);
+                    }
+                }
+                tr.conditionCount = cast<u32>(entry.conditions.size() - cast<usize>(tr.conditionOffset));
+                entry.transitions.push_back(tr);
+            }
+        }
+        layer.transitionCount = cast<u32>(entry.transitions.size() - cast<usize>(layer.transitionOffset));
+        entry.layers.push_back(layer);
+    }
+
+    if(!BuildAnimationGraphAsset(entry).has_value())
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+Expected<AnimationGraphCookEntry> ParseAnimationGraphCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<AnimationGraphCookEntry>(root, virtualRoot, file, document, s_AnimationGraphDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<AnimationGraphCookEntry>{
+        return ParseAnimationGraphCookMetadata(path, file, value);
+    });
+}
+
+registration AssetCodecSerialize(AnimationGraphAssetCodec, AnimationGraph, SerializeAnimationGraphAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,1064 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/assets_animation/clip_binary_codec.adhd>
+#include <impl/assets_animation/mask_binary_codec.adhd>
+#include <impl/assets_animation/graph_binary_codec.adhd>
+#include <impl/assets_animation/components/components.adhd>
+#include <impl/assets_skeleton/joint_validation.adhd>
+#include <impl/ecs_animation/system.adhd>
+#include <impl/ecs_model/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_AnimClipPathA = "tests/animation/clip_a";
+const Name s_AnimClipPathB = "tests/animation/clip_b";
+const Name s_AnimClipPathMorph = "tests/animation/clip_morph";
+const Name s_AnimMaskPath = "tests/animation/mask";
+const Name s_AnimGraphPath = "tests/animation/graph";
+const Name s_AnimSkelPath = "tests/animation/skeleton";
+const Name s_AnimComponentPath = "tests/animation/animator_component";
+
+class MemoryAnimationAssetSource : IAssetBinarySource{
+    public mut HashMap<Name, Vector<u8>> payloads;
+
+    public MemoryAnimationAssetSource(mut HashMap<Name, Vector<u8>> store){
+        this.payloads = store;
+    }
+
+    public b8 readAssetBinary(const Name path, mut AssetByteBuffer bytes)const override{
+        bytes.clear();
+        const auto found = this.payloads.find(path);
+        if(found == this.payloads.end())
+            return false;
+        const Vector<u8> src = found.value();
+        bytes.reserve(src.size());
+        for(const u8 b : src)
+            bytes.push_back(b);
+        return true;
+    }
+}
+
+class AnimationTestContext{
+    public EcsTestWorld testWorld;
+    public AssetRegistry registry = AssetRegistry(this.testWorld.arena);
+    public HashMap<Name, Vector<u8>> payloads;
+    public MemoryAnimationAssetSource source = MemoryAnimationAssetSource(this.payloads);
+    public AssetManager assetManager = AssetManager(this.testWorld.arena, this.registry, this.source);
+    public ModelSystem modelSystem = ModelSystem(this.testWorld.world, this.assetManager);
+    public AnimationSystem animationSystem = AnimationSystem(this.testWorld.world, this.assetManager);
+
+    public AnimationTestContext(){
+        RegisterAutoCollectedAssetCodecs(this.registry);
+    }
+}
+
+b8 NearScalar(const f32 a, const f32 b, const f32 eps){
+    return Abs(a - b) <= eps;
+}
+
+SkeletonJointMatrix MakeAnimTranslationJoint(const f32 x, const f32 y, const f32 z){
+    SkeletonJointMatrix m = MatrixIdentity<f32x3x4>();
+    m._14 = x;
+    m._24 = y;
+    m._34 = z;
+    return m;
+}
+
+AnimationClip MakeLinearTranslationClip(
+    const Name path,
+    const Name jointName,
+    const f32 duration,
+    const b8 looping,
+    const b8 additive,
+    const AnimationRootMotionMode rmMode,
+    const f32x3u startPos,
+    const f32x3u endPos
+){
+    AnimationClip clip(path);
+    clip.setHeader(duration, looping, additive, rmMode, jointName);
+    Vector<f32> times;
+    times.push_back(0.0f);
+    times.push_back(duration);
+    Vector<f32x3u> vec3s;
+    vec3s.push_back(startPos);
+    vec3s.push_back(endPos);
+    Vector<f32x4u> quats;
+    Vector<f32> morphs;
+    AnimationJointTrack track;
+    track.jointNameHash = jointName.hash();
+    track.translation.timeOffset = 0u;
+    track.translation.valueOffset = 0u;
+    track.translation.keyCount = 2u;
+    track.translation.interpolation = cast<u8>(AnimationInterpolation::Linear);
+    Vector<AnimationJointTrack> jTracks;
+    jTracks.push_back(track);
+    Vector<AnimationMorphTrack> mTracks;
+    Vector<AnimationEvent> events;
+    clip.setPayload(times, vec3s, quats, morphs, jTracks, mTracks, events);
+    return clip;
+}
+
+Vector<u8> SerializeClipToBytes(const AnimationClip clip){
+    Vector<u8> out;
+    EXPECT_TRUE(SerializeAnimationClipBinaryPayload(
+        clip.duration(),
+        clip.flags(),
+        cast<u32>(clip.rootMotionMode()),
+        clip.rootMotionJoint(),
+        Span<f32>(clip.times()),
+        Span<f32x3u>(clip.vec3Values()),
+        Span<f32x4u>(clip.quatValues()),
+        Span<f32>(clip.morphValues()),
+        Span<AnimationJointTrack>(clip.jointTracks()),
+        Span<AnimationMorphTrack>(clip.morphTracks()),
+        Span<AnimationEvent>(clip.events()),
+        out
+    ));
+    return out;
+}
+
+Vector<u8> SerializeMaskToBytes(const AnimationMask mask){
+    Vector<u8> out;
+    EXPECT_TRUE(SerializeAnimationMaskBinaryPayload(
+        mask.defaultJointWeight(),
+        mask.defaultMorphWeight(),
+        Span<AnimationMaskWeightEntry>(mask.jointWeights()),
+        Span<AnimationMaskBranchEntry>(mask.includeBranches()),
+        Span<AnimationMaskWeightEntry>(mask.morphWeights()),
+        out
+    ));
+    return out;
+}
+
+Vector<u8> SerializeGraphToBytes(const AnimationGraph graph){
+    Vector<u8> out;
+    EXPECT_TRUE(SerializeAnimationGraphBinaryPayload(
+        Span<AnimationGraphParameterBinary>(graph.parameters()),
+        Span<AnimationGraphClipEntryBinary>(graph.clips()),
+        Span<AnimationGraphNodeBinary>(graph.nodes()),
+        Span<AnimationGraphBlendSampleBinary>(graph.blendSamples()),
+        Span<AnimationGraphLayerBinary>(graph.layers()),
+        Span<AnimationGraphStateBinary>(graph.states()),
+        Span<AnimationGraphTransitionBinary>(graph.transitions()),
+        Span<AnimationGraphConditionBinary>(graph.conditions()),
+        out
+    ));
+    return out;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyAnimationAssets_ClipMaskGraphAndComponentRoundtripAndValidation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    AnimationClip clip = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::XZTranslation, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(2.0f, 0.0f, 4.0f));
+    ASSERT_TRUE(clip.validatePayload());
+    const Vector<u8> clipBytes = SerializeClipToBytes(clip);
+    AnimationClip loadedClip(s_AnimClipPathA);
+    ASSERT_TRUE(loadedClip.loadBinary(clipBytes));
+    EXPECT_FLOAT_EQ(loadedClip.duration(), 1.0f);
+    EXPECT_TRUE(loadedClip.looping());
+    EXPECT_EQ(loadedClip.rootMotionMode(), AnimationRootMotionMode::XZTranslation);
+
+    Vector<u8> trailingClip = clipBytes;
+    trailingClip.push_back(0u);
+    EXPECT_FALSE(loadedClip.loadBinary(trailingClip));
+
+    Vector<f32> badTimes;
+    badTimes.push_back(0.5f);
+    badTimes.push_back(0.25f);
+    Vector<f32x3u> twoVecs;
+    twoVecs.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    twoVecs.push_back(f32x3u(1.0f, 0.0f, 0.0f));
+    Vector<f32x4u> zeroQuats;
+    Vector<f32> emptyMorphs;
+    Vector<AnimationMorphTrack> emptyMTracks;
+    Vector<AnimationEvent> emptyEvents;
+    EXPECT_FALSE(ValidateAnimationClipPayload(1.0f, 0u, 0u, Name().hash(), badTimes, twoVecs, zeroQuats, emptyMorphs, clip.jointTracks(), emptyMTracks, emptyEvents));
+
+    AnimationJointTrack rotTrack;
+    rotTrack.jointNameHash = Name("Root").hash();
+    rotTrack.rotation.keyCount = 1u;
+    Vector<AnimationJointTrack> rotTracks;
+    rotTracks.push_back(rotTrack);
+    Vector<f32> oneTime;
+    oneTime.push_back(0.0f);
+    Vector<f32x3u> emptyVecs;
+    zeroQuats.push_back(f32x4u(0.0f, 0.0f, 0.0f, 0.0f));
+    EXPECT_FALSE(ValidateAnimationClipPayload(1.0f, 0u, 0u, Name().hash(), oneTime, emptyVecs, zeroQuats, emptyMorphs, rotTracks, emptyMTracks, emptyEvents));
+
+    EXPECT_FALSE(ValidateAnimationClipPayload(1.0f, 1u << 10u, 0u, Name().hash(), clip.times(), clip.vec3Values(), clip.quatValues(), emptyMorphs, clip.jointTracks(), emptyMTracks, emptyEvents));
+    EXPECT_FALSE(ValidateAnimationClipPayload(1.0f, 0u, cast<u32>(AnimationRootMotionMode::XZTranslation), s_NameNone.hash(), clip.times(), clip.vec3Values(), clip.quatValues(), emptyMorphs, clip.jointTracks(), emptyMTracks, emptyEvents));
+
+    AnimationMask mask(s_AnimMaskPath);
+    Vector<AnimationMaskWeightEntry> jWeights;
+    AnimationMaskWeightEntry jw;
+    jw.nameHash = Name("Head").hash();
+    jw.weight = 0.5f;
+    jWeights.push_back(jw);
+    Vector<AnimationMaskBranchEntry> branches;
+    AnimationMaskBranchEntry br;
+    br.rootJointNameHash = Name("Spine").hash();
+    br.weight = 1.0f;
+    branches.push_back(br);
+    Vector<AnimationMaskWeightEntry> mWeights;
+    AnimationMaskWeightEntry mw;
+    mw.nameHash = Name("smile").hash();
+    mw.weight = 0.75f;
+    mWeights.push_back(mw);
+    mask.setPayload(0.0f, 0.25f, jWeights, branches, mWeights);
+    ASSERT_TRUE(mask.validatePayload());
+    const Vector<u8> maskBytes = SerializeMaskToBytes(mask);
+    AnimationMask loadedMask(s_AnimMaskPath);
+    ASSERT_TRUE(loadedMask.loadBinary(maskBytes));
+    EXPECT_FLOAT_EQ(loadedMask.defaultJointWeight(), 0.0f);
+    EXPECT_EQ(loadedMask.includeBranches().size(), 1u);
+
+    jWeights.push_back(jw);
+    EXPECT_FALSE(ValidateAnimationMaskPayload(0.0f, 1.0f, jWeights, branches, mWeights));
+    EXPECT_FALSE(ValidateAnimationMaskPayload(1.5f, 1.0f, Span<AnimationMaskWeightEntry>(), branches, mWeights));
+
+    AnimationGraph graph(s_AnimGraphPath);
+    Vector<AnimationGraphParameterBinary> params;
+    AnimationGraphParameterBinary pSpeed;
+    pSpeed.nameHash = Name("speed").hash();
+    pSpeed.type = cast<u8>(AnimationParameterType::Float);
+    params.push_back(pSpeed);
+    Vector<AnimationGraphClipEntryBinary> clips;
+    AnimationGraphClipEntryBinary ce;
+    ce.clipPathHash = s_AnimClipPathA.hash();
+    clips.push_back(ce);
+    Vector<AnimationGraphNodeBinary> nodes;
+    AnimationGraphNodeBinary nClip;
+    nClip.type = cast<u8>(AnimationNodeType::Clip);
+    nClip.clipIndex = 0u;
+    nodes.push_back(nClip);
+    Vector<AnimationGraphBlendSampleBinary> samples;
+    Vector<AnimationGraphLayerBinary> layers;
+    AnimationGraphLayerBinary layer;
+    layer.nameHash = Name("base").hash();
+    layer.stateOffset = 0u;
+    layer.stateCount = 1u;
+    layer.entryStateIndex = 0u;
+    layers.push_back(layer);
+    Vector<AnimationGraphStateBinary> states;
+    AnimationGraphStateBinary st;
+    st.nameHash = Name("idle").hash();
+    st.rootNodeIndex = 0u;
+    states.push_back(st);
+    Vector<AnimationGraphTransitionBinary> transitions;
+    Vector<AnimationGraphConditionBinary> conditions;
+    graph.setPayload(params, clips, nodes, samples, layers, states, transitions, conditions);
+    ASSERT_TRUE(graph.validatePayload());
+    const Vector<u8> graphBytes = SerializeGraphToBytes(graph);
+    AnimationGraph loadedGraph(s_AnimGraphPath);
+    ASSERT_TRUE(loadedGraph.loadBinary(graphBytes));
+    EXPECT_EQ(loadedGraph.findParameterIndex(Name("speed")), 0u);
+    EXPECT_EQ(loadedGraph.findLayerIndex(Name("base")), 0u);
+    EXPECT_EQ(loadedGraph.findStateIndex(0u, Name("idle")), 0u);
+
+    Vector<AnimationGraphNodeBinary> cycleNodes;
+    AnimationGraphNodeBinary c0;
+    c0.type = cast<u8>(AnimationNodeType::Blend2);
+    c0.childAIndex = 0u;
+    c0.childBIndex = 0u;
+    cycleNodes.push_back(c0);
+    EXPECT_FALSE(ValidateAnimationGraphPayload(params, clips, cycleNodes, samples, layers, states, transitions, conditions));
+
+    Vector<AnimationGraphNodeBinary> deepNodes;
+    for(u32 i = 0u; i < s_AnimationMaxBlendTreeDepth + 3u; ++i){
+        AnimationGraphNodeBinary dn;
+        if(i == 0u){
+            dn.type = cast<u8>(AnimationNodeType::Clip);
+            dn.clipIndex = 0u;
+        }
+        else{
+            dn.type = cast<u8>(AnimationNodeType::Blend2);
+            dn.childAIndex = i - 1u;
+            dn.childBIndex = i - 1u;
+        }
+        deepNodes.push_back(dn);
+    }
+    EXPECT_FALSE(ValidateAnimationGraphPayload(params, clips, deepNodes, samples, layers, states, transitions, conditions));
+
+    AnimatorComponentAsset compAsset(s_AnimComponentPath);
+    compAsset.component.graph = AssetRef<AnimationGraph>(s_AnimGraphPath);
+    compAsset.component.clip = AssetRef<AnimationClip>(s_AnimClipPathA);
+    compAsset.component.targetSkeletonEntityName = Name("Rig");
+    compAsset.component.speed = 1.5f;
+    compAsset.component.playing = true;
+    compAsset.component.applyRootMotion = true;
+    ASSERT_TRUE(compAsset.validatePayload());
+    Vector<u8> compPayload;
+    ASSERT_TRUE(compAsset.serializeComponentPayload(compPayload));
+    AnimatorComponentAsset loadedComp(s_AnimComponentPath);
+    ASSERT_TRUE(loadedComp.loadComponentPayload(compPayload));
+    EXPECT_EQ(loadedComp.component.graph.name(), s_AnimGraphPath);
+    EXPECT_EQ(loadedComp.component.targetSkeletonEntityName, Name("Rig"));
+    EXPECT_FLOAT_EQ(loadedComp.component.speed, 1.5f);
+    EXPECT_TRUE(loadedComp.component.applyRootMotion);
+
+    Vector<u8> badComp = compPayload;
+    badComp[size_of<AnimatorComponentBinary>() - 1u] = 1u;
+    EXPECT_FALSE(loadedComp.loadComponentPayload(badComp));
+
+    EXPECT_GT(logger.errorCount(), 0u);
+}
+
+void VerifyAnimationPoseEval_ChannelsBlendingMasksAndAdditive(){
+    Vector<f32> times;
+    times.push_back(0.0f);
+    times.push_back(1.0f);
+    Vector<f32x3u> linVals;
+    linVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    linVals.push_back(f32x3u(4.0f, 2.0f, 0.0f));
+    AnimationChannelRange linRange;
+    linRange.keyCount = 2u;
+    linRange.interpolation = cast<u8>(AnimationInterpolation::Linear);
+    const VectorSingle linMid = SampleAnimationVec3Channel(times, linVals, linRange, 0.25f, VectorZero());
+    EXPECT_NEAR(linMid.x, 1.0f, 1.0e-5f);
+    EXPECT_NEAR(linMid.y, 0.5f, 1.0e-5f);
+
+    AnimationChannelRange stepRange;
+    stepRange.keyCount = 2u;
+    stepRange.interpolation = cast<u8>(AnimationInterpolation::Step);
+    const VectorSingle stepMid = SampleAnimationVec3Channel(times, linVals, stepRange, 0.9f, VectorZero());
+    EXPECT_NEAR(stepMid.x, 0.0f, 1.0e-5f);
+
+    Vector<f32x3u> cubicVals;
+    cubicVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    cubicVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    cubicVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    cubicVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    cubicVals.push_back(f32x3u(2.0f, 0.0f, 0.0f));
+    cubicVals.push_back(f32x3u(0.0f, 0.0f, 0.0f));
+    AnimationChannelRange cubicRange;
+    cubicRange.keyCount = 2u;
+    cubicRange.interpolation = cast<u8>(AnimationInterpolation::CubicSpline);
+    const VectorSingle cubicMid = SampleAnimationVec3Channel(times, cubicVals, cubicRange, 0.5f, VectorZero());
+    EXPECT_NEAR(cubicMid.x, 1.0f, 1.0e-5f);
+
+    const f32 pi = 3.1415926535f;
+    const VectorSingle rotY90 = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pi * 0.5f);
+    Vector<f32x4u> quatVals;
+    quatVals.push_back(f32x4u(0.0f, 0.0f, 0.0f, 1.0f));
+    quatVals.push_back(f32x4u(-rotY90.x, -rotY90.y, -rotY90.z, -rotY90.w));
+    AnimationChannelRange quatRange;
+    quatRange.keyCount = 2u;
+    quatRange.interpolation = cast<u8>(AnimationInterpolation::Linear);
+    const VectorSingle quatMid = SampleAnimationQuatChannel(times, quatVals, quatRange, 0.5f, QuaternionIdentity());
+    const VectorSingle expectedY45 = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pi * 0.25f);
+    EXPECT_TRUE(NearScalar(Abs(QuaternionDot(quatMid, expectedY45).x), 1.0f, 1.0e-4f));
+
+    Vector<AnimationGraphBlendSampleBinary> b1Samples;
+    AnimationGraphBlendSampleBinary bs0;
+    bs0.posX = 0.0f;
+    AnimationGraphBlendSampleBinary bs1;
+    bs1.posX = 10.0f;
+    b1Samples.push_back(bs0);
+    b1Samples.push_back(bs1);
+    Vector<f32> w1;
+    ComputeBlend1DWeights(b1Samples, 2.5f, w1);
+    EXPECT_NEAR(w1[0u], 0.75f, 1.0e-5f);
+    EXPECT_NEAR(w1[1u], 0.25f, 1.0e-5f);
+    ComputeBlend1DWeights(b1Samples, 20.0f, w1);
+    EXPECT_NEAR(w1[1u], 1.0f, 1.0e-5f);
+
+    Vector<AnimationGraphBlendSampleBinary> b2Samples;
+    AnimationGraphBlendSampleBinary s00;
+    s00.posX = 0.0f; s00.posY = 0.0f;
+    AnimationGraphBlendSampleBinary s10;
+    s10.posX = 1.0f; s10.posY = 0.0f;
+    AnimationGraphBlendSampleBinary s01;
+    s01.posX = 0.0f; s01.posY = 1.0f;
+    b2Samples.push_back(s00);
+    b2Samples.push_back(s10);
+    b2Samples.push_back(s01);
+    Vector<f32> w2;
+    ComputeBlend2DWeights(b2Samples, 1.0f, 0.0f, w2);
+    EXPECT_NEAR(w2[1u], 1.0f, 1.0e-5f);
+    ComputeBlend2DWeights(b2Samples, 0.25f, 0.25f, w2);
+    EXPECT_NEAR(w2[0u] + w2[1u] + w2[2u], 1.0f, 1.0e-5f);
+
+    AnimationSkeletonBindPose bindPose;
+    bindPose.jointNames.push_back(Name("Root"));
+    bindPose.jointNames.push_back(Name("Spine"));
+    bindPose.jointNames.push_back(Name("Hand"));
+    bindPose.parentIndices.push_back(s_SkeletonInvalidJointIndex);
+    bindPose.parentIndices.push_back(0u);
+    bindPose.parentIndices.push_back(1u);
+    for(usize i = 0u; i < 3u; ++i){
+        bindPose.translations.push_back(f32x4u(1.0f, 0.0f, 0.0f, 0.0f));
+        bindPose.rotations.push_back(f32x4u(0.0f, 0.0f, 0.0f, 1.0f));
+        bindPose.scales.push_back(f32x4u(1.0f, 1.0f, 1.0f, 1.0f));
+        bindPose.jointIndexByName.emplace(bindPose.jointNames[i].hash(), cast<u32>(i));
+    }
+
+    AnimationMask mask(s_AnimMaskPath);
+    Vector<AnimationMaskBranchEntry> branches;
+    AnimationMaskBranchEntry br;
+    br.rootJointNameHash = Name("Spine").hash();
+    br.weight = 1.0f;
+    branches.push_back(br);
+    Vector<AnimationMaskWeightEntry> overrides;
+    AnimationMaskWeightEntry handOverride;
+    handOverride.nameHash = Name("Hand").hash();
+    handOverride.weight = 0.5f;
+    overrides.push_back(handOverride);
+    Vector<AnimationMaskWeightEntry> morphOverrides;
+    AnimationMaskWeightEntry mo;
+    mo.nameHash = Name("smile").hash();
+    mo.weight = 0.25f;
+    morphOverrides.push_back(mo);
+    mask.setPayload(0.0f, 1.0f, overrides, branches, morphOverrides);
+
+    Vector<Name> morphNames;
+    morphNames.push_back(Name("smile"));
+    AnimationResolvedMask resolvedMask;
+    resolvedMask.buildFromMask(bindPose, mask, Span<Name>(morphNames));
+    EXPECT_FLOAT_EQ(resolvedMask.jointWeight(0u), 0.0f);
+    EXPECT_FLOAT_EQ(resolvedMask.jointWeight(1u), 1.0f);
+    EXPECT_FLOAT_EQ(resolvedMask.jointWeight(2u), 0.5f);
+    EXPECT_FLOAT_EQ(resolvedMask.morphWeight(0u), 0.25f);
+
+    AnimationLocalPose basePose;
+    basePose.resetToBindPose(bindPose, 1u);
+    AnimationLocalPose addDeltaPose;
+    addDeltaPose.resetToAdditiveIdentity(3u, 1u);
+    addDeltaPose.translations[0u] = f32x4u(2.0f, 0.0f, 0.0f, 0.0f);
+    addDeltaPose.morphWeights[0u] = 0.4f;
+    AnimationLocalPose outPose;
+    BlendPosesAdditive(basePose, addDeltaPose, bindPose, 0.5f, Optional<const AnimationResolvedMask>(), outPose);
+    EXPECT_NEAR(outPose.translations[0u].x, 2.0f, 1.0e-5f);
+    EXPECT_NEAR(outPose.morphWeights[0u], 0.2f, 1.0e-5f);
+
+    AnimationLocalPose absoluteAddPose;
+    absoluteAddPose.resetToBindPose(bindPose, 1u);
+    absoluteAddPose.translations[0u] = f32x4u(3.0f, 0.0f, 0.0f, 0.0f);
+    BlendPosesAdditive(basePose, absoluteAddPose, bindPose, 0.5f, Optional<const AnimationResolvedMask>(), outPose);
+    EXPECT_NEAR(outPose.translations[0u].x, 2.0f, 1.0e-5f);
+}
+
+void VerifyAnimationEventsAndRootMotionModes(){
+    AnimationClip clip = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::XZTranslation, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(10.0f, 5.0f, 20.0f));
+    Vector<AnimationEvent> events;
+    AnimationEvent e0;
+    e0.time = 0.0f; e0.nameHash = Name("start").hash();
+    AnimationEvent e1;
+    e1.time = 0.5f; e1.nameHash = Name("step").hash();
+    events.push_back(e0);
+    events.push_back(e1);
+    clip.setPayload(clip.times(), clip.vec3Values(), clip.quatValues(), clip.morphValues(), clip.jointTracks(), clip.morphTracks(), events);
+
+    Vector<AnimationEventMessage> fired;
+    CollectAnimationEventsInInterval(clip, 0.0f, 0.2f, true, false, true, EntityID(1u, 0u), fired);
+    ASSERT_EQ(fired.size(), 1u);
+    EXPECT_EQ(fired[0u].eventName, Name("start"));
+
+    fired.clear();
+    CollectAnimationEventsInInterval(clip, 0.8f, 0.1f, true, true, false, EntityID(1u, 0u), fired);
+    ASSERT_EQ(fired.size(), 1u);
+    EXPECT_EQ(fired[0u].eventName, Name("start"));
+
+    fired.clear();
+    CollectAnimationEventsInInterval(clip, 0.6f, 0.4f, false, false, false, EntityID(1u, 0u), fired);
+    ASSERT_EQ(fired.size(), 1u);
+    EXPECT_EQ(fired[0u].eventName, Name("step"));
+
+    AnimationSkeletonBindPose bindPose;
+    bindPose.jointNames.push_back(Name("Root"));
+    bindPose.parentIndices.push_back(s_SkeletonInvalidJointIndex);
+    bindPose.translations.push_back(f32x4u(0.0f, 0.0f, 0.0f, 0.0f));
+    bindPose.rotations.push_back(f32x4u(0.0f, 0.0f, 0.0f, 1.0f));
+    bindPose.scales.push_back(f32x4u(1.0f, 1.0f, 1.0f, 1.0f));
+    bindPose.jointIndexByName.emplace(Name("Root").hash(), 0u);
+    HashMap<NameHash, u32> emptyMorphs;
+    AnimationClipBinding binding;
+    binding.build(clip, bindPose, emptyMorphs);
+
+    AnimationLocalPose pose;
+    SampleAnimationClipPose(clip, binding, bindPose, 0u, 0.1f, pose);
+    ExtractClipRootMotionDelta(clip, binding, bindPose, 0.9f, 0.1f, true, true, pose);
+    EXPECT_TRUE(pose.hasRootMotion);
+    EXPECT_NEAR(pose.rootMotionTranslation.x, 2.0f, 1.0e-4f);
+    EXPECT_NEAR(pose.rootMotionTranslation.y, 0.0f, 1.0e-4f);
+    EXPECT_NEAR(pose.rootMotionTranslation.z, 4.0f, 1.0e-4f);
+    EXPECT_NEAR(pose.translations[0u].x, 0.0f, 1.0e-5f);
+    EXPECT_NEAR(pose.translations[0u].y, 0.5f, 1.0e-4f);
+
+    SampleAnimationClipPose(clip, binding, bindPose, 0u, 0.9f, pose);
+    ExtractClipRootMotionDelta(clip, binding, bindPose, 0.1f, 0.9f, false, true, pose);
+    EXPECT_NEAR(pose.rootMotionTranslation.x, -2.0f, 1.0e-4f);
+    EXPECT_NEAR(pose.rootMotionTranslation.z, -4.0f, 1.0e-4f);
+
+    AnimationClip fullClip = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::FullTransform, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(4.0f, 2.0f, 0.0f));
+    binding.build(fullClip, bindPose, emptyMorphs);
+    SampleAnimationClipPose(fullClip, binding, bindPose, 0u, 0.5f, pose);
+    ExtractClipRootMotionDelta(fullClip, binding, bindPose, 0.0f, 0.5f, true, false, pose);
+    EXPECT_NEAR(pose.rootMotionTranslation.x, 2.0f, 1.0e-4f);
+    EXPECT_NEAR(pose.rootMotionTranslation.y, 1.0f, 1.0e-4f);
+}
+
+void VerifyAnimationSystem_StateMachinePendingParamsRootMotionMorphOnlyAndAttachments(){
+    AnimationTestContext ctx;
+    mut World world = ctx.testWorld.world;
+
+    AnimationClip clipA = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::XZTranslation, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(4.0f, 0.0f, 0.0f));
+    AnimationClip clipB = MakeLinearTranslationClip(s_AnimClipPathB, Name("Root"), 1.0f, false, false, AnimationRootMotionMode::None, f32x3u(0.0f, 5.0f, 0.0f), f32x3u(0.0f, 5.0f, 0.0f));
+    ctx.payloads.emplace(s_AnimClipPathA, SerializeClipToBytes(clipA));
+    ctx.payloads.emplace(s_AnimClipPathB, SerializeClipToBytes(clipB));
+
+    AnimationClip morphClip(s_AnimClipPathMorph);
+    morphClip.setHeader(1.0f, false, false, AnimationRootMotionMode::None, s_NameNone);
+    Vector<f32> mTimes; mTimes.push_back(0.0f); mTimes.push_back(1.0f);
+    Vector<f32> mVals; mVals.push_back(0.0f); mVals.push_back(1.0f);
+    AnimationMorphTrack mTrack;
+    mTrack.targetNameHash = Name("smile").hash();
+    mTrack.weights.keyCount = 2u;
+    mTrack.weights.interpolation = cast<u8>(AnimationInterpolation::Linear);
+    Vector<AnimationMorphTrack> mTracks; mTracks.push_back(mTrack);
+    morphClip.setPayload(mTimes, Vector<f32x3u>(), Vector<f32x4u>(), mVals, Vector<AnimationJointTrack>(), mTracks, Vector<AnimationEvent>());
+    ctx.payloads.emplace(s_AnimClipPathMorph, SerializeClipToBytes(morphClip));
+
+    AnimationGraph graph(s_AnimGraphPath);
+    Vector<AnimationGraphParameterBinary> params;
+    AnimationGraphParameterBinary pTrig;
+    pTrig.nameHash = Name("jump").hash();
+    pTrig.type = cast<u8>(AnimationParameterType::Trigger);
+    params.push_back(pTrig);
+    AnimationGraphParameterBinary pSpeed;
+    pSpeed.nameHash = Name("speed").hash();
+    pSpeed.type = cast<u8>(AnimationParameterType::Float);
+    params.push_back(pSpeed);
+
+    Vector<AnimationGraphClipEntryBinary> clips;
+    AnimationGraphClipEntryBinary c0; c0.clipPathHash = s_AnimClipPathA.hash();
+    AnimationGraphClipEntryBinary c1; c1.clipPathHash = s_AnimClipPathB.hash();
+    clips.push_back(c0);
+    clips.push_back(c1);
+
+    Vector<AnimationGraphNodeBinary> nodes;
+    AnimationGraphNodeBinary n0; n0.type = cast<u8>(AnimationNodeType::Clip); n0.clipIndex = 0u;
+    AnimationGraphNodeBinary n1; n1.type = cast<u8>(AnimationNodeType::Clip); n1.clipIndex = 1u;
+    nodes.push_back(n0);
+    nodes.push_back(n1);
+
+    Vector<AnimationGraphLayerBinary> layers;
+    AnimationGraphLayerBinary layer;
+    layer.nameHash = Name("base").hash();
+    layer.stateOffset = 0u;
+    layer.stateCount = 2u;
+    layer.entryStateIndex = 0u;
+    layer.transitionOffset = 0u;
+    layer.transitionCount = 1u;
+    layers.push_back(layer);
+
+    Vector<AnimationGraphStateBinary> states;
+    AnimationGraphStateBinary sIdle; sIdle.nameHash = Name("walk").hash(); sIdle.rootNodeIndex = 0u;
+    AnimationGraphStateBinary sJump; sJump.nameHash = Name("jump").hash(); sJump.rootNodeIndex = 1u;
+    states.push_back(sIdle);
+    states.push_back(sJump);
+
+    Vector<AnimationGraphTransitionBinary> transitions;
+    AnimationGraphTransitionBinary tr;
+    tr.fromStateIndex = s_AnimationAnyStateIndex;
+    tr.toStateIndex = 1u;
+    tr.duration = 0.0f;
+    tr.exitTime = -1.0f;
+    tr.priority = 10;
+    tr.conditionOffset = 0u;
+    tr.conditionCount = 1u;
+    transitions.push_back(tr);
+
+    Vector<AnimationGraphConditionBinary> conditions;
+    AnimationGraphConditionBinary cond;
+    cond.paramIndex = 0u;
+    cond.op = cast<u8>(AnimationConditionOp::IsTrue);
+    conditions.push_back(cond);
+
+    graph.setPayload(params, clips, nodes, Vector<AnimationGraphBlendSampleBinary>(), layers, states, transitions, conditions);
+    ctx.payloads.emplace(s_AnimGraphPath, SerializeGraphToBytes(graph));
+
+    Entity owner = world.createEntity();
+    owner.addComponent<TransformComponent>();
+    mut ModelRuntimeComponent modelRt = owner.addComponent<ModelRuntimeComponent>();
+    modelRt.model = Name("tests/animation/model");
+    modelRt.objectCount = 2u;
+    mut AnimatorComponent anim = owner.addComponent<AnimatorComponent>();
+    anim.graph = AssetRef<AnimationGraph>(s_AnimGraphPath);
+    anim.applyRootMotion = true;
+
+    Entity skel = world.createEntity();
+    skel.addComponent<TransformComponent>();
+    mut ModelObjectComponent skelObj = skel.addComponent<ModelObjectComponent>();
+    skelObj.owner = owner.id();
+    skelObj.kind = ModelObjectKind::Skeleton;
+    skelObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut SkeletonPoseComponent skelPose = skel.addComponent<SkeletonPoseComponent>();
+    skelPose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
+    skelPose.localJoints.push_back(MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f));
+    Vector<SkeletonJoint> skelJoints;
+    SkeletonJoint rootJoint = SkeletonJoint();
+    rootJoint.parentIndex = s_SkeletonInvalidJointIndex;
+    rootJoint.localBindPose = MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f);
+    skelJoints.push_back(rootJoint);
+    HashMap<Name, u32> skelJointIndices;
+    skelJointIndices.emplace(Name("Root"), 0u);
+    Vector<u8> skelBytes;
+    ASSERT_TRUE(SerializeSkeletonBinaryPayload(Span<SkeletonJoint>(skelJoints), skelJointIndices, skelBytes));
+    ctx.payloads.emplace(s_AnimSkelPath, skelBytes);
+
+    mut ModelSkeletonComponent modelSkel = skel.addComponent<ModelSkeletonComponent>();
+    modelSkel.skeleton = AssetRef<Skeleton>(s_AnimSkelPath);
+
+    Entity attached = world.createEntity();
+    attached.addComponent<TransformComponent>();
+    mut ModelObjectComponent attObj = attached.addComponent<ModelObjectComponent>();
+    attObj.owner = owner.id();
+    attObj.kind = ModelObjectKind::StaticMesh;
+    attObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut ModelStaticMeshAttachmentComponent att = attached.addComponent<ModelStaticMeshAttachmentComponent>();
+    att.parentEntity = skel.id();
+    att.parentJointIndex = 0u;
+    att.localTransform = MakeAnimTranslationJoint(0.0f, 1.0f, 0.0f);
+
+    ctx.animationSystem.setFloat(owner.id(), Name("speed"), 3.5f);
+    ctx.animationSystem.prepare(world);
+    EXPECT_FLOAT_EQ(ctx.animationSystem.getFloat(owner.id(), Name("speed")), 3.5f);
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.25f).has_value());
+    EXPECT_NEAR(owner.getComponent<TransformComponent>().position.x, 1.0f, 1.0e-4f);
+    EXPECT_EQ(owner.getComponent<AnimatorComponent>().activeStateName(), Name("walk"));
+
+    ctx.animationSystem.setTrigger(owner.id(), Name("jump"));
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.1f).has_value());
+    EXPECT_EQ(owner.getComponent<AnimatorComponent>().activeStateName(), Name("jump"));
+    ctx.modelSystem.refreshTransformsAndAttachments();
+    EXPECT_NEAR(attached.getComponent<TransformComponent>().position.y, 6.0f, 1.0e-4f);
+
+    Entity morphOnly = world.createEntity();
+    mut AnimatorComponent morphAnim = morphOnly.addComponent<AnimatorComponent>();
+    morphAnim.clip = AssetRef<AnimationClip>(s_AnimClipPathMorph);
+    ctx.animationSystem.prepare(world);
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.5f).has_value());
+    ASSERT_TRUE(morphOnly.hasComponent<MorphTargetWeightComponent>());
+    EXPECT_NEAR(FindMorphTargetWeight(morphOnly.getComponent<MorphTargetWeightComponent>(), Name("smile")), 0.5f, 1.0e-4f);
+
+    Entity staticActor = world.createEntity();
+    staticActor.addComponent<TransformComponent>();
+    staticActor.addComponent<StaticEntityComponent>();
+    mut AnimatorComponent staticAnim = staticActor.addComponent<AnimatorComponent>();
+    staticAnim.clip = AssetRef<AnimationClip>(s_AnimClipPathA);
+    staticAnim.applyRootMotion = true;
+    Entity staticSkel = world.createEntity();
+    staticSkel.addComponent<TransformComponent>();
+    mut ModelObjectComponent sSkelObj = staticSkel.addComponent<ModelObjectComponent>();
+    sSkelObj.owner = staticActor.id();
+    sSkelObj.kind = ModelObjectKind::Skeleton;
+    sSkelObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut SkeletonPoseComponent sPose = staticSkel.addComponent<SkeletonPoseComponent>();
+    sPose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
+    sPose.localJoints.push_back(MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f));
+    mut ModelSkeletonComponent sModelSkel = staticSkel.addComponent<ModelSkeletonComponent>();
+    sModelSkel.skeleton = AssetRef<Skeleton>(s_AnimSkelPath);
+    ctx.animationSystem.prepare(world);
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.5f).has_value());
+    EXPECT_NEAR(staticActor.getComponent<TransformComponent>().position.x, 0.0f, 1.0e-5f);
+    EXPECT_TRUE(ctx.animationSystem.consumeRootMotionDelta(staticActor.id()).has_value());
+}
+
+void VerifyAnimationSystem_SubClipWrapCrossfadeReverseAndMissingSkeleton(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerRegistration(logger, LoggerBreakPolicy::ReportOnly);
+
+    AnimationTestContext ctx;
+    mut World world = ctx.testWorld.world;
+
+    Vector<SkeletonJoint> skelJoints;
+    SkeletonJoint rootJoint = SkeletonJoint();
+    rootJoint.parentIndex = s_SkeletonInvalidJointIndex;
+    rootJoint.localBindPose = MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f);
+    skelJoints.push_back(rootJoint);
+    HashMap<Name, u32> skelJointIndices;
+    skelJointIndices.emplace(Name("Root"), 0u);
+    Vector<u8> skelBytes;
+    ASSERT_TRUE(SerializeSkeletonBinaryPayload(Span<SkeletonJoint>(skelJoints), skelJointIndices, skelBytes));
+    ctx.payloads.emplace(s_AnimSkelPath, skelBytes);
+
+    AnimationClip fastClip = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::XZTranslation, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(10.0f, 0.0f, 0.0f));
+    Vector<AnimationEvent> fastEvents;
+    AnimationEvent fe;
+    fe.time = 0.05f;
+    fe.nameHash = Name("wrap_tick").hash();
+    fastEvents.push_back(fe);
+    fastClip.setPayload(fastClip.times(), fastClip.vec3Values(), fastClip.quatValues(), fastClip.morphValues(), fastClip.jointTracks(), fastClip.morphTracks(), fastEvents);
+    ctx.payloads.emplace(s_AnimClipPathA, SerializeClipToBytes(fastClip));
+
+    AnimationClip revClip = MakeLinearTranslationClip(s_AnimClipPathB, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::None, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(0.0f, 2.0f, 0.0f));
+    Vector<AnimationEvent> revEvents;
+    AnimationEvent re;
+    re.time = 0.6f;
+    re.nameHash = Name("rev_tick").hash();
+    revEvents.push_back(re);
+    revClip.setPayload(revClip.times(), revClip.vec3Values(), revClip.quatValues(), revClip.morphValues(), revClip.jointTracks(), revClip.morphTracks(), revEvents);
+    ctx.payloads.emplace(s_AnimClipPathB, SerializeClipToBytes(revClip));
+
+    AnimationGraph graph(s_AnimGraphPath);
+    Vector<AnimationGraphParameterBinary> params;
+    AnimationGraphParameterBinary pGo;
+    pGo.nameHash = Name("go").hash();
+    pGo.type = cast<u8>(AnimationParameterType::Trigger);
+    params.push_back(pGo);
+    Vector<AnimationGraphClipEntryBinary> clips;
+    AnimationGraphClipEntryBinary c0; c0.clipPathHash = s_AnimClipPathA.hash();
+    AnimationGraphClipEntryBinary c1; c1.clipPathHash = s_AnimClipPathB.hash();
+    clips.push_back(c0);
+    clips.push_back(c1);
+    Vector<AnimationGraphNodeBinary> nodes;
+    AnimationGraphNodeBinary nFast;
+    nFast.type = cast<u8>(AnimationNodeType::Clip);
+    nFast.clipIndex = 0u;
+    nFast.speed = 2.0f;
+    AnimationGraphNodeBinary nRev;
+    nRev.type = cast<u8>(AnimationNodeType::Clip);
+    nRev.clipIndex = 1u;
+    nodes.push_back(nFast);
+    nodes.push_back(nRev);
+    Vector<AnimationGraphLayerBinary> layers;
+    AnimationGraphLayerBinary layer;
+    layer.nameHash = Name("base").hash();
+    layer.stateOffset = 0u;
+    layer.stateCount = 2u;
+    layer.entryStateIndex = 0u;
+    layer.transitionOffset = 0u;
+    layer.transitionCount = 1u;
+    layers.push_back(layer);
+    Vector<AnimationGraphStateBinary> states;
+    AnimationGraphStateBinary sFast;
+    sFast.nameHash = Name("fast").hash();
+    sFast.rootNodeIndex = 0u;
+    sFast.speed = 1.0f;
+    AnimationGraphStateBinary sRev;
+    sRev.nameHash = Name("rev").hash();
+    sRev.rootNodeIndex = 1u;
+    sRev.speed = -1.0f;
+    states.push_back(sFast);
+    states.push_back(sRev);
+    Vector<AnimationGraphTransitionBinary> transitions;
+    AnimationGraphTransitionBinary tr;
+    tr.fromStateIndex = 1u;
+    tr.toStateIndex = 0u;
+    tr.duration = 0.5f;
+    tr.exitTime = -1.0f;
+    tr.conditionOffset = 0u;
+    tr.conditionCount = 1u;
+    transitions.push_back(tr);
+    Vector<AnimationGraphConditionBinary> conditions;
+    AnimationGraphConditionBinary cond;
+    cond.paramIndex = 0u;
+    cond.op = cast<u8>(AnimationConditionOp::IsTrue);
+    conditions.push_back(cond);
+    graph.setPayload(params, clips, nodes, Vector<AnimationGraphBlendSampleBinary>(), layers, states, transitions, conditions);
+    ctx.payloads.emplace(s_AnimGraphPath, SerializeGraphToBytes(graph));
+
+    Entity actor = world.createEntity();
+    actor.addComponent<TransformComponent>();
+    mut AnimatorComponent anim = actor.addComponent<AnimatorComponent>();
+    anim.graph = AssetRef<AnimationGraph>(s_AnimGraphPath);
+    Entity skel = world.createEntity();
+    skel.addComponent<TransformComponent>();
+    mut ModelObjectComponent skelObj = skel.addComponent<ModelObjectComponent>();
+    skelObj.owner = actor.id();
+    skelObj.kind = ModelObjectKind::Skeleton;
+    skelObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut SkeletonPoseComponent pose = skel.addComponent<SkeletonPoseComponent>();
+    pose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
+    pose.localJoints.push_back(MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f));
+    mut ModelSkeletonComponent mSkel = skel.addComponent<ModelSkeletonComponent>();
+    mSkel.skeleton = AssetRef<Skeleton>(s_AnimSkelPath);
+
+    ctx.animationSystem.prepare(world);
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.4f).has_value());
+    Vector<AnimationEventMessage> events;
+    ctx.animationSystem.drainEvents(events);
+    EXPECT_EQ(events.size(), 1u);
+    const auto rm0 = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm0.has_value());
+    EXPECT_NEAR(rm0.value().translation.x, 8.0f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.2f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    EXPECT_EQ(events.size(), 1u);
+    const auto rm1 = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm1.has_value());
+    EXPECT_NEAR(rm1.value().translation.x, 4.0f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.1f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    EXPECT_TRUE(events.empty());
+
+    ctx.animationSystem.crossfadeToState(actor.id(), 0u, Name("rev"), 0.0f, AnimationTransitionCurve::Linear);
+    ctx.animationSystem.seekNormalizedTime(actor.id(), 0u, 0.7f);
+    ctx.animationSystem.setTrigger(actor.id(), Name("go"));
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.2f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    b8 sawRevEvent = false;
+    for(const AnimationEventMessage msg : events){
+        if(msg.eventName == Name("rev_tick"))
+            sawRevEvent = true;
+    }
+    EXPECT_TRUE(sawRevEvent);
+
+    Entity badActor = world.createEntity();
+    badActor.addComponent<TransformComponent>();
+    mut AnimatorComponent badAnim = badActor.addComponent<AnimatorComponent>();
+    badAnim.clip = AssetRef<AnimationClip>(s_AnimClipPathA);
+    Entity badSkel = world.createEntity();
+    badSkel.addComponent<TransformComponent>();
+    mut ModelObjectComponent badObj = badSkel.addComponent<ModelObjectComponent>();
+    badObj.owner = badActor.id();
+    badObj.kind = ModelObjectKind::Skeleton;
+    badObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut SkeletonPoseComponent badPose = badSkel.addComponent<SkeletonPoseComponent>();
+    badPose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
+    badPose.localJoints.push_back(MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f));
+    mut ModelSkeletonComponent badMSkel = badSkel.addComponent<ModelSkeletonComponent>();
+    badMSkel.skeleton = AssetRef<Skeleton>(Name("tests/animation/missing_skeleton"));
+
+    const usize errorsBefore = logger.errorCount();
+    ctx.animationSystem.prepare(world);
+    EXPECT_GT(logger.errorCount(), errorsBefore);
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.1f).has_value());
+    EXPECT_FALSE(ctx.animationSystem.consumeRootMotionDelta(badActor.id()).has_value());
+}
+
+void VerifyAnimationSystem_FrozenAndHalfSpeedSubClipsIgnoreParentWrap(){
+    AnimationTestContext ctx;
+    mut World world = ctx.testWorld.world;
+
+    Vector<SkeletonJoint> skelJoints;
+    SkeletonJoint rootJoint = SkeletonJoint();
+    rootJoint.parentIndex = s_SkeletonInvalidJointIndex;
+    rootJoint.localBindPose = MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f);
+    skelJoints.push_back(rootJoint);
+    HashMap<Name, u32> skelJointIndices;
+    skelJointIndices.emplace(Name("Root"), 0u);
+    Vector<u8> skelBytes;
+    ASSERT_TRUE(SerializeSkeletonBinaryPayload(Span<SkeletonJoint>(skelJoints), skelJointIndices, skelBytes));
+    ctx.payloads.emplace(s_AnimSkelPath, skelBytes);
+
+    AnimationClip clipFast = MakeLinearTranslationClip(s_AnimClipPathA, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::None, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(0.0f, 1.0f, 0.0f));
+    ctx.payloads.emplace(s_AnimClipPathA, SerializeClipToBytes(clipFast));
+
+    AnimationClip clipSub = MakeLinearTranslationClip(s_AnimClipPathB, Name("Root"), 1.0f, true, false, AnimationRootMotionMode::XZTranslation, f32x3u(0.0f, 0.0f, 0.0f), f32x3u(10.0f, 0.0f, 0.0f));
+    Vector<AnimationEvent> subEvents;
+    AnimationEvent evEarly;
+    evEarly.time = 0.1f;
+    evEarly.nameHash = Name("ev_early").hash();
+    AnimationEvent evMid;
+    evMid.time = 0.5f;
+    evMid.nameHash = Name("ev_mid").hash();
+    AnimationEvent evLate;
+    evLate.time = 0.9f;
+    evLate.nameHash = Name("ev_late").hash();
+    subEvents.push_back(evEarly);
+    subEvents.push_back(evMid);
+    subEvents.push_back(evLate);
+    clipSub.setPayload(clipSub.times(), clipSub.vec3Values(), clipSub.quatValues(), clipSub.morphValues(), clipSub.jointTracks(), clipSub.morphTracks(), subEvents);
+    ctx.payloads.emplace(s_AnimClipPathB, SerializeClipToBytes(clipSub));
+
+    AnimationGraph graph(s_AnimGraphPath);
+    Vector<AnimationGraphClipEntryBinary> clips;
+    AnimationGraphClipEntryBinary c0; c0.clipPathHash = s_AnimClipPathA.hash();
+    AnimationGraphClipEntryBinary c1; c1.clipPathHash = s_AnimClipPathB.hash();
+    clips.push_back(c0);
+    clips.push_back(c1);
+
+    Vector<AnimationGraphNodeBinary> nodes;
+    AnimationGraphNodeBinary nFast;
+    nFast.type = cast<u8>(AnimationNodeType::Clip);
+    nFast.clipIndex = 0u;
+    nFast.speed = 1.0f;
+    AnimationGraphNodeBinary nFrozen;
+    nFrozen.type = cast<u8>(AnimationNodeType::Clip);
+    nFrozen.clipIndex = 1u;
+    nFrozen.speed = 0.0f;
+    AnimationGraphNodeBinary nHalf;
+    nHalf.type = cast<u8>(AnimationNodeType::Clip);
+    nHalf.clipIndex = 1u;
+    nHalf.speed = 0.5f;
+    AnimationGraphNodeBinary nFrozenBlend;
+    nFrozenBlend.type = cast<u8>(AnimationNodeType::Blend2);
+    nFrozenBlend.childAIndex = 0u;
+    nFrozenBlend.childBIndex = 1u;
+    nFrozenBlend.blendWeight = 0.5f;
+    nFrozenBlend.speed = 1.0f;
+    AnimationGraphNodeBinary nHalfBlend;
+    nHalfBlend.type = cast<u8>(AnimationNodeType::Blend2);
+    nHalfBlend.childAIndex = 0u;
+    nHalfBlend.childBIndex = 2u;
+    nHalfBlend.blendWeight = 0.5f;
+    nHalfBlend.speed = 1.0f;
+    nodes.push_back(nFast);
+    nodes.push_back(nFrozen);
+    nodes.push_back(nHalf);
+    nodes.push_back(nFrozenBlend);
+    nodes.push_back(nHalfBlend);
+
+    Vector<AnimationGraphLayerBinary> layers;
+    AnimationGraphLayerBinary layer;
+    layer.nameHash = Name("base").hash();
+    layer.stateOffset = 0u;
+    layer.stateCount = 3u;
+    layer.entryStateIndex = 0u;
+    layers.push_back(layer);
+
+    Vector<AnimationGraphStateBinary> states;
+    AnimationGraphStateBinary sFrozen;
+    sFrozen.nameHash = Name("frozen_blend").hash();
+    sFrozen.rootNodeIndex = 3u;
+    sFrozen.speed = 1.0f;
+    AnimationGraphStateBinary sHalfBlend;
+    sHalfBlend.nameHash = Name("half_blend").hash();
+    sHalfBlend.rootNodeIndex = 4u;
+    sHalfBlend.speed = 1.0f;
+    AnimationGraphStateBinary sHalfSingle;
+    sHalfSingle.nameHash = Name("half_single").hash();
+    sHalfSingle.rootNodeIndex = 2u;
+    sHalfSingle.speed = 1.0f;
+    states.push_back(sFrozen);
+    states.push_back(sHalfBlend);
+    states.push_back(sHalfSingle);
+
+    graph.setPayload(Vector<AnimationGraphParameterBinary>(), clips, nodes, Vector<AnimationGraphBlendSampleBinary>(), layers, states, Vector<AnimationGraphTransitionBinary>(), Vector<AnimationGraphConditionBinary>());
+    ctx.payloads.emplace(s_AnimGraphPath, SerializeGraphToBytes(graph));
+
+    Entity actor = world.createEntity();
+    actor.addComponent<TransformComponent>();
+    mut AnimatorComponent anim = actor.addComponent<AnimatorComponent>();
+    anim.graph = AssetRef<AnimationGraph>(s_AnimGraphPath);
+    Entity skel = world.createEntity();
+    skel.addComponent<TransformComponent>();
+    mut ModelObjectComponent skelObj = skel.addComponent<ModelObjectComponent>();
+    skelObj.owner = actor.id();
+    skelObj.kind = ModelObjectKind::Skeleton;
+    skelObj.localTransform = MatrixIdentity<f32x3x4>();
+    mut SkeletonPoseComponent pose = skel.addComponent<SkeletonPoseComponent>();
+    pose.parentJoints.push_back(s_SkeletonInvalidJointIndex);
+    pose.localJoints.push_back(MakeAnimTranslationJoint(0.0f, 0.0f, 0.0f));
+    mut ModelSkeletonComponent mSkel = skel.addComponent<ModelSkeletonComponent>();
+    mSkel.skeleton = AssetRef<Skeleton>(s_AnimSkelPath);
+
+    ctx.animationSystem.prepare(world);
+    Vector<AnimationEventMessage> events;
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.8f).has_value());
+    ctx.animationSystem.drainEvents(events);
+    EXPECT_TRUE(events.empty());
+    EXPECT_FALSE(ctx.animationSystem.consumeRootMotionDelta(actor.id()).has_value());
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.4f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    EXPECT_TRUE(events.empty());
+    EXPECT_FALSE(ctx.animationSystem.consumeRootMotionDelta(actor.id()).has_value());
+
+    ctx.animationSystem.crossfadeToState(actor.id(), 0u, Name("half_blend"), 0.0f, AnimationTransitionCurve::Linear);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.9f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_early"));
+    auto rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 2.25f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.2f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_mid"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 0.5f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.8f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_late"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 2.0f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.3f).has_value());
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_early"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 0.75f, 1.0e-3f);
+
+    ctx.animationSystem.crossfadeToState(actor.id(), 0u, Name("half_single"), 0.0f, AnimationTransitionCurve::Linear);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.9f).has_value());
+    EXPECT_NEAR(actor.getComponent<AnimatorComponent>().normalizedTime(), 0.45f, 1.0e-3f);
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_early"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 4.5f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 0.2f).has_value());
+    EXPECT_NEAR(actor.getComponent<AnimatorComponent>().normalizedTime(), 0.55f, 1.0e-3f);
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_mid"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 1.0f, 1.0e-3f);
+
+    ASSERT_TRUE(ctx.animationSystem.update(world, 1.1f).has_value());
+    EXPECT_NEAR(actor.getComponent<AnimatorComponent>().normalizedTime(), 0.10f, 1.0e-3f);
+    events.clear();
+    ctx.animationSystem.drainEvents(events);
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_EQ(events[0u].eventName, Name("ev_early"));
+    EXPECT_EQ(events[1u].eventName, Name("ev_late"));
+    rm = ctx.animationSystem.consumeRootMotionDelta(actor.id());
+    ASSERT_TRUE(rm.has_value());
+    EXPECT_NEAR(rm.value().translation.x, 5.5f, 1.0e-3f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(AnimationAssets, ClipMaskGraphAndComponentRoundtripAndValidation, VerifyAnimationAssets_ClipMaskGraphAndComponentRoundtripAndValidation)
+NWB_ADHD_GTEST(AnimationPoseEval, ChannelsBlendingMasksAndAdditive, VerifyAnimationPoseEval_ChannelsBlendingMasksAndAdditive)
+NWB_ADHD_GTEST(AnimationEventsAndRootMotion, IntervalsWrapAndModes, VerifyAnimationEventsAndRootMotionModes)
+NWB_ADHD_GTEST(AnimationSystem, StateMachinePendingParamsRootMotionMorphOnlyAndAttachments, VerifyAnimationSystem_StateMachinePendingParamsRootMotionMorphOnlyAndAttachments)
+NWB_ADHD_GTEST(AnimationSystem, SubClipWrapCrossfadeReverseAndMissingSkeleton, VerifyAnimationSystem_SubClipWrapCrossfadeReverseAndMissingSkeleton)
+NWB_ADHD_GTEST(AnimationSystem, FrozenAndHalfSpeedSubClipsIgnoreParentWrap, VerifyAnimationSystem_FrozenAndHalfSpeedSubClipsIgnoreParentWrap)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

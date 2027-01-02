@@ -85,6 +85,14 @@ b8 ExtractSkinnedMeshBindingComponentDependencies(const CookDependencyItemContex
     return collector.addAssetDependency(entry.value().component.skin.name(), Skin::AssetTypeName());
 }
 
+Expected<MorphTargetWeightComponentAsset> CookMorphTargetWeightComponentVolumeEntry(const MorphTargetWeightComponentCookEntry entry){
+    return BuildComponentAssetFromEntry<MorphTargetWeightComponentAsset, MorphTargetWeightComponentCookEntry>(entry);
+}
+
+b8 ExtractMorphTargetWeightComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    return ReadCookDependencyEntry<MorphTargetWeightComponentCookEntry>(context, s_MorphTargetWeightComponentDiagnosticPrefix, ParseMorphTargetWeightComponentCookMetadata).has_value();
+}
+
 Expected<StaticCsgMeshComponentAsset> CookStaticCsgMeshComponentVolumeEntry(const StaticCsgMeshComponentCookEntry entry){
     return BuildComponentAssetFromEntry<StaticCsgMeshComponentAsset, StaticCsgMeshComponentCookEntry>(entry);
 }
@@ -118,6 +126,7 @@ b8 RegisterGraphicsComponentCookDependencies(mut CookDependencyRegistry registry
         && registry.registerType(SkeletonJointPaletteComponentAsset::AssetTypeName(), ExtractSkeletonJointPaletteComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkeletonPoseComponentAsset::AssetTypeName(), ExtractSkeletonPoseComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkinnedMeshBindingComponentAsset::AssetTypeName(), ExtractSkinnedMeshBindingComponentDependencies, IComponent::AssetTypeName())
+        && registry.registerType(MorphTargetWeightComponentAsset::AssetTypeName(), ExtractMorphTargetWeightComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(StaticCsgMeshComponentAsset::AssetTypeName(), ExtractStaticCsgMeshComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SkinnedCsgMeshComponentAsset::AssetTypeName(), ExtractSkinnedCsgMeshComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(CsgCutterComponentAsset::AssetTypeName(), ExtractCsgCutterComponentDependencies, IComponent::AssetTypeName())
@@ -209,6 +218,17 @@ registration CookEntry(
     true,
     ParseSkinnedMeshBindingComponentCookMetadata,
     CookSkinnedMeshBindingComponentVolumeEntry
+);
+registration CookEntry(
+    MorphTargetWeightComponentCookEntry,
+    MorphTargetWeightComponentAsset,
+    MorphTargetWeightComponentCodec,
+    s_MorphTargetWeightComponentDiagnosticPrefix,
+    true,
+    "component",
+    true,
+    ParseMorphTargetWeightComponentCookMetadata,
+    CookMorphTargetWeightComponentVolumeEntry
 );
 registration CookEntry(StaticCsgMeshComponentCookEntry, StaticCsgMeshComponentAsset, StaticCsgMeshComponentCodec, s_StaticCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseStaticCsgMeshComponentCookMetadata, CookStaticCsgMeshComponentVolumeEntry);
 registration CookEntry(SkinnedCsgMeshComponentCookEntry, SkinnedCsgMeshComponentAsset, SkinnedCsgMeshComponentCodec, s_SkinnedCsgMeshComponentDiagnosticPrefix, true, "component", true, ParseSkinnedCsgMeshComponentCookMetadata, CookSkinnedCsgMeshComponentVolumeEntry);

@@ -1,0 +1,45 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/components.adhd>
+#include <impl/ecs_animation/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AnimatorComponentDiagnosticPrefix = "Animator component meta";
+
+[serialize]
+class AnimatorComponentBinary{
+    public NameHash graphPathHash;
+    public NameHash clipPathHash;
+    public NameHash targetSkeletonEntityNameHash;
+    public f32 speed = 1.0f;
+    public u8 playing = 1u;
+    public u8 applyRootMotion = 0u;
+    public u16 reserved0 = 0u;
+}
+
+[asset("animator_component")]
+class AnimatorComponentAsset : IComponent{
+    public AnimatorComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<AnimatorComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
+const usize s_AnimatorComponentBinaryBytes = 200u;
+static_assert(size_of<AnimatorComponentBinary>() == s_AnimatorComponentBinaryBytes, "AnimatorComponentBinary size mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -21,6 +21,8 @@ class MeshSkinningFrameResourceImports : NoCopy{
 
     public b8 import(const MeshSkinningRuntimeInstance instance, const MeshSkinningRuntimeResources resources, mut MeshSkinningGraphDispatchPlan plan){
         const b8 hasActiveSkin = plan.hasActiveSkin;
+        const b8 hasActiveMorph = plan.hasActiveMorph;
+        const b8 deforms = hasActiveSkin || hasActiveMorph;
         const b8 copiesRestStreams = plan.copiedRestStreams;
         const b8 updatesMeshletBounds = plan.updatesMeshletBounds;
 
@@ -41,9 +43,14 @@ class MeshSkinningFrameResourceImports : NoCopy{
         Expected<GpuGraphResourceId> attributeSkinResourceResult = MakeUnexpected(Failure());
         Expected<GpuGraphResourceId> skinResourceResult = MakeUnexpected(Failure());
         Expected<GpuGraphResourceId> jointPaletteResourceResult = MakeUnexpected(Failure());
+        Expected<GpuGraphResourceId> positionMorphRangeResourceResult = MakeUnexpected(Failure());
+        Expected<GpuGraphResourceId> positionMorphDeltaResourceResult = MakeUnexpected(Failure());
+        Expected<GpuGraphResourceId> attributeMorphRangeResourceResult = MakeUnexpected(Failure());
+        Expected<GpuGraphResourceId> attributeMorphDeltaResourceResult = MakeUnexpected(Failure());
+        Expected<GpuGraphResourceId> morphWeightsResourceResult = MakeUnexpected(Failure());
         Expected<GpuGraphResourceId> attributeResourceResult = MakeUnexpected(Failure());
 
-        if(hasActiveSkin || copiesRestStreams){
+        if(deforms || copiesRestStreams){
             restPositionResourceResult = this.importBuffer(instance.restPositionBuffer, s_RuntimeCacheRestPositionLabel);
             restNormalResourceResult = this.importBuffer(instance.restNormalBuffer, s_RuntimeCacheRestNormalLabel);
             restTangentResourceResult = this.importBuffer(instance.restTangentBuffer, s_RuntimeCacheRestTangentLabel);
@@ -61,11 +68,19 @@ class MeshSkinningFrameResourceImports : NoCopy{
             meshletLocalBoundsResourceResult = this.importBufferWithFinalState(instance.meshletLocalBoundsBuffer, s_MeshletLocalBoundsLabel, ResourceStates::ShaderResource);
             localBoundsResourceResult = this.importBufferWithFinalState(instance.localBoundsBuffer, s_LocalBoundsLabel, ResourceStates::ShaderResource);
         }
-        if(hasActiveSkin){
+        if(deforms)
             meshletAttributeRefDeltaResourceResult = this.importBuffer(instance.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel);
+        if(hasActiveSkin){
             attributeSkinResourceResult = this.importBuffer(instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel);
             skinResourceResult = this.importBuffer(resources.skinBuffer.buffer, s_SkinningInfluencesLabel);
             jointPaletteResourceResult = this.importBuffer(resources.jointPaletteBuffer.buffer, s_SkinningJointPaletteLabel);
+        }
+        if(hasActiveMorph){
+            positionMorphRangeResourceResult = this.importBuffer(instance.positionMorphRangeBuffer, s_RuntimeCachePositionMorphRangeLabel);
+            positionMorphDeltaResourceResult = this.importBuffer(instance.positionMorphDeltaBuffer, s_RuntimeCachePositionMorphDeltaLabel);
+            attributeMorphRangeResourceResult = this.importBuffer(instance.attributeMorphRangeBuffer, s_RuntimeCacheAttributeMorphRangeLabel);
+            attributeMorphDeltaResourceResult = this.importBuffer(instance.attributeMorphDeltaBuffer, s_RuntimeCacheAttributeMorphDeltaLabel);
+            morphWeightsResourceResult = this.importBuffer(resources.morphWeightsBuffer.buffer, s_MorphWeightsLabel);
         }
         if(plan.repacksNormals){
             this.importBufferIfNeeded(skinnedNormalResourceResult, instance.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel);
@@ -86,6 +101,7 @@ class MeshSkinningFrameResourceImports : NoCopy{
             meshletLocalBoundsResourceResult.has_value(),
             localBoundsResourceResult.has_value(),
             hasActiveSkin,
+            hasActiveMorph,
             copiesRestStreams,
             plan.repacksNormals,
             restPositionResourceResult.has_value(),
@@ -97,6 +113,11 @@ class MeshSkinningFrameResourceImports : NoCopy{
             attributeSkinResourceResult.has_value(),
             skinResourceResult.has_value(),
             jointPaletteResourceResult.has_value(),
+            positionMorphRangeResourceResult.has_value(),
+            positionMorphDeltaResourceResult.has_value(),
+            attributeMorphRangeResourceResult.has_value(),
+            attributeMorphDeltaResourceResult.has_value(),
+            morphWeightsResourceResult.has_value(),
             attributeResourceResult.has_value()
         )){
             error("MeshSkinningSystem: runtime mesh '{}' has no graph-importable dispatch resource", instance.handle.value);
@@ -120,6 +141,11 @@ class MeshSkinningFrameResourceImports : NoCopy{
         this.assignResource(attributeSkinResourceResult, plan.attributeSkinResource);
         this.assignResource(skinResourceResult, plan.skinResource);
         this.assignResource(jointPaletteResourceResult, plan.jointPaletteResource);
+        this.assignResource(positionMorphRangeResourceResult, plan.positionMorphRangeResource);
+        this.assignResource(positionMorphDeltaResourceResult, plan.positionMorphDeltaResource);
+        this.assignResource(attributeMorphRangeResourceResult, plan.attributeMorphRangeResource);
+        this.assignResource(attributeMorphDeltaResourceResult, plan.attributeMorphDeltaResource);
+        this.assignResource(morphWeightsResourceResult, plan.morphWeightsResource);
         this.assignResource(attributeResourceResult, plan.attributeResource);
         return true;
     }
@@ -171,6 +197,7 @@ class MeshSkinningFramePlanBuilder : NoCopy{
     );
     private b8 declareRestToSkinnedCopy(const MeshSkinningRuntimeInstance instance, const MeshSkinningGraphDispatchPlan plan);
     private b8 declareJointPaletteUpload(const MeshSkinningRuntimeInstance instance, const Span<SkeletonJointMatrix> jointPaletteUpload, const MeshSkinningGraphDispatchPlan plan);
+    private b8 declareMorphWeightsUpload(const MeshSkinningRuntimeInstance instance, const Span<f32> morphWeightsUpload, const MeshSkinningGraphDispatchPlan plan);
 }
 
 

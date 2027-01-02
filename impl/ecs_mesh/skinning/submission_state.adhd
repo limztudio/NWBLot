@@ -41,8 +41,18 @@ b8 EqualSkeletonJointMatrixSpan(const Span<SkeletonJointMatrix> lhs, const Span<
     return true;
 }
 
-b8 CanStageMeshSkinningDeformationCandidate(const b8 hasSkinnedPositionBuffer, const usize jointCount, const b8 hasJointData, const u64 candidateSerial, const u64 acceptedRevision){
-    return hasSkinnedPositionBuffer && (jointCount == 0u || hasJointData) && jointCount <= s_MaxSkeletonJointMatrixSpanCount && candidateSerial != u64.max && acceptedRevision != u64.max;
+b8 EqualF32SpanBits(const Span<f32> lhs, const Span<f32> rhs){
+    if(lhs.size() != rhs.size())
+        return false;
+    for(usize i = 0u; i < lhs.size(); ++i){
+        if(bit_cast<u32>(lhs[i]) != bit_cast<u32>(rhs[i]))
+            return false;
+    }
+    return true;
+}
+
+b8 CanStageMeshSkinningDeformationCandidate(const b8 hasSkinnedPositionBuffer, const usize jointCount, const b8 hasJointData, const usize morphWeightCount, const u64 candidateSerial, const u64 acceptedRevision){
+    return hasSkinnedPositionBuffer && (jointCount == 0u || hasJointData) && jointCount <= s_MaxSkeletonJointMatrixSpanCount && morphWeightCount <= s_MaxMorphWeightSpanCount && candidateSerial != u64.max && acceptedRevision != u64.max;
 }
 
 b8 CanReuseMeshSkinningDeformationState(
@@ -55,22 +65,26 @@ b8 CanReuseMeshSkinningDeformationState(
     const u32 acceptedSkinningMode,
     const b8 hasJointData,
     const Span<SkeletonJointMatrix> joints,
-    const Span<SkeletonJointMatrix> acceptedJoints
+    const Span<SkeletonJointMatrix> acceptedJoints,
+    const Span<f32> morphWeights,
+    const Span<f32> acceptedMorphWeights
 ){
     if(inputDirty || acceptedRevision == 0u || !sameSkinnedPositionBuffer || editRevision != acceptedEditRevision || skinningMode != acceptedSkinningMode || joints.size() != acceptedJoints.size() || (!joints.empty() && !hasJointData))
         return false;
-    return EqualSkeletonJointMatrixSpan(joints, acceptedJoints);
+    return EqualSkeletonJointMatrixSpan(joints, acceptedJoints) && EqualF32SpanBits(morphWeights, acceptedMorphWeights);
 }
 
 Expected<u64> TryStageMeshSkinningDeformationCandidate(
     const b8 hasSkinnedPositionBuffer,
     const Span<SkeletonJointMatrix> joints,
     const b8 hasJointData,
+    const Span<f32> morphWeights,
     const u64 acceptedRevision,
     mut u64 inoutCandidateSerial,
-    mut Vector<SkeletonJointMatrix> outPendingJoints
+    mut Vector<SkeletonJointMatrix> outPendingJoints,
+    mut Vector<f32> outPendingMorphWeights
 ){
-    if(!CanStageMeshSkinningDeformationCandidate(hasSkinnedPositionBuffer, joints.size(), hasJointData, inoutCandidateSerial, acceptedRevision)){
+    if(!CanStageMeshSkinningDeformationCandidate(hasSkinnedPositionBuffer, joints.size(), hasJointData, morphWeights.size(), inoutCandidateSerial, acceptedRevision)){
         error("MeshSkinningDeformationState: invalid or exhausted deformation candidate");
         return MakeUnexpected(Failure());
     }
@@ -79,6 +93,12 @@ Expected<u64> TryStageMeshSkinningDeformationCandidate(
         outPendingJoints.reserve(joints.size());
         for(const SkeletonJointMatrix joint : joints)
             outPendingJoints.push_back(joint);
+    }
+    outPendingMorphWeights.clear();
+    if(!morphWeights.empty()){
+        outPendingMorphWeights.reserve(morphWeights.size());
+        for(const f32 weight : morphWeights)
+            outPendingMorphWeights.push_back(weight);
     }
     ++inoutCandidateSerial;
     return inoutCandidateSerial;
@@ -116,9 +136,13 @@ b8 NeedsMeshSkinningRuntimeResourcesRebuild(
     const u32 skinCount,
     const u32 existingJointCount,
     const u32 jointCount,
+    const u32 existingMorphTargetCount,
+    const u32 morphTargetCount,
     const b8 hasPersistentHeapDescriptors,
     const b8 hasSkinPayload,
-    const b8 hasSkinBuffers
+    const b8 hasSkinBuffers,
+    const b8 hasMorphPayload,
+    const b8 hasMorphBuffers
 ){
     return
         inserted
@@ -129,8 +153,10 @@ b8 NeedsMeshSkinningRuntimeResourcesRebuild(
         || existingMeshletCount != meshletCount
         || existingSkinCount != skinCount
         || existingJointCount != jointCount
+        || existingMorphTargetCount != morphTargetCount
         || !hasPersistentHeapDescriptors
         || (hasSkinPayload && !hasSkinBuffers)
+        || (hasMorphPayload && !hasMorphBuffers)
     ;
 }
 
@@ -161,6 +187,7 @@ b8 ValidateMeshSkinningGraphResourceImports(
     const b8 hasMeshletLocalBounds,
     const b8 hasLocalBounds,
     const b8 hasActiveSkin,
+    const b8 hasActiveMorph,
     const b8 copiesRestStreams,
     const b8 repacksNormals,
     const b8 hasRestPosition,
@@ -172,8 +199,14 @@ b8 ValidateMeshSkinningGraphResourceImports(
     const b8 hasAttributeSkin,
     const b8 hasSkin,
     const b8 hasJointPalette,
+    const b8 hasPositionMorphRanges,
+    const b8 hasPositionMorphDeltas,
+    const b8 hasAttributeMorphRanges,
+    const b8 hasAttributeMorphDeltas,
+    const b8 hasMorphWeights,
     const b8 hasAttribute
 ){
+    const b8 deforms = hasActiveSkin || hasActiveMorph;
     return
         hasSkinnedPosition
         && hasMeshletDesc
@@ -183,7 +216,9 @@ b8 ValidateMeshSkinningGraphResourceImports(
         && hasMeshletBounds
         && hasMeshletLocalBounds
         && hasLocalBounds
-        && (!hasActiveSkin || (hasRestPosition && hasRestNormal && hasRestTangent && hasSkinnedNormal && hasSkinnedTangent && hasMeshletAttributeRefDelta && hasAttributeSkin && hasSkin && hasJointPalette))
+        && (!deforms || (hasRestPosition && hasRestNormal && hasRestTangent && hasSkinnedNormal && hasSkinnedTangent && hasMeshletAttributeRefDelta))
+        && (!hasActiveSkin || (hasAttributeSkin && hasSkin && hasJointPalette))
+        && (!hasActiveMorph || (hasPositionMorphRanges && hasPositionMorphDeltas && hasAttributeMorphRanges && hasAttributeMorphDeltas && hasMorphWeights))
         && (!copiesRestStreams || (hasRestPosition && hasRestNormal && hasRestTangent && hasSkinnedNormal && hasSkinnedTangent))
         && (!repacksNormals || (hasSkinnedNormal && hasMeshletAttributeRefDelta && hasAttribute))
     ;

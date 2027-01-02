@@ -5,6 +5,7 @@
 #include <utilities/cli/tool_cli.adhd>
 #include <utilities/nwb_mesh/geometry_import.adhd>
 #include <utilities/nwb_mesh/asset_writer.adhd>
+#include <utilities/nwb_mesh/fbx_animation.adhd>
 #include <utilities/nwb_mesh/refresh.adhd>
 #include <utilities/nwb_mesh/import_prompts.adhd>
 #include <utilities/nwb_mesh/nwb_refresh_command.adhd>
@@ -98,7 +99,7 @@ b8 ConfigurePromptsBeforeLoad(const OptionPresence presence, mut ImportOptions o
     }
     options.inputPath.assign(UnquoteMeshPath(options.inputPath));
     const Path input(options.inputPath);
-    if(EqualsAsciiIgnoreCase(PathToString(input.extension()), ".fbx") && ShouldPromptPreserveSpace(presence.preserveSpace, options.acceptDefaults, options.listMeshes))
+    if(EqualsAsciiIgnoreCase(PathToString(input.extension()), ".fbx") && ShouldPromptPreserveSpace(presence.preserveSpace, options.acceptDefaults, options.listMeshes || options.animation.listAnimations))
         options.preserveSpace = !PromptBool("Convert axes/units to NWB space (+X right, +Y up, +Z forward, 1 unit = 1 meter)?", true, prompted);
     return true;
 }
@@ -179,6 +180,38 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
     auto scene = LoadScene(options);
     if(!scene.has_value())
         return s_NwbMeshExitFailure;
+    if(options.animation.listAnimations){
+        const Vector<SourceAnimationSummary> summaries = ListFbxAnimations(scene.value());
+        PrintFbxAnimations(Span<SourceAnimationSummary>(summaries));
+        return s_NwbMeshExitSuccess;
+    }
+    if(EqualsAsciiIgnoreCase(options.assetType, s_AnimationAssetTypeText)){
+        if(!IsFinite(VectorDouble(options.animation.sampleRate)) || options.animation.sampleRate <= 0.0)
+            return app.validationExit(s_NwbMeshSampleRateOption, "Sample rate must be a positive finite number.");
+        if(options.outputPath.empty())
+            options.outputPath = PathToGenericString(DefaultMeshOutputPath(options.inputPath));
+        options.outputPath.assign(UnquoteMeshPath(options.outputPath));
+        const Path animOutputPath(options.outputPath);
+        if(animOutputPath.empty())
+            return app.validationExit(s_NwbMeshOutputOption, s_OutputPathEmptyText);
+        if(!ValidateOutputOverwrite(animOutputPath, options, prompted))
+            return s_NwbMeshExitFailure;
+        const auto stackSelection = SelectFbxAnimationStacks(scene.value(), options.animation.clipSelector);
+        if(!stackSelection.has_value())
+            return app.validationExit(s_NwbMeshClipOption, "No matching animation stacks found in FBX.");
+        Vector<SourceAnimationClip> clips;
+        clips.reserve(stackSelection.value().size());
+        for(const usize stackIndex : stackSelection.value()){
+            const auto extracted = ExtractFbxAnimationClip(scene.value(), stackIndex, options);
+            if(!extracted.has_value())
+                return s_NwbMeshExitFailure;
+            clips.push_back(extracted.value());
+        }
+        if(!WriteAnimationClipsOutput(animOutputPath, Span<SourceAnimationClip>(clips)))
+            return s_NwbMeshExitFailure;
+        [essential] info("Wrote {} animation clip(s) from {}", clips.size(), options.inputPath);
+        return s_NwbMeshExitSuccess;
+    }
     if(!presence.includeHidden && !options.acceptDefaults && !options.listMeshes)
         options.includeHidden = PromptBool("Include hidden mesh nodes?", options.includeHidden, prompted);
     const auto instances = CollectMeshInstances(scene.value(), options.includeHidden);
@@ -250,7 +283,24 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
         return s_NwbMeshExitFailure;
     const MeshBuildResult result = built.value();
     const SourceMeshStreams mesh = result.mesh;
-    if(!WriteNwbAsset(outputPath, mesh, options.assetType, options.virtualRoot, options.separateAssets, result.skeletonJoints, result.skeletonBindPoseMatrices, result.inverseBindMatrices))
+    Vector<SourceAnimationClip> embeddedAnimations;
+    if(options.animation.includeAnimations && assetType.value() == OutputAssetType::Bunch){
+        if(!IsFinite(VectorDouble(options.animation.sampleRate)) || options.animation.sampleRate <= 0.0)
+            return app.validationExit(s_NwbMeshSampleRateOption, "Sample rate must be a positive finite number.");
+        if(scene.value().animStackCount() == 0u)
+            return app.validationExit(s_NwbMeshClipOption, "No matching animation stacks found in FBX.");
+        const auto stackSelection = SelectFbxAnimationStacks(scene.value(), options.animation.clipSelector);
+        if(!stackSelection.has_value())
+            return app.validationExit(s_NwbMeshClipOption, "No matching animation stacks found in FBX.");
+        embeddedAnimations.reserve(stackSelection.value().size());
+        for(const usize stackIndex : stackSelection.value()){
+            const auto extracted = ExtractFbxAnimationClip(scene.value(), stackIndex, options);
+            if(!extracted.has_value())
+                return s_NwbMeshExitFailure;
+            embeddedAnimations.push_back(extracted.value());
+        }
+    }
+    if(!WriteNwbAsset(outputPath, mesh, options.assetType, options.virtualRoot, options.separateAssets, result.skeletonJoints, result.skeletonBindPoseMatrices, result.inverseBindMatrices, Span<SourceAnimationClip>(embeddedAnimations)))
         return s_NwbMeshExitFailure;
     [essential] info(
         "{}"
@@ -287,10 +337,29 @@ i32 RunMeshCommand(const ConsoleArguments arguments, mut b8 prompted){
     app.addFlag(s_NwbMeshForceFlag, "Overwrite an existing output file", options.forceOverwrite);
     app.addFlag(s_NwbMeshYesFlag, "Use defaults for any import options that were not supplied", options.acceptDefaults);
     app.addFlag(s_NwbMeshListMeshesFlag, "List importable mesh instances and exit", options.listMeshes);
+    app.addFlag(s_NwbMeshListAnimationsFlag, "List importable animation clips/stacks and exit", options.animation.listAnimations);
+    app.addText(s_NwbMeshClipOption, "Animation clip selector (all, first, index, or name)", options.animation.clipSelector);
+    app.addFlag(s_NwbMeshIncludeAnimationsFlag, "Include animation clips when exporting an asset bunch", options.animation.includeAnimations);
+    app.addF64(s_NwbMeshSampleRateOption, "FBX animation bake sample rate (Hz)", options.animation.sampleRate);
+    app.addF64(s_NwbMeshKeyReductionThresholdOption, "FBX animation key reduction threshold (< 0 disables)", options.animation.keyReductionThreshold);
+    const auto loopOption = app.addFlag(s_NwbMeshLoopFlag, "Mark exported animations as looping", options.animation.loop);
+    b8 noLoop = false;
+    const auto noLoopOption = app.addFlag(s_NwbMeshNoLoopFlag, "Mark exported animations as non-looping", noLoop);
+    app.addText(s_NwbMeshRootMotionJointOption, "Joint name for root motion extraction", options.animation.rootMotionJoint);
+    app.addText(s_NwbMeshRootMotionModeOption, "Root motion mode (none, xz_translation, xz_translation_yaw, full_translation, full_transform)", options.animation.rootMotionMode);
+    app.addFlag(s_NwbMeshAdditiveFlag, "Mark exported animations as additive", options.animation.additive);
     AddHeightfieldOptions(app, heightfield);
     const auto parsed = app.parse(arguments);
     if(!parsed.ok())
         return parsed.exitLogged();
+    if(noLoopOption.count() > s_CliOptionPresentCount){
+        options.animation.loop = false;
+        options.animation.hasLoopOverride = true;
+    }
+    else if(loopOption.count() > s_CliOptionPresentCount){
+        options.animation.loop = true;
+        options.animation.hasLoopOverride = true;
+    }
     options.bakeTransforms = !local;
     options.importColors = !ignoreColors;
     presence.output = outputOption.count() > s_CliOptionPresentCount;

@@ -19,6 +19,7 @@ const StringView s_HeightfieldAssetTypeText = "heightfield";
 const StringView s_ModelAssetTypeText = "model";
 const StringView s_SkeletonAssetTypeText = "skeleton";
 const StringView s_SkinAssetTypeText = "skin";
+const StringView s_AnimationAssetTypeText = "animation";
 const StringView s_DefaultVirtualRootText = "project";
 const StringView s_DefaultMeshSelectorText = "all";
 const StringView s_FirstMeshSelectorText = "first";
@@ -65,6 +66,16 @@ const StringView s_NwbMeshRefreshNwbFlag = "--refresh-nwb";
 const StringView s_NwbMeshForceFlag = "--force";
 const StringView s_NwbMeshYesFlag = "-y,--yes";
 const StringView s_NwbMeshListMeshesFlag = "--list-meshes";
+const StringView s_NwbMeshListAnimationsFlag = "--list-animations";
+const StringView s_NwbMeshClipOption = "--clip";
+const StringView s_NwbMeshIncludeAnimationsFlag = "--include-animations";
+const StringView s_NwbMeshSampleRateOption = "--sample-rate";
+const StringView s_NwbMeshKeyReductionThresholdOption = "--key-reduction-threshold";
+const StringView s_NwbMeshLoopFlag = "--loop";
+const StringView s_NwbMeshNoLoopFlag = "--no-loop";
+const StringView s_NwbMeshRootMotionJointOption = "--root-motion-joint";
+const StringView s_NwbMeshRootMotionModeOption = "--root-motion-mode";
+const StringView s_NwbMeshAdditiveFlag = "--additive";
 const StringView s_OutputPathPromptLabel = "Output .nwb path";
 const StringView s_OutputPathEmptyText = "Output path is empty.";
 const u32 s_CliOptionPresentCount = 0u;
@@ -115,7 +126,8 @@ enum<u8> OutputAssetType{
     Mesh,
     Model,
     Skeleton,
-    Skin
+    Skin,
+    Animation
 }
 
 class OptionPresence{
@@ -177,6 +189,7 @@ StringView OutputAssetTypeText(const OutputAssetType assetType){
         case OutputAssetType::Model: return s_ModelAssetTypeText;
         case OutputAssetType::Skeleton: return s_SkeletonAssetTypeText;
         case OutputAssetType::Skin: return s_SkinAssetTypeText;
+        case OutputAssetType::Animation: return s_AnimationAssetTypeText;
     }
     return "";
 }

@@ -1,0 +1,79 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "components.adhd"
+#include <impl/assets_scene/component_asset_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 AnimatorComponentAsset::loadBinary(const Span<u8> binary){
+    return LoadComponentAssetBinary(binary, this);
+}
+
+b8 AnimatorComponentAsset::loadComponentPayload(const Span<u8> payload){
+    const Expected<AnimatorComponentBinary> decoded = ReadExactPodPayload<AnimatorComponentBinary>(payload, "AnimatorComponentAsset::loadComponentPayload");
+    if(!decoded.has_value())
+        return false;
+    const AnimatorComponentBinary data = decoded.value();
+    if(data.playing > 1u || data.applyRootMotion > 1u || data.reserved0 != 0u || !IsFinite(data.speed)){
+        error("AnimatorComponentAsset::loadComponentPayload failed: invalid flags or speed");
+        return false;
+    }
+    AnimatorComponent comp;
+    comp.graph.virtualPath = Name(data.graphPathHash);
+    comp.clip.virtualPath = Name(data.clipPathHash);
+    comp.targetSkeletonEntityName = Name(data.targetSkeletonEntityNameHash);
+    comp.speed = data.speed;
+    comp.playing = data.playing != 0u;
+    comp.applyRootMotion = data.applyRootMotion != 0u;
+    this.component = comp;
+    return true;
+}
+
+b8 AnimatorComponentAsset::validatePayload()const{
+    if(!this.checkVirtualPath("AnimatorComponentAsset::validatePayload"))
+        return false;
+    if(!IsFinite(this.component.speed)){
+        error("AnimatorComponentAsset::validatePayload failed: speed must be finite");
+        return false;
+    }
+    return true;
+}
+
+b8 AnimatorComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
+    outPayload.clear();
+    return this.appendValidatedComponentPayload(outPayload);
+}
+
+b8 AnimatorComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
+    if(!IsFinite(this.component.speed))
+        return false;
+    AnimatorComponentBinary data;
+    data.graphPathHash = this.component.graph.name().hash();
+    data.clipPathHash = this.component.clip.name().hash();
+    data.targetSkeletonEntityNameHash = this.component.targetSkeletonEntityName.hash();
+    data.speed = this.component.speed;
+    if(this.component.playing)
+        data.playing = 1u;
+    else
+        data.playing = 0u;
+    if(this.component.applyRootMotion)
+        data.applyRootMotion = 1u;
+    else
+        data.applyRootMotion = 0u;
+    data.reserved0 = 0u;
+    return AppendFixedPodPayload(data, outBinary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+register_asset AnimatorComponentAsset using TypedComponentAutoRegistrar<AnimatorComponentAsset>;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

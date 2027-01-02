@@ -126,6 +126,21 @@ class SkinnedMeshBindingComponentAsset : IComponent{
     public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
 }
 
+[asset("morph_target_weights_component")]
+class MorphTargetWeightComponentAsset : IComponent{
+    public MorphTargetWeightComponent component;
+
+    public b8 allowsMultipleInstances()const override{ return false; }
+    public b8 loadBinary(const Span<u8> binary)override;
+    public b8 loadComponentPayload(const Span<u8> payload)override;
+    public b8 validatePayload()const override;
+    public void applyToEntity(mut Entity entity)const override{
+        entity.addComponent<MorphTargetWeightComponent>() = this.component;
+    }
+    public b8 serializeComponentPayload(mut Vector<u8> outPayload)const override;
+    public b8 appendValidatedComponentPayload(mut Vector<u8> outBinary)const override;
+}
+
 [asset("static_csg_mesh_component")]
 class StaticCsgMeshComponentAsset : IComponent{
     public StaticCsgMeshComponent component;
@@ -207,6 +222,19 @@ class SkeletonComponentHeaderBinary{
 class SkinnedMeshBindingComponentPayloadBinary{
     public NameHash skinHash;
     public NameHash skeletonEntityNameHash;
+}
+
+[serialize]
+class MorphTargetWeightComponentHeaderBinary{
+    public u32 weightCount = 0u;
+    public u32 reserved0 = 0u;
+}
+
+[serialize]
+class MorphTargetWeightEntryBinary{
+    public NameHash targetNameHash;
+    public f32 weight = 0.0f;
+    public u32 reserved0 = 0u;
 }
 
 [serialize]

@@ -1,0 +1,90 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/global.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AnimationMaskBinaryMagic = 0x414D5331u;
+
+[align(8), serialize]
+class AnimationMaskHeaderBinary{
+    public u32 magic = s_AnimationMaskBinaryMagic;
+    public f32 defaultJointWeight = 1.0f;
+    public f32 defaultMorphWeight = 1.0f;
+    public u32 reserved0 = 0u;
+    public u64 jointWeightCount = 0u;
+    public u64 includeBranchCount = 0u;
+    public u64 morphWeightCount = 0u;
+}
+
+[align(8), serialize]
+class AnimationMaskWeightEntry{
+    public NameHash nameHash;
+    public f32 weight = 1.0f;
+    public u32 reserved0 = 0u;
+}
+
+[align(8), serialize]
+class AnimationMaskBranchEntry{
+    public NameHash rootJointNameHash;
+    public f32 weight = 1.0f;
+    public u32 reserved0 = 0u;
+}
+
+const usize s_AnimationMaskHeaderBinaryBytes = 40u;
+const usize s_AnimationMaskWeightEntryBytes = 72u;
+const usize s_AnimationMaskBranchEntryBytes = 72u;
+
+static_assert(size_of<AnimationMaskHeaderBinary>() == s_AnimationMaskHeaderBinaryBytes, "AnimationMaskHeaderBinary size mismatch");
+static_assert(size_of<AnimationMaskWeightEntry>() == s_AnimationMaskWeightEntryBytes, "AnimationMaskWeightEntry size mismatch");
+static_assert(size_of<AnimationMaskBranchEntry>() == s_AnimationMaskBranchEntryBytes, "AnimationMaskBranchEntry size mismatch");
+
+b8 IsValidAnimationMaskWeight(const f32 weight){
+    return IsFinite(weight) && weight >= 0.0f && weight <= 1.0f;
+}
+
+b8 ValidateAnimationMaskPayload(
+    const f32 defaultJointWeight,
+    const f32 defaultMorphWeight,
+    const Span<AnimationMaskWeightEntry> jointWeights,
+    const Span<AnimationMaskBranchEntry> includeBranches,
+    const Span<AnimationMaskWeightEntry> morphWeights
+){
+    if(!IsValidAnimationMaskWeight(defaultJointWeight) || !IsValidAnimationMaskWeight(defaultMorphWeight)){
+        error("AnimationMask validation failed: default weights must be in [0, 1]");
+        return false;
+    }
+    HashSet<NameHash> seenJoints;
+    seenJoints.reserve(jointWeights.size());
+    for(const AnimationMaskWeightEntry entry : jointWeights){
+        if(entry.reserved0 != 0u || Name(entry.nameHash) == s_NameNone || !IsValidAnimationMaskWeight(entry.weight) || !seenJoints.insert(entry.nameHash).second){
+            error("AnimationMask validation failed: invalid or duplicate joint weight entry");
+            return false;
+        }
+    }
+    HashSet<NameHash> seenBranches;
+    seenBranches.reserve(includeBranches.size());
+    for(const AnimationMaskBranchEntry entry : includeBranches){
+        if(entry.reserved0 != 0u || Name(entry.rootJointNameHash) == s_NameNone || !IsValidAnimationMaskWeight(entry.weight) || !seenBranches.insert(entry.rootJointNameHash).second){
+            error("AnimationMask validation failed: invalid or duplicate include branch entry");
+            return false;
+        }
+    }
+    HashSet<NameHash> seenMorphs;
+    seenMorphs.reserve(morphWeights.size());
+    for(const AnimationMaskWeightEntry entry : morphWeights){
+        if(entry.reserved0 != 0u || Name(entry.nameHash) == s_NameNone || !IsValidAnimationMaskWeight(entry.weight) || !seenMorphs.insert(entry.nameHash).second){
+            error("AnimationMask validation failed: invalid or duplicate morph weight entry");
+            return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

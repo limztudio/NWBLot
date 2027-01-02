@@ -115,6 +115,25 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(const Span<UfbxNode> joints
     return outData;
 }
 
+b8 LessSourceMorphDelta(const SourceMeshMorphDelta lhs, const SourceMeshMorphDelta rhs){
+    return lhs.streamIndex < rhs.streamIndex;
+}
+
+void SortAndDeduplicateMorphDeltas(mut Vector<SourceMeshMorphDelta> deltas){
+    if(deltas.size() <= 1u)
+        return;
+    SortSequence<SourceMeshMorphDelta>(deltas, LessSourceMorphDelta);
+    usize writeIdx = 0u;
+    for(usize i = 0u; i < deltas.size(); ++i){
+        if(writeIdx > 0u && deltas[writeIdx - 1u].streamIndex == deltas[i].streamIndex)
+            continue;
+        if(writeIdx != i)
+            deltas[writeIdx] = deltas[i];
+        ++writeIdx;
+    }
+    deltas.resize(writeIdx);
+}
+
 Expected<PositionAlignedSkinnedMesh> BuildPositionAlignedSkinnedMesh(const SourceMeshStreams sourceMesh){
     if(!ValidateSkinnedModelSourceMeshRefs(CountSourceMeshStreams(sourceMesh), sourceMesh.vertexRefs, sourceMesh.indices))
         return MakeUnexpected(Failure());
@@ -132,6 +151,47 @@ Expected<PositionAlignedSkinnedMesh> BuildPositionAlignedSkinnedMesh(const Sourc
     result.mesh.positions = aligned.value().positions;
     result.mesh.vertexRefs = aligned.value().vertexRefs;
     result.skin = aligned.value().positionSkin;
+
+    if(!sourceMesh.morphTargets.empty()){
+        Vector<Vector<u32>> oldToNewPositions;
+        oldToNewPositions.resize(sourceMesh.positions.size());
+        for(usize ri = 0u; ri < sourceMesh.vertexRefs.size() && ri < result.mesh.vertexRefs.size(); ++ri){
+            const usize oldPos = cast<usize>(sourceMesh.vertexRefs[ri].position);
+            const u32 newPos = result.mesh.vertexRefs[ri].position;
+            if(oldPos >= oldToNewPositions.size())
+                continue;
+            b8 alreadyPresent = false;
+            for(const u32 existing : oldToNewPositions[oldPos]){
+                if(existing == newPos){
+                    alreadyPresent = true;
+                    break;
+                }
+            }
+            if(!alreadyPresent)
+                oldToNewPositions[oldPos].push_back(newPos);
+        }
+        result.mesh.morphTargets.reserve(sourceMesh.morphTargets.size());
+        for(const SourceMeshMorphTarget srcTarget : sourceMesh.morphTargets){
+            SourceMeshMorphTarget dstTarget;
+            dstTarget.name = srcTarget.name;
+            dstTarget.normalDeltas = srcTarget.normalDeltas;
+            SortAndDeduplicateMorphDeltas(dstTarget.normalDeltas);
+            for(const SourceMeshMorphDelta d : srcTarget.positionDeltas){
+                const usize oldPos = cast<usize>(d.streamIndex);
+                if(oldPos >= oldToNewPositions.size())
+                    continue;
+                for(const u32 newPos : oldToNewPositions[oldPos]){
+                    SourceMeshMorphDelta mapped;
+                    mapped.streamIndex = newPos;
+                    mapped.delta = d.delta;
+                    dstTarget.positionDeltas.push_back(mapped);
+                }
+            }
+            SortAndDeduplicateMorphDeltas(dstTarget.positionDeltas);
+            if(!dstTarget.positionDeltas.empty() || !dstTarget.normalDeltas.empty())
+                result.mesh.morphTargets.push_back(dstTarget);
+        }
+    }
     return result;
 }
 

@@ -1,0 +1,204 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidateAnimationChannelRange(
+    const AnimationChannelRange range,
+    const usize timePoolSize,
+    const usize valuePoolSize,
+    const Span<f32> times,
+    const f32 duration,
+    mut usize inOutTimeCursor,
+    mut usize inOutValueCursor,
+    const StringView channelLabel
+){
+    if(range.reserved[0u] != 0u || range.reserved[1u] != 0u || range.reserved[2u] != 0u){
+        error("AnimationClip validation failed: {} has non-zero reserved bytes", channelLabel);
+        return false;
+    }
+    if(!IsValidAnimationInterpolation(range.interpolation)){
+        error("AnimationClip validation failed: {} has invalid interpolation", channelLabel);
+        return false;
+    }
+    if(range.keyCount == 0u){
+        if(range.timeOffset != 0u || range.valueOffset != 0u){
+            error("AnimationClip validation failed: empty {} must have zero offsets", channelLabel);
+            return false;
+        }
+        return true;
+    }
+    const usize keyCount = cast<usize>(range.keyCount);
+    const usize stride = cast<usize>(AnimationInterpolationValueStride(range.interpolation));
+    if(keyCount > usize.max / stride){
+        error("AnimationClip validation failed: {} value count overflows", channelLabel);
+        return false;
+    }
+    const usize valueCount = keyCount * stride;
+    if(cast<usize>(range.timeOffset) != inOutTimeCursor || keyCount > timePoolSize - inOutTimeCursor){
+        error("AnimationClip validation failed: {} time range is not contiguous or out of bounds", channelLabel);
+        return false;
+    }
+    if(cast<usize>(range.valueOffset) != inOutValueCursor || valueCount > valuePoolSize - inOutValueCursor){
+        error("AnimationClip validation failed: {} value range is not contiguous or out of bounds", channelLabel);
+        return false;
+    }
+    for(usize i = 0u; i < keyCount; ++i){
+        const f32 t = times[inOutTimeCursor + i];
+        if(!IsFinite(t) || t < 0.0f || t > duration){
+            error("AnimationClip validation failed: {} keyframe time is out of [0, duration]", channelLabel);
+            return false;
+        }
+        if(i > 0u && t <= times[inOutTimeCursor + i - 1u]){
+            error("AnimationClip validation failed: {} keyframe times must be strictly increasing", channelLabel);
+            return false;
+        }
+    }
+    inOutTimeCursor += keyCount;
+    inOutValueCursor += valueCount;
+    return true;
+}
+
+b8 ValidateAnimationQuatRange(const AnimationChannelRange range, const Span<f32x4u> quatValues, const StringView channelLabel){
+    if(range.keyCount == 0u)
+        return true;
+    const usize base = cast<usize>(range.valueOffset);
+    const usize stride = cast<usize>(AnimationInterpolationValueStride(range.interpolation));
+    const usize keyCount = cast<usize>(range.keyCount);
+    for(usize k = 0u; k < keyCount; ++k){
+        usize valueIdx = base + k;
+        if(stride == 3u)
+            valueIdx = base + k * 3u + 1u;
+        const VectorSingle q(quatValues[valueIdx]);
+        const f32 lenSq = VectorGetX(QuaternionLengthSq(q));
+        if(!IsFinite(q) || !IsFinite(lenSq) || lenSq <= s_AnimationQuaternionLengthEpsilon){
+            error("AnimationClip validation failed: {} contains zero-length or non-finite quaternion", channelLabel);
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 ValidateAnimationClipPayload(
+    const f32 duration,
+    const u32 flags,
+    const u32 rootMotionMode,
+    const NameHash rootMotionJointHash,
+    const Span<f32> times,
+    const Span<f32x3u> vec3Values,
+    const Span<f32x4u> quatValues,
+    const Span<f32> morphValues,
+    const Span<AnimationJointTrack> jointTracks,
+    const Span<AnimationMorphTrack> morphTracks,
+    const Span<AnimationEvent> events
+){
+    if(!IsFinite(duration) || duration < 0.0f){
+        error("AnimationClip validation failed: duration must be finite and non-negative");
+        return false;
+    }
+    if((flags & ~s_AnimationClipAllowedFlagsMask) != 0u){
+        error("AnimationClip validation failed: unknown flags bits set");
+        return false;
+    }
+    if(!IsValidAnimationRootMotionMode(rootMotionMode)){
+        error("AnimationClip validation failed: invalid root motion mode");
+        return false;
+    }
+    if(rootMotionMode != cast<u32>(AnimationRootMotionMode::None) && Name(rootMotionJointHash) == s_NameNone){
+        error("AnimationClip validation failed: root motion requires a joint name");
+        return false;
+    }
+    for(const f32x3u v : vec3Values){
+        if(!IsFinite(VectorSingle(v, 0.0f))){
+            error("AnimationClip validation failed: non-finite vec3 value");
+            return false;
+        }
+    }
+    for(const f32x4u q : quatValues){
+        if(!IsFinite(VectorSingle(q))){
+            error("AnimationClip validation failed: non-finite quaternion value");
+            return false;
+        }
+    }
+    for(const f32 m : morphValues){
+        if(!IsFinite(m)){
+            error("AnimationClip validation failed: non-finite morph value");
+            return false;
+        }
+    }
+
+    usize timeCursor = 0u;
+    usize vec3Cursor = 0u;
+    usize quatCursor = 0u;
+    usize morphCursor = 0u;
+
+    HashSet<NameHash> seenJoints;
+    seenJoints.reserve(jointTracks.size());
+    for(const AnimationJointTrack track : jointTracks){
+        if(Name(track.jointNameHash) == s_NameNone){
+            error("AnimationClip validation failed: joint track has empty name");
+            return false;
+        }
+        if(!seenJoints.insert(track.jointNameHash).second){
+            error("AnimationClip validation failed: duplicate joint track '{}'", Name(track.jointNameHash).resolvedText());
+            return false;
+        }
+        if(track.translation.keyCount == 0u && track.rotation.keyCount == 0u && track.scale.keyCount == 0u){
+            error("AnimationClip validation failed: joint track '{}' has no channels", Name(track.jointNameHash).resolvedText());
+            return false;
+        }
+        if(
+            !ValidateAnimationChannelRange(track.translation, times.size(), vec3Values.size(), times, duration, timeCursor, vec3Cursor, "translation")
+            || !ValidateAnimationChannelRange(track.rotation, times.size(), quatValues.size(), times, duration, timeCursor, quatCursor, "rotation")
+            || !ValidateAnimationQuatRange(track.rotation, quatValues, "rotation")
+            || !ValidateAnimationChannelRange(track.scale, times.size(), vec3Values.size(), times, duration, timeCursor, vec3Cursor, "scale")
+        )
+            return false;
+    }
+
+    HashSet<NameHash> seenMorphs;
+    seenMorphs.reserve(morphTracks.size());
+    for(const AnimationMorphTrack track : morphTracks){
+        if(Name(track.targetNameHash) == s_NameNone){
+            error("AnimationClip validation failed: morph track has empty name");
+            return false;
+        }
+        if(!seenMorphs.insert(track.targetNameHash).second){
+            error("AnimationClip validation failed: duplicate morph track '{}'", Name(track.targetNameHash).resolvedText());
+            return false;
+        }
+        if(track.weights.keyCount == 0u){
+            error("AnimationClip validation failed: morph track '{}' has no keyframes", Name(track.targetNameHash).resolvedText());
+            return false;
+        }
+        if(!ValidateAnimationChannelRange(track.weights, times.size(), morphValues.size(), times, duration, timeCursor, morphCursor, "morph weights"))
+            return false;
+    }
+
+    if(timeCursor != times.size() || vec3Cursor != vec3Values.size() || quatCursor != quatValues.size() || morphCursor != morphValues.size()){
+        error("AnimationClip validation failed: trailing unused pool data");
+        return false;
+    }
+
+    for(usize i = 0u; i < events.size(); ++i){
+        const AnimationEvent ev = events[i];
+        if(ev.reserved0 != 0u || Name(ev.nameHash) == s_NameNone || !IsFinite(ev.time) || !IsFinite(ev.floatPayload) || ev.time < 0.0f || ev.time > duration){
+            error("AnimationClip validation failed: invalid animation event at index {}", i);
+            return false;
+        }
+        if(i > 0u && ev.time < events[i - 1u].time){
+            error("AnimationClip validation failed: events must be sorted by time");
+            return false;
+        }
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

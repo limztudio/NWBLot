@@ -9,9 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_MeshSkinningResourceBufferCount = 19u;
-const usize s_MeshSkinningGraphDispatchPlanByteSize = 416u;
-const usize s_SkinningDeformationUseCapacity = 12u;
+const usize s_MeshSkinningResourceBufferCount = 23u;
+const usize s_MeshSkinningGraphDispatchPlanByteSize = 528u;
+const usize s_SkinningDeformationUseCapacity = 17u;
 const usize s_SkinningPostDispatchUseCapacity = 10u;
 const usize s_SkinningLocalBoundsUseCapacity = 2u;
 const b8 s_RuntimeSkinningMeshletFrustumCullingEnabled = true;
@@ -28,13 +28,18 @@ const StringView s_MeshletLocalBoundsLabel = "Runtime Meshlet Local Bounds";
 const StringView s_LocalBoundsLabel = "Runtime Local Bounds";
 const StringView s_SkinningInfluencesLabel = "Skinning Influences";
 const StringView s_SkinningJointPaletteLabel = "Skinning Joint Palette";
+const StringView s_MorphWeightsLabel = "Morph Weights";
 const StringView s_RestToSkinnedCopyLabel = "Skinning Rest-to-Skinned Copy";
 const StringView s_JointPaletteUploadLabel = "Skinning Joint Palette Upload";
+const StringView s_MorphWeightsUploadLabel = "Morph Weights Upload";
 const StringView s_SkinBufferSuffix = "mesh_skinning_skin";
 const StringView s_JointPaletteBufferSuffix = "mesh_skinning_joints";
+const StringView s_MorphWeightsBufferSuffix = "mesh_skinning_morph_weights";
 const StringView s_RestToSkinnedCopySuffix = "mesh_skinning_rest_to_skinned_copy";
 const StringView s_JointPaletteUploadSuffix = "mesh_skinning_joint_palette_upload";
+const StringView s_MorphWeightsUploadSuffix = "mesh_skinning_morph_weights_upload";
 const usize s_MaxSkeletonJointMatrixSpanCount = usize.max / size_of<SkeletonJointMatrix>();
+const usize s_MaxMorphWeightSpanCount = usize.max / size_of<f32>();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -56,6 +61,11 @@ b8 EqualMeshSkinningBindlessHandles(const MeshSkinningBindlessHandles lhs, const
         && lhs.primitiveIndices.slot == rhs.primitiveIndices.slot
         && lhs.skinInfluences.slot == rhs.skinInfluences.slot
         && lhs.jointPalette.slot == rhs.jointPalette.slot
+        && lhs.positionMorphRanges.slot == rhs.positionMorphRanges.slot
+        && lhs.positionMorphDeltas.slot == rhs.positionMorphDeltas.slot
+        && lhs.attributeMorphRanges.slot == rhs.attributeMorphRanges.slot
+        && lhs.attributeMorphDeltas.slot == rhs.attributeMorphDeltas.slot
+        && lhs.morphWeights.slot == rhs.morphWeights.slot
         && lhs.meshletBounds.slot == rhs.meshletBounds.slot
         && lhs.attributeBuffer.slot == rhs.attributeBuffer.slot
         && lhs.meshletLocalBounds.slot == rhs.meshletLocalBounds.slot

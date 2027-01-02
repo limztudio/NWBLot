@@ -1,0 +1,160 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/components/components.adhd>
+#include <impl/assets_scene/cook/scene.adhd>
+#include <impl/assets_scene/cook/cached_entries.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+type AnimatorComponentCookEntry = TypedComponentCookEntry<AnimatorComponent>;
+type AnimatorComponentCodec = TypedComponentAssetCodec<AnimatorComponentAsset>;
+
+b8 IsAllowedAnimatorComponentField(const StringView field){
+    return
+        field == "graph"
+        || field == "clip"
+        || field == "target_skeleton_entity_name"
+        || field == "speed"
+        || field == "playing"
+        || field == "apply_root_motion"
+    ;
+}
+
+Expected<AnimatorComponentCookEntry> ParseAnimatorComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
+    AnimatorComponentCookEntry entry;
+    if(
+        !CheckMetadataAssetMap(file, asset, s_AnimatorComponentDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_AnimatorComponentDiagnosticPrefix, entry)
+        || !ValidateMetadataAssetFields(file, asset, s_AnimatorComponentDiagnosticPrefix, IsAllowedAnimatorComponentField)
+    )
+        return MakeUnexpected(Failure());
+
+    if(asset.hasField("graph")){
+        const Expected<MetadataStringField> graphField = ReadMetadataStringField(file, asset, s_AnimatorComponentDiagnosticPrefix, "graph", true);
+        if(!graphField.has_value())
+            return MakeUnexpected(Failure());
+        const Expected<AssetRef<AnimationGraph>> graphRef = ParseReservedAssetRefText<AnimationGraph>(file, s_AnimatorComponentDiagnosticPrefix, "graph", graphField.value().text);
+        if(!graphRef.has_value())
+            return MakeUnexpected(Failure());
+        entry.component.graph = graphRef.value();
+    }
+    if(asset.hasField("clip")){
+        const Expected<MetadataStringField> clipField = ReadMetadataStringField(file, asset, s_AnimatorComponentDiagnosticPrefix, "clip", true);
+        if(!clipField.has_value())
+            return MakeUnexpected(Failure());
+        const Expected<AssetRef<AnimationClip>> clipRef = ParseReservedAssetRefText<AnimationClip>(file, s_AnimatorComponentDiagnosticPrefix, "clip", clipField.value().text);
+        if(!clipRef.has_value())
+            return MakeUnexpected(Failure());
+        entry.component.clip = clipRef.value();
+    }
+    const Expected<Name> skelName = ReadMetadataNameField(file, asset, s_AnimatorComponentDiagnosticPrefix, "target_skeleton_entity_name", false);
+    if(!skelName.has_value())
+        return MakeUnexpected(Failure());
+    entry.component.targetSkeletonEntityName = skelName.value();
+    if(!ReadOptionalFiniteF32Field(file, asset, s_AnimatorComponentDiagnosticPrefix, "speed", entry.component.speed))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, asset, s_AnimatorComponentDiagnosticPrefix, "playing", entry.component.playing))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, asset, s_AnimatorComponentDiagnosticPrefix, "apply_root_motion", entry.component.applyRootMotion))
+        return MakeUnexpected(Failure());
+    if(!BuildComponentAssetFromEntry<AnimatorComponentAsset, AnimatorComponentCookEntry>(entry).has_value())
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+Expected<AnimatorComponentAsset> CookAnimatorComponentVolumeEntry(const AnimatorComponentCookEntry entry){
+    return BuildComponentAssetFromEntry<AnimatorComponentAsset, AnimatorComponentCookEntry>(entry);
+}
+
+b8 ExtractAnimatorComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const Expected<AnimatorComponentCookEntry> entry = ReadCookDependencyEntry<AnimatorComponentCookEntry>(context, s_AnimatorComponentDiagnosticPrefix, ParseAnimatorComponentCookMetadata);
+    if(!entry.has_value())
+        return false;
+    if(entry.value().component.graph.valid() && !collector.addAssetDependency(entry.value().component.graph.name(), AnimationGraph::AssetTypeName()))
+        return false;
+    if(entry.value().component.clip.valid() && !collector.addAssetDependency(entry.value().component.clip.name(), AnimationClip::AssetTypeName()))
+        return false;
+    return true;
+}
+
+b8 RegisterAnimatorComponentCookDependencies(mut CookDependencyRegistry registry){
+    return registry.registerType(AnimatorComponentAsset::AssetTypeName(), ExtractAnimatorComponentDependencies, IComponent::AssetTypeName());
+}
+
+b8 ValidateStaticEntityAnimatorComponents(mut CookVolumePrepareContext context){
+    const CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
+    const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<PrefabCookEntry> freshPrefabs = TryCookEntrySpan<PrefabCookEntry>(registry, PrefabAsset::AssetTypeName());
+    const Span<AnimatorComponentCookEntry> freshAnimators = TryCookEntrySpan<AnimatorComponentCookEntry>(registry, AnimatorComponentAsset::AssetTypeName());
+    if(freshEntities.empty() && freshPrefabs.empty() && freshAnimators.empty())
+        return true;
+
+    Vector<EntityCookEntry> entities;
+    Vector<PrefabCookEntry> prefabs;
+    Vector<AnimatorComponentCookEntry> animators;
+    entities.assign(freshEntities.begin(), freshEntities.end());
+    prefabs.assign(freshPrefabs.begin(), freshPrefabs.end());
+    animators.assign(freshAnimators.begin(), freshAnimators.end());
+
+    const Array<Name, 3u> requestedTypes(EntityAsset::AssetTypeName(), PrefabAsset::AssetTypeName(), AnimatorComponentAsset::AssetTypeName());
+    if(!VisitCachedBuiltAssetEntriesOfTypes(
+        context,
+        Span<Name>(requestedTypes),
+        lambda[mut entities, mut prefabs, mut animators](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+            if(assetType == EntityAsset::AssetTypeName())
+                return AppendCachedEntityEntry(virtualPath, payloadBytes, entities);
+            if(assetType == PrefabAsset::AssetTypeName())
+                return AppendCachedPrefabEntry(virtualPath, payloadBytes, prefabs);
+            if(assetType == AnimatorComponentAsset::AssetTypeName())
+                AppendCachedEntryPath<AnimatorComponentCookEntry>(virtualPath, animators);
+            return true;
+        }
+    ))
+        return false;
+
+    HashSet<Name> animatorPaths;
+    animatorPaths.reserve(animators.size());
+    for(const AnimatorComponentCookEntry item : animators)
+        animatorPaths.insert(item.virtualPath);
+    if(animatorPaths.empty())
+        return true;
+
+    b8 allValid = true;
+    for(const EntityCookEntry ent : entities){
+        if(!ent.isStatic)
+            continue;
+        for(const ComponentRef compRef : ent.components){
+            if(animatorPaths.contains(compRef.name())){
+                error("Static entity '{}': cannot attach animator_component '{}'", ent.virtualPath.resolvedText(), compRef.name().resolvedText());
+                allValid = false;
+            }
+        }
+    }
+    for(const PrefabCookEntry prefab : prefabs){
+        if(!prefab.isStatic)
+            continue;
+        for(const ComponentRef compRef : prefab.components){
+            if(animatorPaths.contains(compRef.name())){
+                error("Static prefab '{}': cannot attach animator_component '{}'", prefab.virtualPath.resolvedText(), compRef.name().resolvedText());
+                allValid = false;
+            }
+        }
+    }
+    return allValid;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration CookEntry(AnimatorComponentCookEntry, AnimatorComponentAsset, AnimatorComponentCodec, s_AnimatorComponentDiagnosticPrefix, true, "component", true, ParseAnimatorComponentCookMetadata, CookAnimatorComponentVolumeEntry);
+registration CookDependency(RegisterAnimatorComponentCookDependencies);
+registration AssetVolumePrepare(ValidateStaticEntityAnimatorComponents);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -23,9 +23,18 @@ class Mesh{
     private Vector<MeshletLocalVertexRef> m_meshletLocalVertexRefs;
     private Vector<u8> m_meshletPrimitiveIndices;
     private Vector<u32> m_solidTriangleWords;
+    private Vector<MeshMorphTarget> m_morphTargets;
+    private Vector<MeshMorphDelta> m_morphPositionDeltas;
+    private Vector<MeshMorphDelta> m_morphNormalDeltas;
 
     public b8 loadBinary(const Span<u8> binary);
     public b8 validatePayload()const;
+
+    public void setMorphTargets(const Vector<MeshMorphTarget> morphTargets, const Vector<MeshMorphDelta> morphPositionDeltas, const Vector<MeshMorphDelta> morphNormalDeltas){
+        this.m_morphTargets = morphTargets;
+        this.m_morphPositionDeltas = morphPositionDeltas;
+        this.m_morphNormalDeltas = morphNormalDeltas;
+    }
 
     public void setPayload(
         const Vector<f32x3u> positions,
@@ -67,6 +76,18 @@ class Mesh{
     public const Vector<MeshletLocalVertexRef> meshletLocalVertexRefs()const{ return this.m_meshletLocalVertexRefs; }
     public const Vector<u8> meshletPrimitiveIndices()const{ return this.m_meshletPrimitiveIndices; }
     public const Vector<u32> solidTriangleWords()const{ return this.m_solidTriangleWords; }
+    public const Vector<MeshMorphTarget> morphTargets()const{ return this.m_morphTargets; }
+    public const Vector<MeshMorphDelta> morphPositionDeltas()const{ return this.m_morphPositionDeltas; }
+    public const Vector<MeshMorphDelta> morphNormalDeltas()const{ return this.m_morphNormalDeltas; }
+    public u32 morphTargetCount()const{ return cast<u32>(this.m_morphTargets.size()); }
+    public u32 findMorphTargetIndex(const Name targetName)const{
+        const NameHash targetHash = targetName.hash();
+        for(usize index = 0u; index < this.m_morphTargets.size(); ++index){
+            if(this.m_morphTargets[index].nameHash == targetHash)
+                return cast<u32>(index);
+        }
+        return s_MeshMissingStreamIndex;
+    }
 }
 
 

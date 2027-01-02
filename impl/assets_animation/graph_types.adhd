@@ -1,0 +1,181 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/global.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_AnimationGraphBinaryMagic = 0x414E4731u;
+const u32 s_AnimationInvalidIndex = 0xFFFFFFFFu;
+const u32 s_AnimationAnyStateIndex = 0xFFFFFFFEu;
+const u32 s_AnimationMaxBlendTreeDepth = 16u;
+
+enum<u8> AnimationParameterType{
+    Float = 0u,
+    Bool = 1u,
+    Trigger = 2u,
+    Int = 3u,
+    kCount
+}
+
+enum<u8> AnimationLayerBlendMode{
+    Override = 0u,
+    Additive = 1u,
+    kCount
+}
+
+enum<u8> AnimationNodeType{
+    Clip = 0u,
+    Blend1D = 1u,
+    Blend2D = 2u,
+    Blend2 = 3u,
+    Additive = 4u,
+    BindPose = 5u,
+    kCount
+}
+
+enum<u8> AnimationTransitionCurve{
+    Linear = 0u,
+    SmoothStep = 1u,
+    EaseIn = 2u,
+    EaseOut = 3u,
+    kCount
+}
+
+enum<u8> AnimationConditionOp{
+    Equals = 0u,
+    NotEquals = 1u,
+    Greater = 2u,
+    GreaterOrEqual = 3u,
+    Less = 4u,
+    LessOrEqual = 5u,
+    IsTrue = 6u,
+    IsFalse = 7u,
+    kCount
+}
+
+[align(8), serialize]
+class AnimationGraphHeaderBinary{
+    public u32 magic = s_AnimationGraphBinaryMagic;
+    public u32 reserved0 = 0u;
+    public u64 parameterCount = 0u;
+    public u64 clipCount = 0u;
+    public u64 nodeCount = 0u;
+    public u64 blendSampleCount = 0u;
+    public u64 layerCount = 0u;
+    public u64 stateCount = 0u;
+    public u64 transitionCount = 0u;
+    public u64 conditionCount = 0u;
+}
+
+[align(8), serialize]
+class AnimationGraphParameterBinary{
+    public NameHash nameHash;
+    public u8 type = 0u;
+    public Array<u8, 3u> reserved;
+    public f32 defaultFloat = 0.0f;
+    public i32 defaultInt = 0;
+    public u8 defaultBool = 0u;
+    public Array<u8, 3u> reserved1;
+}
+
+[align(8), serialize]
+class AnimationGraphClipEntryBinary{
+    public NameHash clipPathHash;
+}
+
+[align(8), serialize]
+class AnimationGraphNodeBinary{
+    public u8 type = 0u;
+    public u8 syncPhase = 0u;
+    public Array<u8, 2u> reserved;
+    public u32 clipIndex = s_AnimationInvalidIndex;
+    public u32 paramXIndex = s_AnimationInvalidIndex;
+    public u32 paramYIndex = s_AnimationInvalidIndex;
+    public u32 childAIndex = s_AnimationInvalidIndex;
+    public u32 childBIndex = s_AnimationInvalidIndex;
+    public u32 sampleOffset = 0u;
+    public u32 sampleCount = 0u;
+    public f32 speed = 1.0f;
+    public f32 blendWeight = 1.0f;
+}
+
+[align(4), serialize]
+class AnimationGraphBlendSampleBinary{
+    public u32 nodeIndex = s_AnimationInvalidIndex;
+    public f32 posX = 0.0f;
+    public f32 posY = 0.0f;
+    public f32 speed = 1.0f;
+}
+
+[align(8), serialize]
+class AnimationGraphLayerBinary{
+    public NameHash nameHash;
+    public NameHash maskPathHash;
+    public f32 weight = 1.0f;
+    public u8 blendMode = 0u;
+    public Array<u8, 3u> reserved;
+    public u32 stateOffset = 0u;
+    public u32 stateCount = 0u;
+    public u32 entryStateIndex = 0u;
+    public u32 transitionOffset = 0u;
+    public u32 transitionCount = 0u;
+    public u32 reserved0 = 0u;
+}
+
+[align(8), serialize]
+class AnimationGraphStateBinary{
+    public NameHash nameHash;
+    public u32 rootNodeIndex = s_AnimationInvalidIndex;
+    public f32 speed = 1.0f;
+}
+
+[align(4), serialize]
+class AnimationGraphTransitionBinary{
+    public u32 fromStateIndex = s_AnimationInvalidIndex;
+    public u32 toStateIndex = s_AnimationInvalidIndex;
+    public f32 duration = 0.2f;
+    public f32 exitTime = -1.0f;
+    public u8 curve = 0u;
+    public u8 canInterrupt = 1u;
+    public Array<u8, 2u> reserved;
+    public i32 priority = 0;
+    public u32 conditionOffset = 0u;
+    public u32 conditionCount = 0u;
+}
+
+[align(4), serialize]
+class AnimationGraphConditionBinary{
+    public u32 paramIndex = s_AnimationInvalidIndex;
+    public u8 op = 0u;
+    public Array<u8, 3u> reserved;
+    public f32 floatValue = 0.0f;
+    public i32 intValue = 0;
+}
+
+const usize s_AnimationGraphHeaderBinaryBytes = 72u;
+const usize s_AnimationGraphParameterBinaryBytes = 80u;
+const usize s_AnimationGraphClipEntryBinaryBytes = 64u;
+const usize s_AnimationGraphNodeBinaryBytes = 40u;
+const usize s_AnimationGraphBlendSampleBinaryBytes = 16u;
+const usize s_AnimationGraphLayerBinaryBytes = 160u;
+const usize s_AnimationGraphStateBinaryBytes = 72u;
+const usize s_AnimationGraphTransitionBinaryBytes = 32u;
+const usize s_AnimationGraphConditionBinaryBytes = 16u;
+
+static_assert(size_of<AnimationGraphHeaderBinary>() == s_AnimationGraphHeaderBinaryBytes, "AnimationGraphHeaderBinary size mismatch");
+static_assert(size_of<AnimationGraphParameterBinary>() == s_AnimationGraphParameterBinaryBytes, "AnimationGraphParameterBinary size mismatch");
+static_assert(size_of<AnimationGraphClipEntryBinary>() == s_AnimationGraphClipEntryBinaryBytes, "AnimationGraphClipEntryBinary size mismatch");
+static_assert(size_of<AnimationGraphNodeBinary>() == s_AnimationGraphNodeBinaryBytes, "AnimationGraphNodeBinary size mismatch");
+static_assert(size_of<AnimationGraphBlendSampleBinary>() == s_AnimationGraphBlendSampleBinaryBytes, "AnimationGraphBlendSampleBinary size mismatch");
+static_assert(size_of<AnimationGraphLayerBinary>() == s_AnimationGraphLayerBinaryBytes, "AnimationGraphLayerBinary size mismatch");
+static_assert(size_of<AnimationGraphStateBinary>() == s_AnimationGraphStateBinaryBytes, "AnimationGraphStateBinary size mismatch");
+static_assert(size_of<AnimationGraphTransitionBinary>() == s_AnimationGraphTransitionBinaryBytes, "AnimationGraphTransitionBinary size mismatch");
+static_assert(size_of<AnimationGraphConditionBinary>() == s_AnimationGraphConditionBinaryBytes, "AnimationGraphConditionBinary size mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

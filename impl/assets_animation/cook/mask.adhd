@@ -1,0 +1,158 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/mask_asset.adhd>
+#include <impl/assets_animation/mask_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AnimationMaskDiagnosticPrefix = "Animation mask meta";
+
+class AnimationMaskCookEntry{
+    public Name virtualPath = s_NameNone;
+    public f32 defaultJointWeight = 1.0f;
+    public f32 defaultMorphWeight = 1.0f;
+    public Vector<AnimationMaskWeightEntry> jointWeights;
+    public Vector<AnimationMaskBranchEntry> includeBranches;
+    public Vector<AnimationMaskWeightEntry> morphWeights;
+}
+
+b8 SerializeAnimationMaskAsset(const AnimationMask mask, mut Vector<u8> outBinary){
+    if(!mask.validatePayload())
+        return false;
+    return SerializeAnimationMaskBinaryPayload(
+        mask.defaultJointWeight(),
+        mask.defaultMorphWeight(),
+        Span<AnimationMaskWeightEntry>(mask.jointWeights()),
+        Span<AnimationMaskBranchEntry>(mask.includeBranches()),
+        Span<AnimationMaskWeightEntry>(mask.morphWeights()),
+        outBinary
+    );
+}
+
+b8 IsAllowedAnimationMaskField(const StringView field){
+    return
+        field == "default_joint_weight"
+        || field == "default_morph_weight"
+        || field == "joint_weights"
+        || field == "include_branches"
+        || field == "morph_weights"
+    ;
+}
+
+b8 IsAllowedAnimationMaskBranchField(const StringView field){
+    return field == "root" || field == "weight";
+}
+
+b8 LessAnimationMaskWeightEntry(const AnimationMaskWeightEntry lhs, const AnimationMaskWeightEntry rhs){
+    return Name(lhs.nameHash).resolvedText() < Name(rhs.nameHash).resolvedText();
+}
+
+b8 ParseAnimationMaskWeightMap(const Path file, const MetascriptValue mapVal, const StringView fieldName, mut Vector<AnimationMaskWeightEntry> outEntries){
+    if(!mapVal.isMap()){
+        error("{} '{}': '{}' must be a map", s_AnimationMaskDiagnosticPrefix, file, fieldName);
+        return false;
+    }
+    const String fileText = PathToString(file);
+    const StringView fileTextRef = fileText;
+    HashSet<NameHash> seen;
+    if(!mapVal.forEachMapEntry(lambda[const fileTextRef, const fieldName, mut seen, mut outEntries](const StringView rawKey, const MetascriptValue rawVal) -> b8{
+        const StringView trimmed = TrimView(rawKey);
+        if(trimmed.empty() || trimmed != rawKey){
+            error("{} '{}': '{}' key '{}' must not be empty or padded", s_AnimationMaskDiagnosticPrefix, fileTextRef, fieldName, rawKey);
+            return false;
+        }
+        const Expected<Name> parsedName = ParseName(trimmed);
+        if(!parsedName.has_value() || parsedName.value() == s_NameNone){
+            error("{} '{}': '{}' key '{}' is invalid", s_AnimationMaskDiagnosticPrefix, fileTextRef, fieldName, rawKey);
+            return false;
+        }
+        if(!seen.insert(parsedName.value().hash()).second){
+            error("{} '{}': duplicate '{}' key '{}'", s_AnimationMaskDiagnosticPrefix, fileTextRef, fieldName, rawKey);
+            return false;
+        }
+        const Expected<f32> w = ReadMetadataFiniteF32Value(Path(fileTextRef), rawVal, s_AnimationMaskDiagnosticPrefix, fieldName);
+        if(!w.has_value())
+            return false;
+        AnimationMaskWeightEntry item;
+        item.nameHash = parsedName.value().hash();
+        item.weight = w.value();
+        item.reserved0 = 0u;
+        outEntries.push_back(item);
+        return true;
+    }))
+        return false;
+    if(outEntries.size() > 1u)
+        SortSequence<AnimationMaskWeightEntry>(outEntries, LessAnimationMaskWeightEntry);
+    return true;
+}
+
+Expected<AnimationMask> BuildAnimationMaskAsset(const AnimationMaskCookEntry entry){
+    AnimationMask asset(entry.virtualPath);
+    asset.setPayload(entry.defaultJointWeight, entry.defaultMorphWeight, entry.jointWeights, entry.includeBranches, entry.morphWeights);
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+Expected<AnimationMaskCookEntry> ParseAnimationMaskCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
+    AnimationMaskCookEntry entry;
+    if(
+        !CheckMetadataAssetMap(file, asset, s_AnimationMaskDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_AnimationMaskDiagnosticPrefix, entry)
+        || !ValidateMetadataAssetFields(file, asset, s_AnimationMaskDiagnosticPrefix, IsAllowedAnimationMaskField)
+    )
+        return MakeUnexpected(Failure());
+
+    if(!ReadOptionalFiniteF32Field(file, asset, s_AnimationMaskDiagnosticPrefix, "default_joint_weight", entry.defaultJointWeight))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalFiniteF32Field(file, asset, s_AnimationMaskDiagnosticPrefix, "default_morph_weight", entry.defaultMorphWeight))
+        return MakeUnexpected(Failure());
+
+    const Optional<const MetascriptValue> jointWeightsVal = asset.borrowField("joint_weights");
+    if(jointWeightsVal.has_value() && !ParseAnimationMaskWeightMap(file, jointWeightsVal.value(), "joint_weights", entry.jointWeights))
+        return MakeUnexpected(Failure());
+    const Optional<const MetascriptValue> morphWeightsVal = asset.borrowField("morph_weights");
+    if(morphWeightsVal.has_value() && !ParseAnimationMaskWeightMap(file, morphWeightsVal.value(), "morph_weights", entry.morphWeights))
+        return MakeUnexpected(Failure());
+
+    if(asset.hasField("include_branches")){
+        const Expected<Span<MetascriptValue>> listRes = ReadMetadataListField(file, asset, s_AnimationMaskDiagnosticPrefix, "include_branches");
+        if(!listRes.has_value())
+            return MakeUnexpected(Failure());
+        entry.includeBranches.reserve(listRes.value().size());
+        for(const MetascriptValue item : listRes.value()){
+            if(!item.isMap() || !ValidateMetadataAssetFields(file, item, s_AnimationMaskDiagnosticPrefix, IsAllowedAnimationMaskBranchField)){
+                error("{} '{}': invalid include_branches entry", s_AnimationMaskDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<Name> rootName = ReadMetadataNameField(file, item, s_AnimationMaskDiagnosticPrefix, "root", true);
+            if(!rootName.has_value())
+                return MakeUnexpected(Failure());
+            AnimationMaskBranchEntry branch;
+            branch.rootJointNameHash = rootName.value().hash();
+            if(!ReadOptionalFiniteF32Field(file, item, s_AnimationMaskDiagnosticPrefix, "weight", branch.weight))
+                return MakeUnexpected(Failure());
+            entry.includeBranches.push_back(branch);
+        }
+    }
+
+    if(!BuildAnimationMaskAsset(entry).has_value())
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+Expected<AnimationMaskCookEntry> ParseAnimationMaskCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<AnimationMaskCookEntry>(root, virtualRoot, file, document, s_AnimationMaskDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<AnimationMaskCookEntry>{
+        return ParseAnimationMaskCookMetadata(path, file, value);
+    });
+}
+
+registration AssetCodecSerialize(AnimationMaskAssetCodec, AnimationMask, SerializeAnimationMaskAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

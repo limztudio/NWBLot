@@ -1,0 +1,74 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[asset("animation")]
+class AnimationClip{
+    private f32 m_duration = 0.0f;
+    private u32 m_flags = 0u;
+    private u32 m_rootMotionMode = 0u;
+    private Name m_rootMotionJoint = s_NameNone;
+    private Vector<f32> m_times;
+    private Vector<f32x3u> m_vec3Values;
+    private Vector<f32x4u> m_quatValues;
+    private Vector<f32> m_morphValues;
+    private Vector<AnimationJointTrack> m_jointTracks;
+    private Vector<AnimationMorphTrack> m_morphTracks;
+    private Vector<AnimationEvent> m_events;
+
+    public b8 loadBinary(const Span<u8> binary);
+    public b8 validatePayload()const;
+
+    public void setHeader(const f32 duration, const b8 looping, const b8 additive, const AnimationRootMotionMode rootMotionMode, const Name rootMotionJoint){
+        this.m_duration = duration;
+        this.m_flags = 0u;
+        if(looping)
+            this.m_flags |= s_AnimationClipFlagLooping;
+        if(additive)
+            this.m_flags |= s_AnimationClipFlagAdditive;
+        this.m_rootMotionMode = cast<u32>(rootMotionMode);
+        this.m_rootMotionJoint = rootMotionJoint;
+    }
+
+    public void setPayload(
+        const Vector<f32> times,
+        const Vector<f32x3u> vec3Values,
+        const Vector<f32x4u> quatValues,
+        const Vector<f32> morphValues,
+        const Vector<AnimationJointTrack> jointTracks,
+        const Vector<AnimationMorphTrack> morphTracks,
+        const Vector<AnimationEvent> events
+    ){
+        this.m_times = times;
+        this.m_vec3Values = vec3Values;
+        this.m_quatValues = quatValues;
+        this.m_morphValues = morphValues;
+        this.m_jointTracks = jointTracks;
+        this.m_morphTracks = morphTracks;
+        this.m_events = events;
+    }
+
+    public f32 duration()const{ return this.m_duration; }
+    public u32 flags()const{ return this.m_flags; }
+    public b8 looping()const{ return (this.m_flags & s_AnimationClipFlagLooping) != 0u; }
+    public b8 additive()const{ return (this.m_flags & s_AnimationClipFlagAdditive) != 0u; }
+    public AnimationRootMotionMode rootMotionMode()const{ return cast<AnimationRootMotionMode>(this.m_rootMotionMode); }
+    public Name rootMotionJoint()const{ return this.m_rootMotionJoint; }
+    public const Vector<f32> times()const{ return this.m_times; }
+    public const Vector<f32x3u> vec3Values()const{ return this.m_vec3Values; }
+    public const Vector<f32x4u> quatValues()const{ return this.m_quatValues; }
+    public const Vector<f32> morphValues()const{ return this.m_morphValues; }
+    public const Vector<AnimationJointTrack> jointTracks()const{ return this.m_jointTracks; }
+    public const Vector<AnimationMorphTrack> morphTracks()const{ return this.m_morphTracks; }
+    public const Vector<AnimationEvent> events()const{ return this.m_events; }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

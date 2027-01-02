@@ -184,18 +184,27 @@ Expected<Optional<StringView>> FindMeshSkin(const MetascriptDocument document, c
 }
 
 Expected<CanonicalizeMeshStreamsResult> CanonicalizeRefreshMesh(const Path path, const MetascriptDocument document, const StringView variable, mut SourceMeshStreams mesh){
+    const auto meshVar = document.borrowVariable(variable);
+    const b8 hasMorphTargets = meshVar.has_value() && meshVar.value().isMap() && meshVar.value().hasField(s_MeshMorphTargetsFieldNameView);
     const auto linked = FindMeshSkin(document, variable);
     if(!linked.has_value())
         return MakeUnexpected(Failure());
+    PositionSkinRemap remapMode = PositionSkinRemap::Deduplicate;
+    if(hasMorphTargets)
+        remapMode = PositionSkinRemap::PreserveMorphIndices;
     if(linked.value().has_value()){
         const StringView skinName = linked.value().value();
         const auto skin = document.borrowVariable(skinName);
         Vector<MeshSkinInfluence> influences;
         if(!skin.has_value() || !ParseSkinInfluenceMetadataInto(path, skin.value(), s_MeshMetaKindText, skinName, false, influences))
             return MakeUnexpected(Failure());
-        return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, influences, mesh.indices.size(), PositionSkinRemap::PreserveIndices, mesh.vertexRefs);
+        if(hasMorphTargets)
+            remapMode = PositionSkinRemap::PreserveSkinAndMorphIndices;
+        else
+            remapMode = PositionSkinRemap::PreserveIndices;
+        return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, influences, mesh.indices.size(), remapMode, mesh.vertexRefs);
     }
-    return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.skin, mesh.indices.size(), PositionSkinRemap::Deduplicate, mesh.vertexRefs);
+    return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.skin, mesh.indices.size(), remapMode, mesh.vertexRefs);
 }
 
 b8 MeshRefreshDocument::refreshDeclaration(const StringView typeName, const StringView variable){

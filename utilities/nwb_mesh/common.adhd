@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Array<OutputAssetType, 5u> s_OutputAssetTypes = Array<OutputAssetType, 5u>(OutputAssetType::Bunch, OutputAssetType::Mesh, OutputAssetType::Model, OutputAssetType::Skeleton, OutputAssetType::Skin);
+const Array<OutputAssetType, 6u> s_OutputAssetTypes = Array<OutputAssetType, 6u>(OutputAssetType::Bunch, OutputAssetType::Mesh, OutputAssetType::Model, OutputAssetType::Skeleton, OutputAssetType::Skin, OutputAssetType::Animation);
 const Array<NormalMode, 3u> s_NormalModes = Array<NormalMode, 3u>(NormalMode::Imported, NormalMode::Smooth, NormalMode::Regenerate);
 
 

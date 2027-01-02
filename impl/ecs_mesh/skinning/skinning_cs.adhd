@@ -284,11 +284,38 @@ class SkinningDeformPipeline{
             return;
     }
 
+    private void applyMorphDelta(
+        const GpuBuffer<MeshMorphDeltaRangeGpu> ranges,
+        const GpuBuffer<MeshMorphDeltaGpu> deltas,
+        const GpuBuffer<f32> weights,
+        const u32 morphTargetCount,
+        const u32 vertexIndex,
+        mut VectorSingle value
+    )const{
+        if(morphTargetCount == 0u)
+            return;
+
+        const MeshMorphDeltaRangeGpu range = ranges[vertexIndex];
+        VectorSingle accumulated = VectorSingle(0.0f);
+        for(u32 i = 0u; i < range.count; ++i){
+            const MeshMorphDeltaGpu entry = deltas[range.offset + i];
+            const f32 weight = weights[entry.targetIndex];
+            if(Abs(weight) <= s_SkinnedMeshEpsilon)
+                continue;
+            accumulated = accumulated + VectorSingle(entry.delta, 0.0f) * weight;
+        }
+        value = value + accumulated;
+    }
+
     private void skinPosition(
         const GpuBuffer<f32x3u> restPosition,
         const GpuRawBuffer positionRefDeltas,
         const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
         const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const GpuBuffer<MeshMorphDeltaRangeGpu> positionMorphRanges,
+        const GpuBuffer<MeshMorphDeltaGpu> positionMorphDeltas,
+        const GpuBuffer<f32> morphWeights,
+        const u32 morphTargetCount,
         const u32 skinCount,
         const u32 jointCount,
         const u32 skinningMode,
@@ -297,10 +324,18 @@ class SkinningDeformPipeline{
         const u32 localPositionIndex,
         mut GpuBuffer<f32x3u> skinnedPosition
     )const{
-        const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
+        const b8 hasSkin = skinCount != 0u && jointCount != 0u;
+        const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, hasSkin);
         VectorSingle position = VectorSingle(restPosition[positionRef.position], 0.0f);
+        const VectorSingle restPositionVec = position;
+        if(morphTargetCount != 0u){
+            this.applyMorphDelta(positionMorphRanges, positionMorphDeltas, morphWeights, morphTargetCount, positionRef.position, position);
+            if(!NwbFiniteFloat3(position))
+                position = restPositionVec;
+        }
         const VectorSingle preSkinPosition = position;
-        this.applySkinPosition(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, positionRef.skin, position);
+        if(hasSkin)
+            this.applySkinPosition(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, positionRef.skin, position);
         if(!NwbFiniteFloat3(position))
             position = preSkinPosition;
 
@@ -314,6 +349,10 @@ class SkinningDeformPipeline{
         const GpuBuffer<u32> attributeSkins,
         const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
         const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const GpuBuffer<MeshMorphDeltaRangeGpu> attributeMorphRanges,
+        const GpuBuffer<MeshMorphDeltaGpu> attributeMorphDeltas,
+        const GpuBuffer<f32> morphWeights,
+        const u32 morphTargetCount,
         const u32 skinCount,
         const u32 jointCount,
         const u32 skinningMode,
@@ -323,6 +362,7 @@ class SkinningDeformPipeline{
         mut GpuBuffer<u32x2u> skinnedNormal,
         mut GpuBuffer<u32x2u> skinnedTangent
     )const{
+        const b8 hasSkin = skinCount != 0u && jointCount != 0u;
         const MeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
         const u32 attributeId = attributeRef.normal;
 
@@ -331,11 +371,14 @@ class SkinningDeformPipeline{
         VectorSingle tangent = NwbUnpackHalf4(restTangent[attributeId]);
         const VectorSingle restNormalVec = normal;
         const VectorSingle restTangentVec = tangent;
+        if(morphTargetCount != 0u)
+            this.applyMorphDelta(attributeMorphRanges, attributeMorphDeltas, morphWeights, morphTargetCount, attributeId, normal);
 
         NwbOrthonormalizeFrame(normal, tangent, restNormalVec, restTangentVec);
         const VectorSingle preSkinNormal = normal;
         const VectorSingle preSkinTangent = tangent;
-        this.applySkinFrame(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, attributeSkins[attributeId], normal, tangent);
+        if(hasSkin)
+            this.applySkinFrame(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, attributeSkins[attributeId], normal, tangent);
         if(!NwbFiniteFloat3(normal))
             normal = preSkinNormal;
         if(!NwbFiniteFloat4(tangent))
@@ -357,10 +400,16 @@ class SkinningDeformPipeline{
         const GpuBuffer<u32> attributeSkins,
         const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
         const GpuBuffer<SkeletonJointMatrix> jointPalette,
+        const GpuBuffer<MeshMorphDeltaRangeGpu> positionMorphRanges,
+        const GpuBuffer<MeshMorphDeltaGpu> positionMorphDeltas,
+        const GpuBuffer<MeshMorphDeltaRangeGpu> attributeMorphRanges,
+        const GpuBuffer<MeshMorphDeltaGpu> attributeMorphDeltas,
+        const GpuBuffer<f32> morphWeights,
         const u32 meshletCount,
         const u32 skinCount,
         const u32 jointCount,
         const u32 skinningMode,
+        const u32 morphTargetCount,
         mut GpuBuffer<f32x3u> skinnedPosition,
         mut GpuBuffer<u32x2u> skinnedNormal,
         mut GpuBuffer<u32x2u> skinnedTangent
@@ -377,9 +426,9 @@ class SkinningDeformPipeline{
         const u32 positionCount = MeshletPositionCount(meshlet);
         const u32 attributeCount = MeshletAttributeCount(meshlet);
         for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshGroupSizeX)
-            this.skinPosition(restPosition, positionRefDeltas, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex, skinnedPosition);
+            this.skinPosition(restPosition, positionRefDeltas, skinInfluences, jointPalette, positionMorphRanges, positionMorphDeltas, morphWeights, morphTargetCount, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex, skinnedPosition);
         for(u32 localAttributeIndex = groupThreadIndex; localAttributeIndex < attributeCount; localAttributeIndex += s_SkinnedMeshGroupSizeX)
-            this.skinAttribute(restNormal, restTangent, attributeRefDeltas, attributeSkins, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex, skinnedNormal, skinnedTangent);
+            this.skinAttribute(restNormal, restTangent, attributeRefDeltas, attributeSkins, skinInfluences, jointPalette, attributeMorphRanges, attributeMorphDeltas, morphWeights, morphTargetCount, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex, skinnedNormal, skinnedTangent);
     }
 }
 

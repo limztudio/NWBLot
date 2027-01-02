@@ -1,0 +1,280 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/source_types.adhd>
+#include <utilities/nwb_mesh/source/animation_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Vector<SourceAnimationSummary> ListFbxAnimations(const UfbxDocument doc){
+    Vector<SourceAnimationSummary> out;
+    const usize count = doc.animStackCount();
+    out.reserve(count);
+    for(usize i = 0u; i < count; ++i){
+        const UfbxAnimStack stack = doc.animStack(i);
+        if(!stack.valid())
+            continue;
+        SourceAnimationSummary summary;
+        summary.index = i;
+        const StringView stackName = stack.name();
+        if(stackName.empty())
+            summary.name = StringFormat("anim_{}", i);
+        else
+            summary.name.assign(stackName);
+        summary.duration = Max(0.0, stack.timeEnd() - stack.timeBegin());
+        out.push_back(summary);
+    }
+    return out;
+}
+
+void PrintFbxAnimations(const Span<SourceAnimationSummary> summaries){
+    if(summaries.empty()){
+        [essential] info("No animation stacks found.");
+        return;
+    }
+    for(const SourceAnimationSummary summary : summaries)
+        [essential] info("[{}] {} ({:.3f}s)", summary.index, summary.name, summary.duration);
+}
+
+Expected<Vector<usize>> SelectFbxAnimationStacks(const UfbxDocument doc, const StringView rawSelector){
+    Vector<usize> selected;
+    const usize count = doc.animStackCount();
+    if(count == 0u)
+        return MakeUnexpected(Failure());
+
+    const StringView selector = TrimView(rawSelector);
+    if(selector.empty() || EqualsAsciiIgnoreCase(selector, "all")){
+        selected.reserve(count);
+        for(usize i = 0u; i < count; ++i)
+            selected.push_back(i);
+        return selected;
+    }
+    if(EqualsAsciiIgnoreCase(selector, "first")){
+        selected.push_back(0u);
+        return selected;
+    }
+    const Expected<usize> parsedIndex = TryParseMeshIndexSelector(selector);
+    if(parsedIndex.has_value()){
+        if(parsedIndex.value() >= count)
+            return MakeUnexpected(Failure());
+        selected.push_back(parsedIndex.value());
+        return selected;
+    }
+
+    for(usize i = 0u; i < count; ++i){
+        const UfbxAnimStack stack = doc.animStack(i);
+        if(stack.valid() && EqualsAsciiIgnoreCase(stack.name(), selector))
+            selected.push_back(i);
+    }
+    if(selected.empty())
+        return MakeUnexpected(Failure());
+    return selected;
+}
+
+Expected<SourceAnimationClip> ExtractFbxAnimationClip(const UfbxDocument doc, const usize stackIndex, const ImportOptions options){
+    if(stackIndex >= doc.animStackCount())
+        return MakeUnexpected(Failure());
+
+    const UfbxAnimStack stack = doc.animStack(stackIndex);
+    if(!stack.valid())
+        return MakeUnexpected(Failure());
+
+    if(!IsFinite(VectorDouble(options.animation.sampleRate)) || options.animation.sampleRate <= 0.0){
+        error("Invalid FBX animation sample rate: must be a positive finite number");
+        return MakeUnexpected(Failure());
+    }
+    UfbxBakeOptions bakeOpts;
+    bakeOpts.trim_start_time = true;
+    bakeOpts.resample_rate = options.animation.sampleRate;
+    bakeOpts.minimum_sample_rate = 0.0;
+    bakeOpts.maximum_sample_rate = 0.0;
+    bakeOpts.bake_transform_props = false;
+    bakeOpts.skip_node_transforms = false;
+    bakeOpts.no_resample_rotation = false;
+    bakeOpts.ignore_layer_weight_animation = false;
+    bakeOpts.key_reduction_enabled = options.animation.keyReductionThreshold >= 0.0;
+    bakeOpts.key_reduction_rotation = bakeOpts.key_reduction_enabled;
+    bakeOpts.key_reduction_threshold = options.animation.keyReductionThreshold;
+    bakeOpts.key_reduction_passes = 4u;
+
+    UfbxBakedAnim baked;
+    UfbxError err;
+    if(!baked.bake(doc, stackIndex, bakeOpts, err)){
+        Array<u8, s_UfbxErrorBufferSize> errBuf;
+        String errText;
+        FormatUfbxError(err, errBuf, errText);
+        error("Failed to bake FBX animation stack '{}': {}", stack.name(), errText);
+        return MakeUnexpected(Failure());
+    }
+
+    HashMap<u32, String> nodeNamesByElement;
+    HashMap<u32, String> nodeNamesByTyped;
+    for(usize ni = 0u; ni < doc.nodeCount(); ++ni){
+        const UfbxNode node = doc.node(ni);
+        if(!node.valid())
+            continue;
+        String nodeName;
+        if(node.name().empty())
+            nodeName = StringFormat("node_{}", ni);
+        else
+            nodeName.assign(node.name());
+        nodeNamesByElement.insert_or_assign(node.elementId(), nodeName);
+        nodeNamesByTyped.insert_or_assign(node.typedId(), nodeName);
+    }
+
+    HashMap<u32, String> blendChannelNames;
+    for(usize bi = 0u; bi < doc.blendChannelCount(); ++bi){
+        const UfbxBlendChannel channel = doc.blendChannel(bi);
+        if(!channel.valid())
+            continue;
+        String targetName;
+        const UfbxBlendShape shape = channel.targetShape();
+        if(shape.valid() && !shape.name().empty())
+            targetName.assign(shape.name());
+        else if(!channel.name().empty())
+            targetName.assign(channel.name());
+        else
+            targetName = StringFormat("morph_{}", bi);
+        blendChannelNames.insert_or_assign(channel.elementId(), targetName);
+    }
+
+    SourceAnimationClip clip;
+    if(stack.name().empty())
+        clip.name = StringFormat("anim_{}", stackIndex);
+    else
+        clip.name.assign(stack.name());
+    clip.duration = Max(0.0f, cast<f32>(baked.playbackDuration()));
+    if(options.animation.hasLoopOverride)
+        clip.looping = options.animation.loop;
+    else
+        clip.looping = true;
+    clip.additive = options.animation.additive;
+    clip.rootMotionJoint = options.animation.rootMotionJoint;
+    clip.rootMotionMode = options.animation.rootMotionMode;
+
+    const f32 scaleF = cast<f32>(options.scale);
+    HashSet<String> seenJointTracks;
+    for(usize ni = 0u; ni < baked.nodeCount(); ++ni){
+        const UfbxBakedNode bNode = baked.node(ni);
+        if(!bNode.valid())
+            continue;
+        if(bNode.constantTranslation() && bNode.constantRotation() && bNode.constantScale()){
+            if(bNode.translationKeyCount() <= 1u && bNode.rotationKeyCount() <= 1u && bNode.scaleKeyCount() <= 1u)
+                continue;
+        }
+        String jointName;
+        const auto byElem = nodeNamesByElement.find(bNode.elementId());
+        if(byElem != nodeNamesByElement.end()){
+            jointName = byElem.value();
+        }
+        else{
+            const auto byTyped = nodeNamesByTyped.find(bNode.typedId());
+            if(byTyped != nodeNamesByTyped.end())
+                jointName = byTyped.value();
+            else
+                continue;
+        }
+        if(!seenJointTracks.insert(jointName).second)
+            continue;
+
+        SourceAnimationJointTrack track;
+        track.jointName = jointName;
+        if(bNode.translationKeyCount() > 0u){
+            track.translation.interpolation = "linear";
+            track.translation.times.reserve(bNode.translationKeyCount());
+            track.translation.values.reserve(bNode.translationKeyCount());
+            for(usize ki = 0u; ki < bNode.translationKeyCount(); ++ki){
+                const UfbxBakedVec3 k = bNode.translationKey(ki);
+                const VectorSingle v(cast<f32>(k.value.x) * scaleF, cast<f32>(k.value.y) * scaleF, cast<f32>(k.value.z) * scaleF, 0.0f);
+                if(!IsFinite(v.xyz)){
+                    error("FBX animation stack '{}': non-finite translation key on joint '{}'", stack.name(), jointName);
+                    return MakeUnexpected(Failure());
+                }
+                track.translation.times.push_back(cast<f32>(k.time));
+                track.translation.values.push_back(Vec3(v.x, v.y, v.z));
+            }
+            if(!ValidateStrictlyIncreasingAnimationTimes(Span<f32>(track.translation.times), clip.duration))
+                return MakeUnexpected(Failure());
+        }
+        if(bNode.rotationKeyCount() > 0u){
+            track.rotation.interpolation = "linear";
+            track.rotation.times.reserve(bNode.rotationKeyCount());
+            Vector<f32x4u> quats;
+            quats.reserve(bNode.rotationKeyCount());
+            for(usize ki = 0u; ki < bNode.rotationKeyCount(); ++ki){
+                const UfbxBakedQuat k = bNode.rotationKey(ki);
+                track.rotation.times.push_back(cast<f32>(k.time));
+                quats.push_back(f32x4u(cast<f32>(k.value.x), cast<f32>(k.value.y), cast<f32>(k.value.z), cast<f32>(k.value.w)));
+            }
+            if(!ValidateAndNormalizeQuatValues(quats, false) || !ValidateStrictlyIncreasingAnimationTimes(Span<f32>(track.rotation.times), clip.duration))
+                return MakeUnexpected(Failure());
+            track.rotation.values.reserve(quats.size());
+            for(const f32x4u q : quats)
+                track.rotation.values.push_back(Vec4(q.x, q.y, q.z, q.w));
+        }
+        if(bNode.scaleKeyCount() > 0u){
+            track.scale.interpolation = "linear";
+            track.scale.times.reserve(bNode.scaleKeyCount());
+            track.scale.values.reserve(bNode.scaleKeyCount());
+            for(usize ki = 0u; ki < bNode.scaleKeyCount(); ++ki){
+                const UfbxBakedVec3 k = bNode.scaleKey(ki);
+                const VectorSingle v(cast<f32>(k.value.x), cast<f32>(k.value.y), cast<f32>(k.value.z), 0.0f);
+                if(!IsFinite(v.xyz)){
+                    error("FBX animation stack '{}': non-finite scale key on joint '{}'", stack.name(), jointName);
+                    return MakeUnexpected(Failure());
+                }
+                track.scale.times.push_back(cast<f32>(k.time));
+                track.scale.values.push_back(Vec3(v.x, v.y, v.z));
+            }
+            if(!ValidateStrictlyIncreasingAnimationTimes(Span<f32>(track.scale.times), clip.duration))
+                return MakeUnexpected(Failure());
+        }
+        if(!track.translation.times.empty() || !track.rotation.times.empty() || !track.scale.times.empty())
+            clip.jointTracks.push_back(track);
+    }
+
+    HashSet<String> seenMorphTracks;
+    for(usize ei = 0u; ei < baked.elementCount(); ++ei){
+        const UfbxBakedElement elem = baked.element(ei);
+        if(!elem.valid())
+            continue;
+        const auto chanIt = blendChannelNames.find(elem.elementId());
+        if(chanIt == blendChannelNames.end())
+            continue;
+        const String targetName = chanIt.value();
+        for(usize pi = 0u; pi < elem.propCount(); ++pi){
+            const UfbxBakedProp prop = elem.prop(pi);
+            if(!prop.valid() || prop.name() != "DeformPercent" || prop.keyCount() == 0u)
+                continue;
+            if(!seenMorphTracks.insert(targetName).second)
+                continue;
+            SourceAnimationMorphTrack mTrack;
+            mTrack.targetName = targetName;
+            mTrack.weights.interpolation = "linear";
+            mTrack.weights.times.reserve(prop.keyCount());
+            mTrack.weights.values.reserve(prop.keyCount());
+            for(usize ki = 0u; ki < prop.keyCount(); ++ki){
+                const UfbxBakedVec3 k = prop.key(ki);
+                const f32 w = cast<f32>(k.value.x * 0.01);
+                if(!IsFinite(VectorSingle(w))){
+                    error("FBX animation stack '{}': non-finite morph weight on target '{}'", stack.name(), targetName);
+                    return MakeUnexpected(Failure());
+                }
+                mTrack.weights.times.push_back(cast<f32>(k.time));
+                mTrack.weights.values.push_back(w);
+            }
+            if(!ValidateStrictlyIncreasingAnimationTimes(Span<f32>(mTrack.weights.times), clip.duration))
+                return MakeUnexpected(Failure());
+            clip.morphTracks.push_back(mTrack);
+        }
+    }
+
+    return clip;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

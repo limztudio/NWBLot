@@ -22,14 +22,16 @@ class MeshSkinningRuntimeResources{
     public u32 meshletCount = 0u;
     public u32 skinCount = 0u;
     public u32 jointCount = 0u;
+    public u32 morphTargetCount = 0u;
     public GpuOwnedBuffer<GpuBuffer<MeshSkinningInfluenceGpu>> skinBuffer;
     public GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>> jointPaletteBuffer;
+    public GpuOwnedBuffer<GpuBuffer<f32>> morphWeightsBuffer;
     public Vector<MeshSkinningInfluenceGpu> pendingSkinInfluences;
     public b8 pendingSkinUpload = false;
     public MeshSkinningBindlessHandles bindlessHandles;
     public GpuDescriptorTracker descriptors;
 
-    public b8 hasPersistentHeapDescriptors(const b8 hasActiveSkin, const b8 hasAttributeBuffer)const{
+    public b8 hasPersistentHeapDescriptors(const b8 hasActiveSkin, const b8 hasActiveMorph, const b8 hasAttributeBuffer)const{
         if(
             !this.bindlessHandles.restPosition.valid()
             || !this.bindlessHandles.skinnedPosition.valid()
@@ -40,7 +42,6 @@ class MeshSkinningRuntimeResources{
             || !this.bindlessHandles.meshletDesc.valid()
             || !this.bindlessHandles.positionRefDeltas.valid()
             || !this.bindlessHandles.attributeRefDeltas.valid()
-            || !this.bindlessHandles.attributeSkins.valid()
             || !this.bindlessHandles.localVertexRefs.valid()
             || !this.bindlessHandles.primitiveIndices.valid()
             || !this.bindlessHandles.meshletBounds.valid()
@@ -50,9 +51,22 @@ class MeshSkinningRuntimeResources{
             return false;
 
         if(hasActiveSkin){
+            if(!this.bindlessHandles.attributeSkins.valid())
+                return false;
             if(!this.skinBuffer.valid() || !this.bindlessHandles.skinInfluences.valid())
                 return false;
             if(!this.jointPaletteBuffer.valid() || !this.bindlessHandles.jointPalette.valid())
+                return false;
+        }
+        if(hasActiveMorph){
+            if(
+                !this.bindlessHandles.positionMorphRanges.valid()
+                || !this.bindlessHandles.positionMorphDeltas.valid()
+                || !this.bindlessHandles.attributeMorphRanges.valid()
+                || !this.bindlessHandles.attributeMorphDeltas.valid()
+                || !this.morphWeightsBuffer.valid()
+                || !this.bindlessHandles.morphWeights.valid()
+            )
                 return false;
         }
         if(hasAttributeBuffer && !this.bindlessHandles.attributeBuffer.valid())
@@ -65,6 +79,7 @@ class MeshSkinningGraphDispatchPlan{
     public RuntimeMeshHandle handle;
     public u64 deformationCandidate = 0u;
     public usize jointPaletteUploadOffset = 0u;
+    public usize morphWeightsUploadOffset = 0u;
     public GpuGraphResourceId restPositionResource;
     public GpuGraphResourceId restNormalResource;
     public GpuGraphResourceId restTangentResource;
@@ -80,6 +95,11 @@ class MeshSkinningGraphDispatchPlan{
     public GpuGraphResourceId attributeSkinResource;
     public GpuGraphResourceId skinResource;
     public GpuGraphResourceId jointPaletteResource;
+    public GpuGraphResourceId positionMorphRangeResource;
+    public GpuGraphResourceId positionMorphDeltaResource;
+    public GpuGraphResourceId attributeMorphRangeResource;
+    public GpuGraphResourceId attributeMorphDeltaResource;
+    public GpuGraphResourceId morphWeightsResource;
     public GpuGraphResourceId attributeResource;
     public GpuGraphResourceId meshletLocalBoundsResource;
     public GpuGraphResourceId localBoundsResource;
@@ -87,9 +107,11 @@ class MeshSkinningGraphDispatchPlan{
     public u32 skinCount = 0u;
     public u32 jointCount = 0u;
     public u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
+    public u32 morphTargetCount = 0u;
     public MeshSkinningSubmissionCommit submissionCommit;
     public MeshSkinningBindlessHandles bindlessHandles;
     public b8 hasActiveSkin = false;
+    public b8 hasActiveMorph = false;
     public b8 copiedRestStreams = false;
     public b8 updatesMeshletBounds = false;
     public b8 repacksNormals = false;

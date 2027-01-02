@@ -1,0 +1,366 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_asset.adhd>
+#include <impl/assets_animation/clip_binary_codec.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AnimationClipDiagnosticPrefix = "Animation clip meta";
+
+class AnimationClipCookEntry{
+    public Name virtualPath = s_NameNone;
+    public f32 duration = 0.0f;
+    public b8 looping = false;
+    public b8 additive = false;
+    public AnimationRootMotionMode rootMotionMode = AnimationRootMotionMode::None;
+    public Name rootMotionJoint = s_NameNone;
+    public Vector<f32> times;
+    public Vector<f32x3u> vec3Values;
+    public Vector<f32x4u> quatValues;
+    public Vector<f32> morphValues;
+    public Vector<AnimationJointTrack> jointTracks;
+    public Vector<AnimationMorphTrack> morphTracks;
+    public Vector<AnimationEvent> events;
+}
+
+b8 SerializeAnimationClipAsset(const AnimationClip clip, mut Vector<u8> outBinary){
+    if(!clip.validatePayload())
+        return false;
+    return SerializeAnimationClipBinaryPayload(
+        clip.duration(),
+        clip.flags(),
+        cast<u32>(clip.rootMotionMode()),
+        clip.rootMotionJoint(),
+        Span<f32>(clip.times()),
+        Span<f32x3u>(clip.vec3Values()),
+        Span<f32x4u>(clip.quatValues()),
+        Span<f32>(clip.morphValues()),
+        Span<AnimationJointTrack>(clip.jointTracks()),
+        Span<AnimationMorphTrack>(clip.morphTracks()),
+        Span<AnimationEvent>(clip.events()),
+        outBinary
+    );
+}
+
+b8 IsAllowedAnimationClipField(const StringView field){
+    return
+        field == "duration"
+        || field == "looping"
+        || field == "additive"
+        || field == "root_motion_joint"
+        || field == "root_motion_mode"
+        || field == "joint_tracks"
+        || field == "morph_tracks"
+        || field == "events"
+    ;
+}
+
+b8 IsAllowedAnimationJointTrackField(const StringView field){
+    return field == "joint" || field == "translation" || field == "rotation" || field == "scale";
+}
+
+b8 IsAllowedAnimationMorphTrackField(const StringView field){
+    return field == "target" || field == "weights";
+}
+
+b8 IsAllowedAnimationChannelField(const StringView field){
+    return field == "interpolation" || field == "times" || field == "values";
+}
+
+b8 IsAllowedAnimationEventField(const StringView field){
+    return field == "time" || field == "name" || field == "float_payload" || field == "int_payload";
+}
+
+Expected<AnimationInterpolation> ParseAnimationInterpolationText(const Path file, const StringView text){
+    if(text == "step")
+        return AnimationInterpolation::Step;
+    if(text == "linear")
+        return AnimationInterpolation::Linear;
+    if(text == "cubic_spline")
+        return AnimationInterpolation::CubicSpline;
+    error("{} '{}': invalid interpolation '{}'", s_AnimationClipDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+Expected<AnimationRootMotionMode> ParseAnimationRootMotionModeText(const Path file, const StringView text){
+    if(text == "none")
+        return AnimationRootMotionMode::None;
+    if(text == "xz_translation")
+        return AnimationRootMotionMode::XZTranslation;
+    if(text == "xz_translation_yaw")
+        return AnimationRootMotionMode::XZTranslationYaw;
+    if(text == "full_translation")
+        return AnimationRootMotionMode::FullTranslation;
+    if(text == "full_transform")
+        return AnimationRootMotionMode::FullTransform;
+    error("{} '{}': invalid root_motion_mode '{}'", s_AnimationClipDiagnosticPrefix, file, text);
+    return MakeUnexpected(Failure());
+}
+
+b8 ReadAnimationChannelHeader(const Path file, const MetascriptValue channelVal, mut AnimationChannelRange outRange){
+    if(!channelVal.isMap()){
+        error("{} '{}': channel must be a map", s_AnimationClipDiagnosticPrefix, file);
+        return false;
+    }
+    if(!ValidateMetadataAssetFields(file, channelVal, s_AnimationClipDiagnosticPrefix, IsAllowedAnimationChannelField))
+        return false;
+    AnimationInterpolation interp = AnimationInterpolation::Linear;
+    if(channelVal.hasField("interpolation")){
+        const Expected<MetadataStringField> field = ReadMetadataStringField(file, channelVal, s_AnimationClipDiagnosticPrefix, "interpolation", true);
+        if(!field.has_value())
+            return false;
+        const Expected<AnimationInterpolation> parsed = ParseAnimationInterpolationText(file, field.value().text);
+        if(!parsed.has_value())
+            return false;
+        interp = parsed.value();
+    }
+    const Expected<Span<MetascriptValue>> timesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "times");
+    const Expected<Span<MetascriptValue>> valuesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "values");
+    if(!timesRes.has_value() || !valuesRes.has_value())
+        return false;
+    const usize keyCount = timesRes.value().size();
+    const usize stride = cast<usize>(AnimationInterpolationValueStride(cast<u8>(interp)));
+    if(keyCount == 0u || keyCount > cast<usize>(u32.max) || keyCount > usize.max / stride || valuesRes.value().size() != keyCount * stride){
+        error("{} '{}': channel times/values count mismatch", s_AnimationClipDiagnosticPrefix, file);
+        return false;
+    }
+    outRange.interpolation = cast<u8>(interp);
+    outRange.keyCount = cast<u32>(keyCount);
+    return true;
+}
+
+b8 ParseAnimationTimesList(const Path file, const Span<MetascriptValue> timeItems, mut Vector<f32> outTimes){
+    for(const MetascriptValue item : timeItems){
+        const Expected<f32> t = ReadMetadataFiniteF32Value(file, item, s_AnimationClipDiagnosticPrefix, "times");
+        if(!t.has_value())
+            return false;
+        outTimes.push_back(t.value());
+    }
+    return true;
+}
+
+b8 ParseAnimationVec3Channel(const Path file, const MetascriptValue channelVal, mut Vector<f32> outTimes, mut Vector<f32x3u> outVec3s, mut AnimationChannelRange outRange){
+    if(!ReadAnimationChannelHeader(file, channelVal, outRange))
+        return false;
+    const Expected<Span<MetascriptValue>> timesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "times");
+    const Expected<Span<MetascriptValue>> valuesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "values");
+    if(!timesRes.has_value() || !valuesRes.has_value())
+        return false;
+    outRange.timeOffset = cast<u32>(outTimes.size());
+    outRange.valueOffset = cast<u32>(outVec3s.size());
+    if(!ParseAnimationTimesList(file, timesRes.value(), outTimes))
+        return false;
+    for(const MetascriptValue item : valuesRes.value()){
+        if(!item.isList() || item.listView().size() != 3u){
+            error("{} '{}': vec3 channel values must be 3-element numeric lists", s_AnimationClipDiagnosticPrefix, file);
+            return false;
+        }
+        const Span<MetascriptValue> elems = item.listView();
+        const Expected<f32> x = ReadMetadataFiniteF32Value(file, elems[0u], s_AnimationClipDiagnosticPrefix, "values");
+        const Expected<f32> y = ReadMetadataFiniteF32Value(file, elems[1u], s_AnimationClipDiagnosticPrefix, "values");
+        const Expected<f32> z = ReadMetadataFiniteF32Value(file, elems[2u], s_AnimationClipDiagnosticPrefix, "values");
+        if(!x.has_value() || !y.has_value() || !z.has_value())
+            return false;
+        outVec3s.push_back(f32x3u(x.value(), y.value(), z.value()));
+    }
+    return true;
+}
+
+b8 ParseAnimationQuatChannel(const Path file, const MetascriptValue channelVal, mut Vector<f32> outTimes, mut Vector<f32x4u> outQuats, mut AnimationChannelRange outRange){
+    if(!ReadAnimationChannelHeader(file, channelVal, outRange))
+        return false;
+    const Expected<Span<MetascriptValue>> timesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "times");
+    const Expected<Span<MetascriptValue>> valuesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "values");
+    if(!timesRes.has_value() || !valuesRes.has_value())
+        return false;
+    outRange.timeOffset = cast<u32>(outTimes.size());
+    outRange.valueOffset = cast<u32>(outQuats.size());
+    if(!ParseAnimationTimesList(file, timesRes.value(), outTimes))
+        return false;
+    for(const MetascriptValue item : valuesRes.value()){
+        if(!item.isList() || item.listView().size() != 4u){
+            error("{} '{}': quat channel values must be 4-element numeric lists", s_AnimationClipDiagnosticPrefix, file);
+            return false;
+        }
+        const Span<MetascriptValue> elems = item.listView();
+        const Expected<f32> x = ReadMetadataFiniteF32Value(file, elems[0u], s_AnimationClipDiagnosticPrefix, "values");
+        const Expected<f32> y = ReadMetadataFiniteF32Value(file, elems[1u], s_AnimationClipDiagnosticPrefix, "values");
+        const Expected<f32> z = ReadMetadataFiniteF32Value(file, elems[2u], s_AnimationClipDiagnosticPrefix, "values");
+        const Expected<f32> w = ReadMetadataFiniteF32Value(file, elems[3u], s_AnimationClipDiagnosticPrefix, "values");
+        if(!x.has_value() || !y.has_value() || !z.has_value() || !w.has_value())
+            return false;
+        outQuats.push_back(f32x4u(x.value(), y.value(), z.value(), w.value()));
+    }
+    return true;
+}
+
+b8 ParseAnimationScalarChannel(const Path file, const MetascriptValue channelVal, mut Vector<f32> outTimes, mut Vector<f32> outValues, mut AnimationChannelRange outRange){
+    if(!ReadAnimationChannelHeader(file, channelVal, outRange))
+        return false;
+    const Expected<Span<MetascriptValue>> timesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "times");
+    const Expected<Span<MetascriptValue>> valuesRes = ReadMetadataListField(file, channelVal, s_AnimationClipDiagnosticPrefix, "values");
+    if(!timesRes.has_value() || !valuesRes.has_value())
+        return false;
+    outRange.timeOffset = cast<u32>(outTimes.size());
+    outRange.valueOffset = cast<u32>(outValues.size());
+    if(!ParseAnimationTimesList(file, timesRes.value(), outTimes))
+        return false;
+    for(const MetascriptValue item : valuesRes.value()){
+        const Expected<f32> v = ReadMetadataFiniteF32Value(file, item, s_AnimationClipDiagnosticPrefix, "values");
+        if(!v.has_value())
+            return false;
+        outValues.push_back(v.value());
+    }
+    return true;
+}
+
+b8 LessAnimationEvent(const AnimationEvent lhs, const AnimationEvent rhs){
+    return lhs.time < rhs.time;
+}
+
+Expected<AnimationClip> BuildAnimationClipAsset(const AnimationClipCookEntry entry){
+    AnimationClip asset(entry.virtualPath);
+    asset.setHeader(entry.duration, entry.looping, entry.additive, entry.rootMotionMode, entry.rootMotionJoint);
+    asset.setPayload(entry.times, entry.vec3Values, entry.quatValues, entry.morphValues, entry.jointTracks, entry.morphTracks, entry.events);
+    if(!asset.validatePayload())
+        return MakeUnexpected(Failure());
+    return asset;
+}
+
+Expected<AnimationClipCookEntry> ParseAnimationClipCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
+    AnimationClipCookEntry entry;
+    if(
+        !CheckMetadataAssetMap(file, asset, s_AnimationClipDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_AnimationClipDiagnosticPrefix, entry)
+        || !ValidateMetadataAssetFields(file, asset, s_AnimationClipDiagnosticPrefix, IsAllowedAnimationClipField)
+    )
+        return MakeUnexpected(Failure());
+
+    if(!ReadOptionalFiniteF32Field(file, asset, s_AnimationClipDiagnosticPrefix, "duration", entry.duration))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, asset, s_AnimationClipDiagnosticPrefix, "looping", entry.looping))
+        return MakeUnexpected(Failure());
+    if(!ReadOptionalMetadataBoolField(file, asset, s_AnimationClipDiagnosticPrefix, "additive", entry.additive))
+        return MakeUnexpected(Failure());
+    if(asset.hasField("root_motion_mode")){
+        const Expected<MetadataStringField> modeField = ReadMetadataStringField(file, asset, s_AnimationClipDiagnosticPrefix, "root_motion_mode", true);
+        if(!modeField.has_value())
+            return MakeUnexpected(Failure());
+        const Expected<AnimationRootMotionMode> mode = ParseAnimationRootMotionModeText(file, modeField.value().text);
+        if(!mode.has_value())
+            return MakeUnexpected(Failure());
+        entry.rootMotionMode = mode.value();
+    }
+    const Expected<Name> rmJoint = ReadMetadataNameField(file, asset, s_AnimationClipDiagnosticPrefix, "root_motion_joint", false);
+    if(!rmJoint.has_value())
+        return MakeUnexpected(Failure());
+    entry.rootMotionJoint = rmJoint.value();
+
+    if(asset.hasField("joint_tracks")){
+        const Expected<Span<MetascriptValue>> listRes = ReadMetadataListField(file, asset, s_AnimationClipDiagnosticPrefix, "joint_tracks");
+        if(!listRes.has_value())
+            return MakeUnexpected(Failure());
+        entry.jointTracks.reserve(listRes.value().size());
+        for(const MetascriptValue item : listRes.value()){
+            if(!item.isMap() || !ValidateMetadataAssetFields(file, item, s_AnimationClipDiagnosticPrefix, IsAllowedAnimationJointTrackField)){
+                error("{} '{}': invalid joint_tracks entry", s_AnimationClipDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<Name> jointName = ReadMetadataNameField(file, item, s_AnimationClipDiagnosticPrefix, "joint", true);
+            if(!jointName.has_value())
+                return MakeUnexpected(Failure());
+            AnimationJointTrack track;
+            track.jointNameHash = jointName.value().hash();
+            const Optional<const MetascriptValue> transVal = item.borrowField("translation");
+            if(transVal.has_value() && !ParseAnimationVec3Channel(file, transVal.value(), entry.times, entry.vec3Values, track.translation))
+                return MakeUnexpected(Failure());
+            const Optional<const MetascriptValue> rotVal = item.borrowField("rotation");
+            if(rotVal.has_value() && !ParseAnimationQuatChannel(file, rotVal.value(), entry.times, entry.quatValues, track.rotation))
+                return MakeUnexpected(Failure());
+            const Optional<const MetascriptValue> scaleVal = item.borrowField("scale");
+            if(scaleVal.has_value() && !ParseAnimationVec3Channel(file, scaleVal.value(), entry.times, entry.vec3Values, track.scale))
+                return MakeUnexpected(Failure());
+            entry.jointTracks.push_back(track);
+        }
+    }
+
+    if(asset.hasField("morph_tracks")){
+        const Expected<Span<MetascriptValue>> listRes = ReadMetadataListField(file, asset, s_AnimationClipDiagnosticPrefix, "morph_tracks");
+        if(!listRes.has_value())
+            return MakeUnexpected(Failure());
+        entry.morphTracks.reserve(listRes.value().size());
+        for(const MetascriptValue item : listRes.value()){
+            if(!item.isMap() || !ValidateMetadataAssetFields(file, item, s_AnimationClipDiagnosticPrefix, IsAllowedAnimationMorphTrackField)){
+                error("{} '{}': invalid morph_tracks entry", s_AnimationClipDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<Name> targetName = ReadMetadataNameField(file, item, s_AnimationClipDiagnosticPrefix, "target", true);
+            if(!targetName.has_value())
+                return MakeUnexpected(Failure());
+            const Optional<const MetascriptValue> weightsVal = item.borrowField("weights");
+            if(!weightsVal.has_value()){
+                error("{} '{}': morph track requires 'weights' channel", s_AnimationClipDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            AnimationMorphTrack track;
+            track.targetNameHash = targetName.value().hash();
+            if(!ParseAnimationScalarChannel(file, weightsVal.value(), entry.times, entry.morphValues, track.weights))
+                return MakeUnexpected(Failure());
+            entry.morphTracks.push_back(track);
+        }
+    }
+
+    if(asset.hasField("events")){
+        const Expected<Span<MetascriptValue>> listRes = ReadMetadataListField(file, asset, s_AnimationClipDiagnosticPrefix, "events");
+        if(!listRes.has_value())
+            return MakeUnexpected(Failure());
+        entry.events.reserve(listRes.value().size());
+        for(const MetascriptValue item : listRes.value()){
+            if(!item.isMap() || !ValidateMetadataAssetFields(file, item, s_AnimationClipDiagnosticPrefix, IsAllowedAnimationEventField)){
+                error("{} '{}': invalid events entry", s_AnimationClipDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            AnimationEvent ev;
+            const Optional<const MetascriptValue> timeVal = item.borrowField("time");
+            if(!timeVal.has_value()){
+                error("{} '{}': event requires 'time'", s_AnimationClipDiagnosticPrefix, file);
+                return MakeUnexpected(Failure());
+            }
+            const Expected<f32> t = ReadMetadataFiniteF32Value(file, timeVal.value(), s_AnimationClipDiagnosticPrefix, "time");
+            if(!t.has_value())
+                return MakeUnexpected(Failure());
+            ev.time = t.value();
+            const Expected<Name> evName = ReadMetadataNameField(file, item, s_AnimationClipDiagnosticPrefix, "name", true);
+            if(!evName.has_value())
+                return MakeUnexpected(Failure());
+            ev.nameHash = evName.value().hash();
+            if(!ReadOptionalFiniteF32Field(file, item, s_AnimationClipDiagnosticPrefix, "float_payload", ev.floatPayload))
+                return MakeUnexpected(Failure());
+            if(!ReadOptionalI32Field(file, item, s_AnimationClipDiagnosticPrefix, "int_payload", ev.intPayload))
+                return MakeUnexpected(Failure());
+            entry.events.push_back(ev);
+        }
+        if(entry.events.size() > 1u)
+            SortSequence<AnimationEvent>(entry.events, LessAnimationEvent);
+    }
+
+    if(!BuildAnimationClipAsset(entry).has_value())
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+Expected<AnimationClipCookEntry> ParseAnimationClipCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
+    return ParseCookMetadataDocument<AnimationClipCookEntry>(root, virtualRoot, file, document, s_AnimationClipDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<AnimationClipCookEntry>{
+        return ParseAnimationClipCookMetadata(path, file, value);
+    });
+}
+
+registration AssetCodecSerialize(AnimationClipAssetCodec, AnimationClip, SerializeAnimationClipAsset);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

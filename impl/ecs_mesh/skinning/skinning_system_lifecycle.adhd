@@ -56,8 +56,8 @@ void MeshSkinningSystem::prepare(mut World world){
     this.m_framePoseBucketJoints.clear();
     this.m_runtimeMeshCache.prepareResources(this.m_world);
     this.pruneRuntimeResources();
-    for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
-        const auto instance = this.m_runtimeMeshCache.editInstance(Get<1>(row).runtimeMesh);
+    for(const auto item : this.m_runtimeMeshCache.instances()){
+        const auto instance = this.m_runtimeMeshCache.editInstance(item.second.handle);
         if(instance.has_value()){
             assert(instance.value().valid());
             if(!this.prepareRuntimeMeshResources(instance.value()))
@@ -84,10 +84,17 @@ void MeshSkinningSystem::invalidateResources(){
 }
 
 Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveRuntimeMesh(const EntityID entity){
+    RuntimeMeshHandle ownHandle;
     const Optional<mut SkinnedMeshBindingComponent> binding = this.m_world.borrowComponent<SkinnedMeshBindingComponent>(entity);
-    if(!binding.has_value())
-        return MakeUnexpected(RenderableMeshResolution::Absent);
-    const RuntimeMeshHandle ownHandle = binding.value().runtimeMesh;
+    if(binding.has_value()){
+        ownHandle = binding.value().runtimeMesh;
+    }
+    else{
+        const auto found = this.m_runtimeMeshCache.findInstanceByEntity(entity);
+        if(!found.has_value())
+            return MakeUnexpected(RenderableMeshResolution::Absent);
+        ownHandle = found.value().handle;
+    }
     if(!ownHandle.valid())
         return MakeUnexpected(RenderableMeshResolution::Unavailable);
     RuntimeMeshHandle handle = ownHandle;
@@ -106,14 +113,14 @@ Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveR
 }
 
 void MeshSkinningSystem::markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests){
-    for(const auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
+    for(const auto item : this.m_runtimeMeshCache.instances()){
         if(requests.complete())
             return;
-        const RuntimeMeshHandle ownHandle = Get<1>(row).runtimeMesh;
+        const RuntimeMeshHandle ownHandle = item.second.handle;
         if(!ownHandle.valid())
             continue;
         RuntimeMeshHandle handle = ownHandle;
-        const auto leader = this.m_framePoseLeaders.find(Get<0>(row));
+        const auto leader = this.m_framePoseLeaders.find(item.first);
         if(leader != this.m_framePoseLeaders.end() && leader.value().valid())
             handle = leader.value();
         const auto instance = this.m_runtimeMeshCache.findInstance(handle);

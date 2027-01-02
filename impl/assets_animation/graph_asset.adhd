@@ -1,0 +1,87 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/graph_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[asset("animation_graph")]
+class AnimationGraph{
+    private Vector<AnimationGraphParameterBinary> m_parameters;
+    private Vector<AnimationGraphClipEntryBinary> m_clips;
+    private Vector<AnimationGraphNodeBinary> m_nodes;
+    private Vector<AnimationGraphBlendSampleBinary> m_blendSamples;
+    private Vector<AnimationGraphLayerBinary> m_layers;
+    private Vector<AnimationGraphStateBinary> m_states;
+    private Vector<AnimationGraphTransitionBinary> m_transitions;
+    private Vector<AnimationGraphConditionBinary> m_conditions;
+
+    public b8 loadBinary(const Span<u8> binary);
+    public b8 validatePayload()const;
+
+    public void setPayload(
+        const Vector<AnimationGraphParameterBinary> parameters,
+        const Vector<AnimationGraphClipEntryBinary> clips,
+        const Vector<AnimationGraphNodeBinary> nodes,
+        const Vector<AnimationGraphBlendSampleBinary> blendSamples,
+        const Vector<AnimationGraphLayerBinary> layers,
+        const Vector<AnimationGraphStateBinary> states,
+        const Vector<AnimationGraphTransitionBinary> transitions,
+        const Vector<AnimationGraphConditionBinary> conditions
+    ){
+        this.m_parameters = parameters;
+        this.m_clips = clips;
+        this.m_nodes = nodes;
+        this.m_blendSamples = blendSamples;
+        this.m_layers = layers;
+        this.m_states = states;
+        this.m_transitions = transitions;
+        this.m_conditions = conditions;
+    }
+
+    public const Vector<AnimationGraphParameterBinary> parameters()const{ return this.m_parameters; }
+    public const Vector<AnimationGraphClipEntryBinary> clips()const{ return this.m_clips; }
+    public const Vector<AnimationGraphNodeBinary> nodes()const{ return this.m_nodes; }
+    public const Vector<AnimationGraphBlendSampleBinary> blendSamples()const{ return this.m_blendSamples; }
+    public const Vector<AnimationGraphLayerBinary> layers()const{ return this.m_layers; }
+    public const Vector<AnimationGraphStateBinary> states()const{ return this.m_states; }
+    public const Vector<AnimationGraphTransitionBinary> transitions()const{ return this.m_transitions; }
+    public const Vector<AnimationGraphConditionBinary> conditions()const{ return this.m_conditions; }
+
+    public u32 findParameterIndex(const Name paramName)const{
+        const NameHash hash = paramName.hash();
+        for(usize i = 0u; i < this.m_parameters.size(); ++i){
+            if(this.m_parameters[i].nameHash == hash)
+                return cast<u32>(i);
+        }
+        return s_AnimationInvalidIndex;
+    }
+
+    public u32 findLayerIndex(const Name layerName)const{
+        const NameHash hash = layerName.hash();
+        for(usize i = 0u; i < this.m_layers.size(); ++i){
+            if(this.m_layers[i].nameHash == hash)
+                return cast<u32>(i);
+        }
+        return s_AnimationInvalidIndex;
+    }
+
+    public u32 findStateIndex(const u32 layerIndex, const Name stateName)const{
+        if(cast<usize>(layerIndex) >= this.m_layers.size())
+            return s_AnimationInvalidIndex;
+        const AnimationGraphLayerBinary layer = this.m_layers[cast<usize>(layerIndex)];
+        const NameHash hash = stateName.hash();
+        for(u32 i = 0u; i < layer.stateCount; ++i){
+            if(this.m_states[cast<usize>(layer.stateOffset + i)].nameHash == hash)
+                return i;
+        }
+        return s_AnimationInvalidIndex;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

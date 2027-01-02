@@ -5,7 +5,9 @@
 #include <utilities/nwb_mesh/heightfield_import.adhd>
 #include <utilities/nwb_mesh/mesh_build.adhd>
 #include <utilities/nwb_mesh/scene.adhd>
+#include <utilities/nwb_mesh/asset_writer.adhd>
 #include <utilities/nwb_mesh/source/fbx.adhd>
+#include <utilities/nwb_mesh/source/gltf_animation.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -40,7 +42,7 @@ i32 ConvertFbxCollisionMesh(const ToolCli app, const ImportOptions options, cons
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<MeshBuildResult> BuildSurfaceMesh(const SourceMesh source, const ImportOptions options, const NormalMode mode, const Vec4 color){
+Expected<MeshBuildResult> BuildSurfaceMesh(const SourceMesh source, const Span<GltfSourceMorphTarget> gltfMorphs, const ImportOptions options, const NormalMode mode, const Vec4 color){
     MeshBuildResult result;
     ReserveSourceMeshStreamsCapacity(source.indices.size(), false, result.mesh);
     SourceMeshBuildContext context(result.mesh);
@@ -65,6 +67,12 @@ Expected<MeshBuildResult> BuildSurfaceMesh(const SourceMesh source, const Import
         }
     }
 
+    const b8 trackMorphs = !gltfMorphs.empty();
+    MeshLogicalVertexStreamTracker tracker;
+    if(trackMorphs){
+        tracker.positionStreamsByVertex.resize(source.vertices.size());
+        tracker.normalStreamsByVertex.resize(source.vertices.size());
+    }
     for(usize i = 0u; i < source.indices.size(); i += 3u){
         const TriangleCornerIndices indices(source.indices[i], source.indices[i + first], source.indices[i + second]);
         Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> corners;
@@ -76,15 +84,62 @@ Expected<MeshBuildResult> BuildSurfaceMesh(const SourceMesh source, const Import
             corners[k].color = color;
             corners[k].uv0 = Vec2(0.0f, 0.0f);
         }
-        if(!AppendSourceTriangle(mode, false, epsilon, normals, corners, context))
+        if(!AppendSourceTriangle(mode, false, epsilon, normals, corners, trackMorphs, indices, tracker, context))
             return MakeUnexpected(Failure());
+    }
+    if(trackMorphs){
+        result.mesh.morphTargets.reserve(gltfMorphs.size());
+        for(const GltfSourceMorphTarget srcTarget : gltfMorphs){
+            SourceMeshMorphTarget dstTarget;
+            dstTarget.name = srcTarget.name;
+            for(const GltfSourceMorphDelta d : srcTarget.positionDeltas){
+                const usize vIdx = cast<usize>(d.vertexIndex);
+                if(vIdx >= tracker.positionStreamsByVertex.size()){
+                    error("Failed to build surface mesh: morph position delta vertex index {} out of range", vIdx);
+                    return MakeUnexpected(Failure());
+                }
+                const VectorSingle scaledDelta = VectorSingle(d.delta, 0.0f) * scale;
+                if(!IsFinite(scaledDelta.xyz)){
+                    error("Failed to build surface mesh: non-finite morph position delta for target '{}'", srcTarget.name);
+                    return MakeUnexpected(Failure());
+                }
+                for(const u32 streamIdx : tracker.positionStreamsByVertex[vIdx]){
+                    SourceMeshMorphDelta mapped;
+                    mapped.streamIndex = streamIdx;
+                    mapped.delta = Vec3(scaledDelta);
+                    dstTarget.positionDeltas.push_back(mapped);
+                }
+            }
+            for(const GltfSourceMorphDelta d : srcTarget.normalDeltas){
+                const usize vIdx = cast<usize>(d.vertexIndex);
+                if(vIdx >= tracker.normalStreamsByVertex.size()){
+                    error("Failed to build surface mesh: morph normal delta vertex index {} out of range", vIdx);
+                    return MakeUnexpected(Failure());
+                }
+                const VectorSingle normDelta(d.delta, 0.0f);
+                if(!IsFinite(normDelta.xyz)){
+                    error("Failed to build surface mesh: non-finite morph normal delta for target '{}'", srcTarget.name);
+                    return MakeUnexpected(Failure());
+                }
+                for(const u32 streamIdx : tracker.normalStreamsByVertex[vIdx]){
+                    SourceMeshMorphDelta mapped;
+                    mapped.streamIndex = streamIdx;
+                    mapped.delta = Vec3(normDelta);
+                    dstTarget.normalDeltas.push_back(mapped);
+                }
+            }
+            FinalizeMorphDeltaList(dstTarget.positionDeltas);
+            FinalizeMorphDeltaList(dstTarget.normalDeltas);
+            if(!dstTarget.positionDeltas.empty() || !dstTarget.normalDeltas.empty())
+                result.mesh.morphTargets.push_back(dstTarget);
+        }
     }
     if(!FinalizeMeshStreams(mode, true, epsilon, result))
         return MakeUnexpected(Failure());
     return result;
 }
 
-i32 ExportSurfaceMesh(const ToolCli app, const Path output, const OptionPresence presence, const ImportOptions options, const SourceMesh source){
+i32 ExportSurfaceMesh(const ToolCli app, const Path output, const OptionPresence presence, const ImportOptions options, const SourceMesh source, const Span<GltfSourceMorphTarget> gltfMorphs){
     if(options.separateAssets || app.count(s_NwbMeshVirtualRootOption) != 0u)
         return app.validationExit(s_NwbMeshAssetTypeOption, "A standalone mesh has no model package or virtual references.");
     NormalMode mode = NormalMode::Regenerate;
@@ -97,12 +152,77 @@ i32 ExportSurfaceMesh(const ToolCli app, const Path output, const OptionPresence
     const auto color = ParseMeshColorText(options.defaultColorText);
     if(!color.has_value())
         return app.validationExit(s_NwbMeshDefaultColorOption, "Must contain four finite numbers, for example 1,1,1,1.");
-    const auto built = BuildSurfaceMesh(source, options, mode, color.value());
+    const auto built = BuildSurfaceMesh(source, gltfMorphs, options, mode, color.value());
     if(!built.has_value())
         return app.validationExit(s_NwbMeshInputOption, "Failed to generate mesh streams. Check scale and non-degenerate triangles.");
     if(!WriteMeshAsset(output, built.value().mesh))
         return s_NwbMeshExitFailure;
-    [essential] info("Wrote {} (mesh, positions: {}, triangles: {}, normals: {}, default UVs and colors)", PathToGenericString(output), built.value().mesh.positions.size(), built.value().mesh.indices.size() / 3u, NormalModeText(mode));
+    [essential] info("Wrote {} (mesh, positions: {}, triangles: {}, normals: {}, morph_targets: {})", PathToGenericString(output), built.value().mesh.positions.size(), built.value().mesh.indices.size() / 3u, NormalModeText(mode), built.value().mesh.morphTargets.size());
+    return s_NwbMeshExitSuccess;
+}
+
+i32 ConvertGltfAnimations(const ToolCli app, const Path input, const Path output, const ImportOptions options){
+    ReadOnlyFileMapping file;
+    if(!file.open(input) || file.bytes().empty())
+        return app.validationExit(s_NwbMeshInputOption, "Cannot read glTF/GLB input file.");
+    if(options.animation.listAnimations){
+        const auto listed = ListGltfAnimations(input, file.bytes());
+        if(!listed.has_value())
+            return app.validationExit(s_NwbMeshInputOption, "Failed to read glTF/GLB animations.");
+        if(listed.value().empty()){
+            [essential] info("No animations found.");
+            return s_NwbMeshExitSuccess;
+        }
+        for(const GltfAnimationSummary s : listed.value())
+            [essential] info("[{}] {} ({:.3f}s)", s.index, s.name, s.duration);
+        return s_NwbMeshExitSuccess;
+    }
+    const auto extracted = ExtractGltfAnimations(input, file.bytes(), options.animation.clipSelector, options.scale);
+    if(!extracted.has_value() || extracted.value().empty())
+        return app.validationExit(s_NwbMeshInputOption, "No matching animations found in glTF/GLB.");
+    Vector<SourceAnimationClip> clips;
+    clips.reserve(extracted.value().size());
+    for(const GltfExtractedAnimation src : extracted.value()){
+        SourceAnimationClip dst;
+        dst.name = src.name;
+        dst.duration = src.duration;
+        if(options.animation.hasLoopOverride)
+            dst.looping = options.animation.loop;
+        else
+            dst.looping = true;
+        dst.additive = options.animation.additive;
+        dst.rootMotionJoint = options.animation.rootMotionJoint;
+        dst.rootMotionMode = options.animation.rootMotionMode;
+        for(const GltfAnimJointTrack jt : src.jointTracks){
+            SourceAnimationJointTrack outJt;
+            outJt.jointName = jt.jointName;
+            outJt.translation.interpolation = jt.translation.interpolation;
+            outJt.translation.times = jt.translation.times;
+            for(const f32x3u v : jt.translation.values)
+                outJt.translation.values.push_back(Vec3(v.x, v.y, v.z));
+            outJt.rotation.interpolation = jt.rotation.interpolation;
+            outJt.rotation.times = jt.rotation.times;
+            for(const f32x4u q : jt.rotation.values)
+                outJt.rotation.values.push_back(Vec4(q.x, q.y, q.z, q.w));
+            outJt.scale.interpolation = jt.scale.interpolation;
+            outJt.scale.times = jt.scale.times;
+            for(const f32x3u v : jt.scale.values)
+                outJt.scale.values.push_back(Vec3(v.x, v.y, v.z));
+            dst.jointTracks.push_back(outJt);
+        }
+        for(const GltfAnimMorphTrack mt : src.morphTracks){
+            SourceAnimationMorphTrack outMt;
+            outMt.targetName = mt.targetName;
+            outMt.weights.interpolation = mt.weights.interpolation;
+            outMt.weights.times = mt.weights.times;
+            outMt.weights.values = mt.weights.values;
+            dst.morphTracks.push_back(outMt);
+        }
+        clips.push_back(dst);
+    }
+    if(!WriteAnimationClipsOutput(output, Span<SourceAnimationClip>(clips)))
+        return s_NwbMeshExitFailure;
+    [essential] info("Wrote {} animation clip(s) from {}", clips.size(), PathToGenericString(input));
     return s_NwbMeshExitSuccess;
 }
 
@@ -142,16 +262,32 @@ i32 ConvertGeometry(const ToolCli app, const Path input, const Path output, cons
         [essential] info("Wrote {} (physics_soft_body, vertices: {}, tetrahedra: {})", PathToGenericString(output), mesh.value().vertices.size(), mesh.value().indices.size() / 4u);
         return s_NwbMeshExitSuccess;
     }
+    const b8 animationOnly = options.animation.listAnimations || (presence.assetType && EqualsAsciiIgnoreCase(options.assetType, s_AnimationAssetTypeText));
+    if(animationOnly){
+        if(format != MeshFormat::Gltf)
+            return app.validationExit(s_NwbMeshAssetTypeOption, "Animation export requires FBX or glTF/GLB input.");
+        return ConvertGltfAnimations(app, input, output, options);
+    }
     if(presence.assetType && !render && !EqualsAsciiIgnoreCase(options.assetType, s_CollisionMeshAssetTypeText))
-        return app.validationExit(s_NwbMeshAssetTypeOption, "Surface sources produce collision_mesh or mesh assets.");
+        return app.validationExit(s_NwbMeshAssetTypeOption, "Surface sources produce collision_mesh, mesh, or animation assets.");
     StringView name = options.meshSelector;
     if(EqualsAsciiIgnoreCase(name, s_DefaultMeshSelectorText))
         name = "";
+    if(render && format == MeshFormat::Gltf){
+        ReadOnlyFileMapping file;
+        if(!file.open(input) || file.bytes().empty())
+            return app.validationExit(s_NwbMeshInputOption, "Cannot read glTF/GLB input file.");
+        SourceMesh gltfMesh;
+        Vector<GltfSourceMorphTarget> gltfMorphs;
+        if(!LoadGltfMeshWithMorphs(input, file.bytes(), name, gltfMesh, gltfMorphs) || !ValidateTriangleSource(gltfMesh))
+            return app.validationExit(s_NwbMeshInputOption, "Cannot read triangle mesh. Check the selection, topology and referenced files.");
+        return ExportSurfaceMesh(app, output, presence, options, gltfMesh, Span<GltfSourceMorphTarget>(gltfMorphs));
+    }
     const auto mesh = ImportTriangleMesh(input, name);
     if(!mesh.has_value())
         return app.validationExit(s_NwbMeshInputOption, "Cannot read triangle mesh. Check the selection, topology and referenced files.");
     if(render)
-        return ExportSurfaceMesh(app, output, presence, options, mesh.value());
+        return ExportSurfaceMesh(app, output, presence, options, mesh.value(), Span<GltfSourceMorphTarget>());
     return ExportCollisionMesh(app, output, options, mesh.value());
 }
 

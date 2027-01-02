@@ -5,12 +5,30 @@
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>
 #include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_model/components.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
 #include <impl/ecs_mesh/skinning/runtime_cache_validation.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+EntityID ResolveEntityMorphWeightOwner(const World world, const EntityID entity, const EntityID skeletonEntity){
+    if(entity.valid() && world.hasComponent<MorphTargetWeightComponent>(entity))
+        return entity;
+    if(skeletonEntity != entity && skeletonEntity.valid() && world.hasComponent<MorphTargetWeightComponent>(skeletonEntity))
+        return skeletonEntity;
+    if(entity.valid() && world.hasComponent<ModelObjectComponent>(entity)){
+        const ModelObjectComponent obj = world.getComponent<ModelObjectComponent>(entity);
+        if(obj.owner.valid() && world.hasComponent<MorphTargetWeightComponent>(obj.owner))
+            return obj.owner;
+    }
+    return s_InvalidEntityId;
+}
+
+b8 EntityHasMorphOnlyDeformationTarget(const World world, const EntityID entity){
+    return !world.hasComponent<SkinnedMeshBindingComponent>(entity) && world.hasComponent<MeshComponent>(entity) && ResolveEntityMorphWeightOwner(world, entity, entity).valid();
+}
 
 class MeshSkinningSource : MoveOnly{
     public UniquePtr<Mesh> meshAsset;
@@ -87,6 +105,14 @@ class MeshSkinningRuntimeCache : NoCopy{
         return Optional<const MeshSkinningRuntimeInstance>();
     }
 
+    public Optional<const MeshSkinningRuntimeInstance> findInstanceByEntity(const EntityID entity)const{
+        if(this.m_instances.contains(entity)){
+            const MeshSkinningRuntimeInstance instance = this.m_instances.at(entity);
+            return Optional<const MeshSkinningRuntimeInstance>(instance);
+        }
+        return Optional<const MeshSkinningRuntimeInstance>();
+    }
+
     public mut SkinningInstanceMap instances(){ return this.m_instances; }
     public const SkinningInstanceMap instances()const{ return this.m_instances; }
 
@@ -108,7 +134,9 @@ class MeshSkinningRuntimeCache : NoCopy{
     }
 
     private b8 ensureRuntimeMesh(const EntityID entity, mut SkinnedMeshBindingComponent component);
+    private b8 ensureMorphOnlyRuntimeMesh(const EntityID entity, const AssetRef<Mesh> meshRef);
     private b8 ensureSourceLoaded(const AssetRef<Skin> ref);
+    private b8 ensureMeshOnlySourceLoaded(const AssetRef<Mesh> ref);
     private b8 uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeInstance instance);
     private MeshSkinningRuntimeInstance emptyInstance()const{ return MeshSkinningRuntimeInstance(); }
 

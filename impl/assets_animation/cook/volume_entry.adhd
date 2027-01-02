@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/cook/clip.adhd>
+#include <impl/assets_animation/cook/mask.adhd>
+#include <impl/assets_animation/cook/graph.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<AnimationClip> CookAnimationClipVolumeEntry(const AnimationClipCookEntry entry){
+    return BuildAnimationClipAsset(entry);
+}
+
+Expected<AnimationMask> CookAnimationMaskVolumeEntry(const AnimationMaskCookEntry entry){
+    return BuildAnimationMaskAsset(entry);
+}
+
+Expected<AnimationGraph> CookAnimationGraphVolumeEntry(const AnimationGraphCookEntry entry){
+    return BuildAnimationGraphAsset(entry);
+}
+
+b8 ExtractAnimationGraphDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
+    const Expected<AnimationGraphCookEntry> entry = ReadCookDependencyEntry<AnimationGraphCookEntry>(context, s_AnimationGraphDiagnosticPrefix, ParseAnimationGraphCookMetadata);
+    if(!entry.has_value())
+        return false;
+    for(const AnimationGraphClipEntryBinary clip : entry.value().clips){
+        if(!collector.addAssetDependency(Name(clip.clipPathHash), AnimationClip::AssetTypeName()))
+            return false;
+    }
+    for(const AnimationGraphLayerBinary layer : entry.value().layers){
+        const Name maskPath(layer.maskPathHash);
+        if(maskPath != s_NameNone && !collector.addAssetDependency(maskPath, AnimationMask::AssetTypeName()))
+            return false;
+    }
+    return true;
+}
+
+b8 RegisterAnimationCookDependencies(mut CookDependencyRegistry registry){
+    return registry.registerType(AnimationGraph::AssetTypeName(), ExtractAnimationGraphDependencies);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+registration CookEntry(AnimationClipCookEntry, AnimationClip, AnimationClipAssetCodec, s_AnimationClipDiagnosticPrefix, true, "animation", true, ParseAnimationClipCookMetadata, CookAnimationClipVolumeEntry);
+registration CookEntry(AnimationMaskCookEntry, AnimationMask, AnimationMaskAssetCodec, s_AnimationMaskDiagnosticPrefix, true, "animation_mask", true, ParseAnimationMaskCookMetadata, CookAnimationMaskVolumeEntry);
+registration CookEntry(AnimationGraphCookEntry, AnimationGraph, AnimationGraphAssetCodec, s_AnimationGraphDiagnosticPrefix, true, "animation_graph", true, ParseAnimationGraphCookMetadata, CookAnimationGraphVolumeEntry);
+registration CookDependency(RegisterAnimationCookDependencies);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

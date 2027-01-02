@@ -15,6 +15,8 @@ const usize s_MeshletDescElementBytes = size_of<MeshletDesc>();
 const usize s_MeshletBoundsElementBytes = size_of<MeshletBounds>();
 const usize s_MeshletLocalVertexRefElementBytes = size_of<MeshletLocalVertexRef>();
 const usize s_MeshSolidTriangleWordElementBytes = size_of<u32>();
+const usize s_MeshMorphTargetElementBytes = size_of<MeshMorphTarget>();
+const usize s_MeshMorphDeltaElementBytes = size_of<MeshMorphDelta>();
 
 const usize s_MeshBinaryHeaderBytes = size_of<MeshBinaryHeader>();
 
@@ -25,7 +27,8 @@ static_assert(s_MeshletDescElementBytes == 48u);
 static_assert(s_MeshletBoundsElementBytes == 20u);
 static_assert(s_MeshletLocalVertexRefElementBytes == 4u);
 static_assert(s_MeshSolidTriangleWordElementBytes == 4u);
-static_assert(s_MeshBinaryHeaderBytes == 92u);
+static_assert(s_MeshMorphDeltaElementBytes == 16u);
+static_assert(s_MeshBinaryHeaderBytes == 116u);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -210,6 +213,75 @@ b8 HasIncompleteMeshGeometryPayload(
     ;
 }
 
+b8 ValidateMeshMorphDeltaRange(const Span<MeshMorphDelta> deltas, const u32 offset, const u32 count, const usize streamSize, const StringView contextText, const StringView meshPathText, const StringView labelText){
+    if(cast<usize>(offset) > deltas.size() || cast<usize>(count) > deltas.size() - cast<usize>(offset)){
+        LogMeshPayloadValidation(contextText, meshPathText, labelText);
+        return false;
+    }
+    const usize endOffset = cast<usize>(offset) + cast<usize>(count);
+    for(usize i = cast<usize>(offset); i < endOffset; ++i){
+        const MeshMorphDelta entry = deltas[i];
+        if(cast<usize>(entry.streamIndex) >= streamSize || !IsFinite(VectorSingle(entry.delta.x, entry.delta.y, entry.delta.z, 0.0f))){
+            LogMeshPayloadValidation(contextText, meshPathText, labelText);
+            return false;
+        }
+        if(i > cast<usize>(offset) && entry.streamIndex <= deltas[i - 1u].streamIndex){
+            LogMeshPayloadValidation(contextText, meshPathText, labelText);
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 ValidateMeshMorphTargets(
+    const Span<MeshMorphTarget> morphTargets,
+    const Span<MeshMorphDelta> morphPositionDeltas,
+    const Span<MeshMorphDelta> morphNormalDeltas,
+    const usize positionCount,
+    const usize normalCount,
+    const StringView contextText,
+    const StringView meshPathText
+){
+    if(morphTargets.empty()){
+        if(morphPositionDeltas.empty() && morphNormalDeltas.empty())
+            return true;
+        LogMeshPayloadValidation(contextText, meshPathText, "has morph deltas without morph targets");
+        return false;
+    }
+    if(!MeshStreamSizeFitsU32(morphTargets.size()) || !MeshStreamSizeFitsU32(morphPositionDeltas.size()) || !MeshStreamSizeFitsU32(morphNormalDeltas.size())){
+        LogMeshPayloadValidation(contextText, meshPathText, s_StreamCountLimitReasonText);
+        return false;
+    }
+
+    HashSet<NameHash> seenNames;
+    seenNames.reserve(morphTargets.size());
+    usize expectedPosOffset = 0u;
+    usize expectedNormOffset = 0u;
+    for(usize targetIndex = 0u; targetIndex < morphTargets.size(); ++targetIndex){
+        const MeshMorphTarget target = morphTargets[targetIndex];
+        const Name targetName(target.nameHash);
+        if(targetName == s_NameNone || !seenNames.insert(target.nameHash).second){
+            LogMeshPayloadValidation(contextText, meshPathText, "has empty or duplicate morph target name");
+            return false;
+        }
+        if(cast<usize>(target.positionDeltaOffset) != expectedPosOffset || cast<usize>(target.normalDeltaOffset) != expectedNormOffset){
+            LogMeshPayloadValidation(contextText, meshPathText, "has non-contiguous morph target delta offsets");
+            return false;
+        }
+        if(!ValidateMeshMorphDeltaRange(morphPositionDeltas, target.positionDeltaOffset, target.positionDeltaCount, positionCount, contextText, meshPathText, "has invalid morph position delta"))
+            return false;
+        if(!ValidateMeshMorphDeltaRange(morphNormalDeltas, target.normalDeltaOffset, target.normalDeltaCount, normalCount, contextText, meshPathText, "has invalid morph normal delta"))
+            return false;
+        expectedPosOffset += cast<usize>(target.positionDeltaCount);
+        expectedNormOffset += cast<usize>(target.normalDeltaCount);
+    }
+    if(expectedPosOffset != morphPositionDeltas.size() || expectedNormOffset != morphNormalDeltas.size()){
+        LogMeshPayloadValidation(contextText, meshPathText, "morph delta streams contain trailing data");
+        return false;
+    }
+    return true;
+}
+
 b8 ValidateMeshAssetPayload(
     const Name virtualPath,
     const Span<f32x3u> positions,
@@ -223,7 +295,10 @@ b8 ValidateMeshAssetPayload(
     const Span<u8> attributeRefDeltas,
     const Span<MeshletLocalVertexRef> localVertexRefs,
     const Span<u8> meshletPrimitiveIndices,
-    const Span<u32> solidTriangleWords
+    const Span<u32> solidTriangleWords,
+    const Span<MeshMorphTarget> morphTargets,
+    const Span<MeshMorphDelta> morphPositionDeltas,
+    const Span<MeshMorphDelta> morphNormalDeltas
 ){
     const StringView meshPathText = ResolveMeshVirtualPathText(virtualPath);
 
@@ -236,7 +311,10 @@ b8 ValidateMeshAssetPayload(
         return false;
     }
 
-    return ValidateSharedMeshPayload(positions, normals, tangents, uv0, colors, positionRefDeltas, attributeRefDeltas, localVertexRefs, meshlets, meshletBounds, meshletPrimitiveIndices, s_MeshValidatePayloadContextText, meshPathText);
+    return
+        ValidateSharedMeshPayload(positions, normals, tangents, uv0, colors, positionRefDeltas, attributeRefDeltas, localVertexRefs, meshlets, meshletBounds, meshletPrimitiveIndices, s_MeshValidatePayloadContextText, meshPathText)
+        && ValidateMeshMorphTargets(morphTargets, morphPositionDeltas, morphNormalDeltas, positions.size(), normals.size(), s_MeshValidatePayloadContextText, meshPathText)
+    ;
 }
 
 

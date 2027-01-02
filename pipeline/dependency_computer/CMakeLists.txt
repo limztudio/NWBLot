@@ -13,6 +13,8 @@ nwb_target_adhd_sources(nwb_dependency_computer NAMESPACE "NWB::Pipeline" SOURCE
 nwb_target_link_libraries_whole_archive(nwb_dependency_computer
     nwb_assets_bunch_cook
     nwb_assets_audio_volume_entry
+    nwb_assets_animation_volume_entry
+    nwb_assets_animation_components_volume_entry
     nwb_assets_font_atlas_volume_entry
     nwb_assets_material_volume_entry
     nwb_assets_mesh_volume_entries

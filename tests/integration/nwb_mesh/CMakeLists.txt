@@ -25,6 +25,13 @@ if(TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
     add_test(NAME nwb_mesh_collider_pipeline COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/collider_cli_tests.py"
         --nwb-mesh "${_nwb_mesh_exe}" --asset-builder "${_nwb_mesh_asset_builder}")
     set_tests_properties(nwb_mesh_collider_pipeline PROPERTIES TIMEOUT ${_nwb_mesh_integration_timeout_seconds})
+    if(TARGET nwb_dependency_computer)
+        nwb_tool_executable_path(nwb_dependency_computer _nwb_mesh_dep_computer)
+        add_test(NAME nwb_mesh_animation_pipeline COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/animation_cli_tests.py"
+            --nwb-mesh "${_nwb_mesh_exe}" --asset-builder "${_nwb_mesh_asset_builder}" --dependency-computer "${_nwb_mesh_dep_computer}" --repo-root "${PROJECT_SOURCE_DIR}")
+        set_tests_properties(nwb_mesh_animation_pipeline PROPERTIES TIMEOUT ${_nwb_mesh_integration_timeout_seconds})
+        unset(_nwb_mesh_dep_computer)
+    endif()
     unset(_nwb_mesh_asset_builder)
 endif()
 unset(_nwb_mesh_exe)

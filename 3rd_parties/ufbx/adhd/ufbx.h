@@ -46,11 +46,85 @@ struct Node{
     const ufbx_node* ptr = nullptr;
     [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
     [[nodiscard]] usize identity()const noexcept{ return reinterpret_cast<usize>(ptr); }
+    [[nodiscard]] u32 elementId()const noexcept{ return ptr ? ptr->element_id : 0u; }
+    [[nodiscard]] u32 typedId()const noexcept{ return ptr ? ptr->typed_id : 0u; }
     [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
     [[nodiscard]] Node parent()const noexcept{ return {ptr ? ptr->parent : nullptr}; }
     [[nodiscard]] Optional<u32> materialId(const usize index)const noexcept{ return MaterialId(ptr->materials, index); }
     [[nodiscard]] b8 visible()const noexcept{ return ptr && ptr->visible; }
     [[nodiscard]] const ufbx_matrix& geometryToWorld()const noexcept{ return ptr->geometry_to_world; }
+    [[nodiscard]] const ufbx_transform& localTransform()const noexcept{ return ptr->local_transform; }
+};
+
+struct BlendShape{
+    const ufbx_blend_shape* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] usize offsetCount()const noexcept{ return ptr ? ptr->offset_vertices.count : 0u; }
+    [[nodiscard]] u32 offsetVertex(const usize index)const noexcept{ return ptr->offset_vertices[index]; }
+    [[nodiscard]] usize positionOffsetCount()const noexcept{ return ptr ? ptr->position_offsets.count : 0u; }
+    [[nodiscard]] ufbx_vec3 positionOffset(const usize index)const noexcept{ return ptr->position_offsets[index]; }
+    [[nodiscard]] usize normalOffsetCount()const noexcept{ return ptr ? ptr->normal_offsets.count : 0u; }
+    [[nodiscard]] ufbx_vec3 normalOffset(const usize index)const noexcept{ return ptr->normal_offsets[index]; }
+};
+
+struct BlendChannel{
+    const ufbx_blend_channel* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] u32 elementId()const noexcept{ return ptr ? ptr->element_id : 0u; }
+    [[nodiscard]] u32 typedId()const noexcept{ return ptr ? ptr->typed_id : 0u; }
+    [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] f64 weight()const noexcept{ return ptr ? static_cast<f64>(ptr->weight) : 0.0; }
+    [[nodiscard]] BlendShape targetShape()const noexcept{ return {ptr ? ptr->target_shape : nullptr}; }
+};
+
+struct BlendDeformer{
+    const ufbx_blend_deformer* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] usize channelCount()const noexcept{ return ptr ? ptr->channels.count : 0u; }
+    [[nodiscard]] BlendChannel channel(const usize index)const noexcept{ return {ptr->channels[index]}; }
+};
+
+struct AnimStack{
+    const ufbx_anim_stack* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] f64 timeBegin()const noexcept{ return ptr ? ptr->time_begin : 0.0; }
+    [[nodiscard]] f64 timeEnd()const noexcept{ return ptr ? ptr->time_end : 0.0; }
+};
+
+struct BakedNode{
+    const ufbx_baked_node* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] u32 typedId()const noexcept{ return ptr ? ptr->typed_id : 0u; }
+    [[nodiscard]] u32 elementId()const noexcept{ return ptr ? ptr->element_id : 0u; }
+    [[nodiscard]] b8 constantTranslation()const noexcept{ return ptr && ptr->constant_translation; }
+    [[nodiscard]] b8 constantRotation()const noexcept{ return ptr && ptr->constant_rotation; }
+    [[nodiscard]] b8 constantScale()const noexcept{ return ptr && ptr->constant_scale; }
+    [[nodiscard]] usize translationKeyCount()const noexcept{ return ptr ? ptr->translation_keys.count : 0u; }
+    [[nodiscard]] ufbx_baked_vec3 translationKey(const usize index)const noexcept{ return ptr->translation_keys[index]; }
+    [[nodiscard]] usize rotationKeyCount()const noexcept{ return ptr ? ptr->rotation_keys.count : 0u; }
+    [[nodiscard]] ufbx_baked_quat rotationKey(const usize index)const noexcept{ return ptr->rotation_keys[index]; }
+    [[nodiscard]] usize scaleKeyCount()const noexcept{ return ptr ? ptr->scale_keys.count : 0u; }
+    [[nodiscard]] ufbx_baked_vec3 scaleKey(const usize index)const noexcept{ return ptr->scale_keys[index]; }
+};
+
+struct BakedProp{
+    const ufbx_baked_prop* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] AStringView name()const noexcept{ return ptr ? Text(ptr->name) : AStringView{}; }
+    [[nodiscard]] b8 constantValue()const noexcept{ return ptr && ptr->constant_value; }
+    [[nodiscard]] usize keyCount()const noexcept{ return ptr ? ptr->keys.count : 0u; }
+    [[nodiscard]] ufbx_baked_vec3 key(const usize index)const noexcept{ return ptr->keys[index]; }
+};
+
+struct BakedElement{
+    const ufbx_baked_element* ptr = nullptr;
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return ptr != nullptr; }
+    [[nodiscard]] u32 elementId()const noexcept{ return ptr ? ptr->element_id : 0u; }
+    [[nodiscard]] usize propCount()const noexcept{ return ptr ? ptr->props.count : 0u; }
+    [[nodiscard]] BakedProp prop(const usize index)const noexcept{ return {&ptr->props[index]}; }
 };
 
 struct Cluster{
@@ -87,6 +161,8 @@ struct Mesh{
     [[nodiscard]] usize vertexCount()const noexcept{ return ptr->num_vertices; }
     [[nodiscard]] usize skinCount()const noexcept{ return ptr->skin_deformers.count; }
     [[nodiscard]] Skin skin(const usize index)const noexcept{ return {ptr->skin_deformers[index]}; }
+    [[nodiscard]] usize blendDeformerCount()const noexcept{ return ptr ? ptr->blend_deformers.count : 0u; }
+    [[nodiscard]] BlendDeformer blendDeformer(const usize index)const noexcept{ return {ptr->blend_deformers[index]}; }
     [[nodiscard]] u32 vertexIndex(const usize corner)const noexcept{ return ptr->vertex_indices[corner]; }
     [[nodiscard]] ufbx_face face(const usize index)const noexcept{ return ptr->faces[index]; }
     [[nodiscard]] u32 triangulate(const Span<u32> indices, const ufbx_face face)const noexcept{
@@ -141,9 +217,59 @@ public:
     }
     [[nodiscard]] usize nodeCount()const noexcept{ return m_scene->nodes.count; }
     [[nodiscard]] Node node(const usize index)const noexcept{ return {m_scene->nodes[index]}; }
+    [[nodiscard]] usize animStackCount()const noexcept{ return m_scene ? m_scene->anim_stacks.count : 0u; }
+    [[nodiscard]] AnimStack animStack(const usize index)const noexcept{ return {m_scene->anim_stacks[index]}; }
+    [[nodiscard]] usize blendChannelCount()const noexcept{ return m_scene ? m_scene->blend_channels.count : 0u; }
+    [[nodiscard]] BlendChannel blendChannel(const usize index)const noexcept{ return {m_scene->blend_channels[index]}; }
+    [[nodiscard]] const ufbx_scene* rawScene()const noexcept{ return m_scene; }
 
 private:
     ufbx_scene* m_scene = nullptr;
+};
+
+class BakedAnim final{
+public:
+    BakedAnim()noexcept = default;
+    BakedAnim(const BakedAnim&) = delete;
+    BakedAnim& operator=(const BakedAnim&) = delete;
+    BakedAnim(BakedAnim&& other)noexcept : m_baked(Exchange(other.m_baked, nullptr)){}
+    BakedAnim& operator=(BakedAnim&& other)noexcept{
+        if(this != &other){
+            if(m_baked)
+                ufbx_free_baked_anim(m_baked);
+            m_baked = Exchange(other.m_baked, nullptr);
+        }
+        return *this;
+    }
+    ~BakedAnim()noexcept{
+        if(m_baked)
+            ufbx_free_baked_anim(m_baked);
+    }
+
+    [[nodiscard]] b8 bake(const Document& doc, const usize stackIndex, const ufbx_bake_opts& opts, ufbx_error& error)noexcept{
+        const ufbx_scene* const scene = doc.rawScene();
+        if(!scene || stackIndex >= scene->anim_stacks.count)
+            return false;
+        ufbx_baked_anim* result = ufbx_bake_anim(scene, scene->anim_stacks[stackIndex]->anim, &opts, &error);
+        if(!result)
+            return false;
+        if(m_baked)
+            ufbx_free_baked_anim(m_baked);
+        m_baked = result;
+        return true;
+    }
+
+    [[nodiscard]] b8 valid()const noexcept{ return m_baked != nullptr; }
+    [[nodiscard]] f64 playbackDuration()const noexcept{ return m_baked ? m_baked->playback_duration : 0.0; }
+    [[nodiscard]] f64 playbackTimeBegin()const noexcept{ return m_baked ? m_baked->playback_time_begin : 0.0; }
+    [[nodiscard]] f64 playbackTimeEnd()const noexcept{ return m_baked ? m_baked->playback_time_end : 0.0; }
+    [[nodiscard]] usize nodeCount()const noexcept{ return m_baked ? m_baked->nodes.count : 0u; }
+    [[nodiscard]] BakedNode node(const usize index)const noexcept{ return {&m_baked->nodes[index]}; }
+    [[nodiscard]] usize elementCount()const noexcept{ return m_baked ? m_baked->elements.count : 0u; }
+    [[nodiscard]] BakedElement element(const usize index)const noexcept{ return {&m_baked->elements[index]}; }
+
+private:
+    ufbx_baked_anim* m_baked = nullptr;
 };
 
 inline void FormatError(const ufbx_error& error, const Span<u8> buffer, AString<ArenaBase>& out){

@@ -7,6 +7,7 @@ function(nwb_add_python_unit test_name import_root pattern)
 endfunction()
 
 add_subdirectory(alloc)
+add_subdirectory(animation)
 add_subdirectory(audio)
 add_subdirectory(common)
 add_subdirectory(configuration)

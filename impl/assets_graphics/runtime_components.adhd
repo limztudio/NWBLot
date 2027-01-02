@@ -20,6 +20,7 @@ const StringView s_MeshComponentKindLabel = "mesh_component";
 
 const StringView s_SkinnedMeshBindingValidatePayloadContext = "SkinnedMeshBindingComponentAsset::validatePayload";
 const StringView s_SkinnedMeshBindingKindLabel = "skinned_mesh_binding_component";
+const StringView s_MorphTargetWeightValidatePayloadContext = "MorphTargetWeightComponentAsset::validatePayload";
 const StringView s_StaticCsgMeshLoadPayloadContext = "StaticCsgMeshComponentAsset::loadComponentPayload";
 const StringView s_SkinnedCsgMeshLoadPayloadContext = "SkinnedCsgMeshComponentAsset::loadComponentPayload";
 
@@ -220,6 +221,32 @@ b8 SkinnedMeshBindingComponentAsset::appendValidatedComponentPayload(mut Vector<
     return GraphicsComponentBinaryCodec().appendSkinnedMeshBinding(this.component, outBinary);
 }
 
+b8 MorphTargetWeightComponentAsset::loadBinary(const Span<u8> binary){
+    return LoadComponentAssetBinary(binary, this);
+}
+
+b8 MorphTargetWeightComponentAsset::loadComponentPayload(const Span<u8> payload){
+    const Expected<MorphTargetWeightComponent> component = GraphicsComponentBinaryCodec().deserializeMorphTargetWeights(payload);
+    if(!component.has_value())
+        return false;
+    this.component = component.value();
+    return true;
+}
+
+b8 MorphTargetWeightComponentAsset::validatePayload()const{
+    if(!this.checkVirtualPath(s_MorphTargetWeightValidatePayloadContext))
+        return false;
+    return GraphicsComponentBinaryCodec().validateMorphTargetWeights(this.component, this.virtualPath(), s_MorphTargetWeightValidatePayloadContext);
+}
+
+b8 MorphTargetWeightComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{
+    return GraphicsComponentBinaryCodec().serializeMorphTargetWeights(this.component, outPayload);
+}
+
+b8 MorphTargetWeightComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary)const{
+    return GraphicsComponentBinaryCodec().appendMorphTargetWeights(this.component, outBinary);
+}
+
 b8 StaticCsgMeshComponentAsset::loadBinary(const Span<u8> binary){
     return LoadComponentAssetBinary(binary, this);
 }
@@ -298,6 +325,7 @@ register_asset MaterialInstanceComponentAsset using TypedComponentAutoRegistrar<
 register_asset SkeletonJointPaletteComponentAsset using TypedComponentAutoRegistrar<SkeletonJointPaletteComponentAsset>;
 register_asset SkeletonPoseComponentAsset using TypedComponentAutoRegistrar<SkeletonPoseComponentAsset>;
 register_asset SkinnedMeshBindingComponentAsset using TypedComponentAutoRegistrar<SkinnedMeshBindingComponentAsset>;
+register_asset MorphTargetWeightComponentAsset using TypedComponentAutoRegistrar<MorphTargetWeightComponentAsset>;
 register_asset StaticCsgMeshComponentAsset using TypedComponentAutoRegistrar<StaticCsgMeshComponentAsset>;
 register_asset SkinnedCsgMeshComponentAsset using TypedComponentAutoRegistrar<SkinnedCsgMeshComponentAsset>;
 register_asset CsgCutterComponentAsset using TypedComponentAutoRegistrar<CsgCutterComponentAsset>;

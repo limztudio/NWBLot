@@ -43,6 +43,7 @@ b8 IsAllowedMeshAssetField(const StringView fieldName){
         || fieldName == s_MeshColorsFieldNameView
         || fieldName == s_MeshVertexRefsFieldNameView
         || fieldName == s_MeshIndicesFieldNameView
+        || fieldName == s_MeshMorphTargetsFieldNameView
     ;
 }
 

@@ -4,6 +4,8 @@
 
 extern VectorSingle QuaternionConjugate(const VectorSingle q);
 
+extern VectorSingle QuaternionDot(const VectorSingle q0, const VectorSingle q1);
+
 extern VectorDouble QuaternionDoubleConjugate(const VectorDouble q);
 
 extern VectorDouble QuaternionDoubleDot(const VectorDouble q0, const VectorDouble q1);
@@ -24,11 +26,17 @@ extern VectorDouble QuaternionDoubleMultiply(const VectorDouble lhs, const Vecto
 
 extern VectorDouble QuaternionDoubleNormalize(const VectorDouble q);
 
+extern VectorSingle QuaternionExp(const VectorSingle q);
+
+extern VectorSingle QuaternionInverse(const VectorSingle q);
+
 extern b8 QuaternionIsInfinite(const VectorSingle q);
 
 extern b8 QuaternionIsNaN(const VectorSingle q);
 
 extern VectorSingle QuaternionLengthSq(const VectorSingle q);
+
+extern VectorSingle QuaternionLn(const VectorSingle q);
 
 extern VectorSingle QuaternionMultiply(const VectorSingle lhs, const VectorSingle rhs);
 

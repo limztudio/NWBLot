@@ -1,0 +1,109 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_animation/clip_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 SerializeAnimationClipBinaryPayload(
+    const f32 duration,
+    const u32 flags,
+    const u32 rootMotionMode,
+    const Name rootMotionJoint,
+    const Span<f32> times,
+    const Span<f32x3u> vec3Values,
+    const Span<f32x4u> quatValues,
+    const Span<f32> morphValues,
+    const Span<AnimationJointTrack> jointTracks,
+    const Span<AnimationMorphTrack> morphTracks,
+    const Span<AnimationEvent> events,
+    mut Vector<u8> outBinary
+){
+    outBinary.clear();
+    if(!ValidateAnimationClipPayload(duration, flags, rootMotionMode, rootMotionJoint.hash(), times, vec3Values, quatValues, morphValues, jointTracks, morphTracks, events))
+        return false;
+
+    AnimationClipHeaderBinary header;
+    header.magic = s_AnimationClipBinaryMagic;
+    header.duration = duration;
+    header.flags = flags;
+    header.rootMotionMode = rootMotionMode;
+    header.rootMotionJointHash = rootMotionJoint.hash();
+    header.timeCount = cast<u64>(times.size());
+    header.vec3Count = cast<u64>(vec3Values.size());
+    header.quatCount = cast<u64>(quatValues.size());
+    header.morphValueCount = cast<u64>(morphValues.size());
+    header.jointTrackCount = cast<u64>(jointTracks.size());
+    header.morphTrackCount = cast<u64>(morphTracks.size());
+    header.eventCount = cast<u64>(events.size());
+
+    AppendPOD(outBinary, header);
+    if(
+        !AppendBinaryVectorPayload(outBinary, times).has_value()
+        || !AppendBinaryVectorPayload(outBinary, vec3Values).has_value()
+        || !AppendBinaryVectorPayload(outBinary, quatValues).has_value()
+        || !AppendBinaryVectorPayload(outBinary, morphValues).has_value()
+        || !AppendBinaryVectorPayload(outBinary, jointTracks).has_value()
+        || !AppendBinaryVectorPayload(outBinary, morphTracks).has_value()
+        || !AppendBinaryVectorPayload(outBinary, events).has_value()
+    ){
+        outBinary.clear();
+        return false;
+    }
+    return true;
+}
+
+b8 DeserializeAnimationClipBinaryPayload(
+    const Span<u8> binary,
+    mut f32 outDuration,
+    mut u32 outFlags,
+    mut u32 outRootMotionMode,
+    mut Name outRootMotionJoint,
+    mut Vector<f32> outTimes,
+    mut Vector<f32x3u> outVec3Values,
+    mut Vector<f32x4u> outQuatValues,
+    mut Vector<f32> outMorphValues,
+    mut Vector<AnimationJointTrack> outJointTracks,
+    mut Vector<AnimationMorphTrack> outMorphTracks,
+    mut Vector<AnimationEvent> outEvents
+){
+    usize cursor = 0u;
+    const Expected<AnimationClipHeaderBinary> headerResult = ReadPOD<AnimationClipHeaderBinary>(binary, cursor);
+    if(!headerResult.has_value()){
+        error("AnimationClip::loadBinary failed: truncated header");
+        return false;
+    }
+    const AnimationClipHeaderBinary header = headerResult.value();
+    if(header.magic != s_AnimationClipBinaryMagic){
+        error("AnimationClip::loadBinary failed: invalid magic");
+        return false;
+    }
+    if(
+        !ReadBinaryVectorPayload(binary, cast<usize>(header.timeCount), cursor, outTimes).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.vec3Count), cursor, outVec3Values).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.quatCount), cursor, outQuatValues).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.morphValueCount), cursor, outMorphValues).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.jointTrackCount), cursor, outJointTracks).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.morphTrackCount), cursor, outMorphTracks).has_value()
+        || !ReadBinaryVectorPayload(binary, cast<usize>(header.eventCount), cursor, outEvents).has_value()
+    ){
+        error("AnimationClip::loadBinary failed: truncated payload");
+        return false;
+    }
+    if(cursor != binary.size()){
+        error("AnimationClip::loadBinary failed: trailing bytes in payload");
+        return false;
+    }
+    outDuration = header.duration;
+    outFlags = header.flags;
+    outRootMotionMode = header.rootMotionMode;
+    outRootMotionJoint = Name(header.rootMotionJointHash);
+    return ValidateAnimationClipPayload(outDuration, outFlags, outRootMotionMode, header.rootMotionJointHash, outTimes, outVec3Values, outQuatValues, outMorphValues, outJointTracks, outMorphTracks, outEvents);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

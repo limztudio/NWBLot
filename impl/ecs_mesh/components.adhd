@@ -23,6 +23,41 @@ class SkinnedMeshBindingComponent{
     public RuntimeMeshHandle runtimeMesh = s_InvalidRuntimeMeshHandle;
 }
 
+class MorphTargetWeightEntry{
+    public Name targetName = s_NameNone;
+    public f32 weight = 0.0f;
+}
+
+[component("morph_target_weights")]
+class MorphTargetWeightComponent{
+    public Vector<MorphTargetWeightEntry> weights;
+}
+
+f32 FindMorphTargetWeight(const MorphTargetWeightComponent component, const Name targetName){
+    if(targetName == s_NameNone)
+        return 0.0f;
+    for(const MorphTargetWeightEntry entry : component.weights){
+        if(entry.targetName == targetName)
+            return entry.weight;
+    }
+    return 0.0f;
+}
+
+void SetMorphTargetWeight(mut MorphTargetWeightComponent component, const Name targetName, const f32 weight){
+    if(targetName == s_NameNone)
+        return;
+    for(mut MorphTargetWeightEntry entry : component.weights){
+        if(entry.targetName == targetName){
+            entry.weight = weight;
+            return;
+        }
+    }
+    MorphTargetWeightEntry entry;
+    entry.targetName = targetName;
+    entry.weight = weight;
+    component.weights.push_back(entry);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

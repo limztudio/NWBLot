@@ -1,0 +1,84 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/nwb_mesh/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SourceMeshMorphDelta{
+    public u32 streamIndex = 0u;
+    public Vec3 delta;
+}
+
+class SourceMeshMorphTarget{
+    public String name;
+    public Vector<SourceMeshMorphDelta> positionDeltas;
+    public Vector<SourceMeshMorphDelta> normalDeltas;
+}
+
+class SourceAnimationVec3Channel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<Vec3> values;
+}
+
+class SourceAnimationQuatChannel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<Vec4> values;
+}
+
+class SourceAnimationScalarChannel{
+    public String interpolation;
+    public Vector<f32> times;
+    public Vector<f32> values;
+}
+
+class SourceAnimationJointTrack{
+    public String jointName;
+    public SourceAnimationVec3Channel translation;
+    public SourceAnimationQuatChannel rotation;
+    public SourceAnimationVec3Channel scale;
+}
+
+class SourceAnimationMorphTrack{
+    public String targetName;
+    public SourceAnimationScalarChannel weights;
+}
+
+class SourceAnimationClip{
+    public String name;
+    public f32 duration = 0.0f;
+    public b8 looping = true;
+    public b8 additive = false;
+    public String rootMotionJoint;
+    public String rootMotionMode;
+    public Vector<SourceAnimationJointTrack> jointTracks;
+    public Vector<SourceAnimationMorphTrack> morphTracks;
+}
+
+class SourceAnimationSummary{
+    public usize index = 0u;
+    public String name;
+    public f64 duration = 0.0;
+}
+
+class AnimationImportOptions{
+    public String clipSelector;
+    public f64 sampleRate = 30.0;
+    public f64 keyReductionThreshold = 0.000001;
+    public b8 includeAnimations = false;
+    public b8 listAnimations = false;
+    public b8 loop = true;
+    public b8 hasLoopOverride = false;
+    public b8 additive = false;
+    public String rootMotionJoint;
+    public String rootMotionMode;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,932 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_model/asset.adhd>
+#include <impl/assets_skeleton/asset.adhd>
+#include <impl/ecs_animation/runtime_state.adhd>
+#include <impl/ecs_mesh/components.adhd>
+#include <impl/ecs_model/components.adhd>
+#include <impl/ecs_scene/component_types.adhd>
+#include <impl/ecs_scene/hierarchy.adhd>
+#include <impl/ecs_scene/view_types.adhd>
+#include <impl/ecs_skeleton/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_AnimationSystemAssetLoadContext = "AnimationSystem";
+
+void EvaluateSingleAnimatorRuntime(
+    mut AnimatorRuntimeState rt,
+    const f32 delta,
+    const HashMap<Name, UniquePtr<AnimationGraph>> graphs,
+    const HashMap<Name, UniquePtr<AnimationClip>> clips
+){
+    if(!rt.frameActive)
+        return;
+    const EntityID entity = rt.entity;
+    rt.pendingEvents.clear();
+    rt.consumedTriggers.clear();
+    rt.hasLastRootMotion = false;
+    rt.readbackHasRootMotionDelta = false;
+    rt.frameEvaluated = false;
+
+    const b8 hasValidSkeleton = rt.frameHasValidSkeleton;
+    if(!hasValidSkeleton && rt.morphTargetNames.empty())
+        return;
+
+    const f32 effectiveDt = delta * rt.frameSpeed;
+    const b8 advance = rt.framePlaying && !rt.paused;
+    const usize morphCount = rt.morphTargetNames.size();
+    rt.scratchBasePose.resetToBindPose(rt.bindPose, morphCount);
+
+    b8 evaluatedAny = false;
+    if(rt.hasClipOverride && rt.overrideClip.valid()){
+        const auto clipIt = clips.find(rt.overrideClip.name());
+        const auto bindIt = rt.clipBindings.find(rt.overrideClip.name().hash());
+        if(clipIt != clips.end() && bindIt != rt.clipBindings.end()){
+            const AnimationClip clip = clipIt.value().deref();
+            const f32 dur = clip.duration();
+            rt.clipPrevTime = rt.clipTime;
+            const f32 clipDt = effectiveDt * rt.overrideSpeed;
+            const b8 startedAtZero = rt.clipJustStarted && rt.clipTime <= s_AnimationWeightEpsilon;
+            if(advance){
+                rt.clipTime = WrapOrClampAnimationTime(rt.clipTime + clipDt, dur, rt.overrideLooping, rt.clipWrapped);
+                rt.clipJustStarted = false;
+            }
+            else{
+                rt.clipWrapped = false;
+            }
+            SampleAnimationClipPose(clip, bindIt.value(), rt.bindPose, morphCount, rt.clipTime, rt.scratchBasePose);
+            if(hasValidSkeleton && clip.rootMotionMode() != AnimationRootMotionMode::None && advance)
+                ExtractClipRootMotionDelta(clip, bindIt.value(), rt.bindPose, rt.clipPrevTime, rt.clipTime, clipDt >= 0.0f, rt.clipWrapped, rt.scratchBasePose);
+            if(advance || startedAtZero)
+                CollectAnimationEventsInInterval(clip, rt.clipPrevTime, rt.clipTime, clipDt >= 0.0f, rt.clipWrapped, startedAtZero, entity, rt.pendingEvents);
+            if(dur > s_AnimationWeightEpsilon)
+                rt.readbackNormalizedTime = Clamp(rt.clipTime / dur, 0.0f, 1.0f);
+            else
+                rt.readbackNormalizedTime = 0.0f;
+            rt.readbackActiveStateName = rt.overrideClip.name();
+            rt.readbackTransitioning = false;
+            evaluatedAny = true;
+        }
+    }
+    else if(rt.loadedGraphPath != s_NameNone){
+        const AnimationGraph graph = graphs.at(rt.loadedGraphPath).deref();
+        const Span<AnimationGraphLayerBinary> graphLayers = graph.layers();
+        for(usize li = 0u; li < graphLayers.size() && li < rt.layers.size(); ++li){
+            const AnimationGraphLayerBinary gLayer = graphLayers[li];
+            mut AnimatorLayerRuntime layer = rt.layers[li];
+            f32 layerWeight = gLayer.weight;
+            if(layer.weightOverride >= 0.0f)
+                layerWeight = layer.weightOverride;
+            AnimationLayerBlendMode blendMode = cast<AnimationLayerBlendMode>(gLayer.blendMode);
+            if(layer.hasBlendModeOverride)
+                blendMode = layer.blendModeOverride;
+
+            const AnimationGraphStateBinary curState = graph.states()[cast<usize>(gLayer.stateOffset + layer.currentStateIndex)];
+            f32 curDur = 0.0f;
+            b8 curLooping = false;
+            ComputeAnimationNodeTiming(graph, curState.rootNodeIndex, 0u, rt, clips, curDur, curLooping);
+            layer.lastStateDuration = curDur;
+
+            f32 stateDt = effectiveDt * curState.speed;
+            const f32 prevPhase = layer.currentPhase;
+            const f64 prevTime = layer.currentTime;
+            layer.prevTime = prevTime;
+            if(advance){
+                layer.currentWrapped = false;
+                layer.currentPhaseWrapCycles = 0.0f;
+                const f64 nextTime = prevTime + cast<f64>(stateDt);
+                if(curDur > s_AnimationWeightEpsilon){
+                    const f64 dur64 = cast<f64>(curDur);
+                    if(curLooping){
+                        layer.currentTime = nextTime;
+                        f64 prevCycle = 0.0;
+                        f64 currCycle = 0.0;
+                        WrapOrClampAnimationTime64(prevTime, curDur, true, prevCycle);
+                        const f32 wrappedT = WrapOrClampAnimationTime64(nextTime, curDur, true, currCycle);
+                        layer.currentPhaseWrapCycles = cast<f32>(currCycle - prevCycle);
+                        layer.currentWrapped = currCycle != prevCycle;
+                        layer.currentPhase = Clamp(wrappedT / curDur, 0.0f, 1.0f);
+                    }
+                    else{
+                        layer.currentTime = Clamp(nextTime, 0.0, dur64);
+                        layer.currentPhase = Clamp(cast<f32>(layer.currentTime / dur64), 0.0f, 1.0f);
+                    }
+                }
+                else{
+                    layer.currentTime = nextTime;
+                    layer.currentPhase = 0.0f;
+                }
+                if(layer.transitioning){
+                    const AnimationGraphStateBinary fromStateTiming = graph.states()[cast<usize>(gLayer.stateOffset + layer.fromStateIndex)];
+                    f32 fromDur = 0.0f;
+                    b8 fromLooping = false;
+                    ComputeAnimationNodeTiming(graph, fromStateTiming.rootNodeIndex, 0u, rt, clips, fromDur, fromLooping);
+                    const f64 fromPrevTime = layer.fromTime;
+                    layer.fromPrevTime = fromPrevTime;
+                    layer.fromPrevPhase = layer.fromPhase;
+                    layer.fromWrapped = false;
+                    layer.fromPhaseWrapCycles = 0.0f;
+                    const f32 fromDt = effectiveDt * fromStateTiming.speed;
+                    const f64 fromNextTime = fromPrevTime + cast<f64>(fromDt);
+                    if(fromDur > s_AnimationWeightEpsilon){
+                        const f64 fromDur64 = cast<f64>(fromDur);
+                        if(fromLooping){
+                            layer.fromTime = fromNextTime;
+                            f64 fromPrevCycle = 0.0;
+                            f64 fromCurrCycle = 0.0;
+                            WrapOrClampAnimationTime64(fromPrevTime, fromDur, true, fromPrevCycle);
+                            const f32 fromWrappedT = WrapOrClampAnimationTime64(fromNextTime, fromDur, true, fromCurrCycle);
+                            layer.fromPhaseWrapCycles = cast<f32>(fromCurrCycle - fromPrevCycle);
+                            layer.fromWrapped = fromCurrCycle != fromPrevCycle;
+                            layer.fromPhase = Clamp(fromWrappedT / fromDur, 0.0f, 1.0f);
+                        }
+                        else{
+                            layer.fromTime = Clamp(fromNextTime, 0.0, fromDur64);
+                            layer.fromPhase = Clamp(cast<f32>(layer.fromTime / fromDur64), 0.0f, 1.0f);
+                        }
+                    }
+                    else{
+                        layer.fromTime = fromNextTime;
+                        layer.fromPhase = 0.0f;
+                    }
+                    layer.transitionElapsed += Abs(effectiveDt);
+                    if(layer.transitionElapsed >= layer.transitionDuration)
+                        layer.transitioning = false;
+                }
+            }
+            else{
+                layer.currentWrapped = false;
+                layer.currentPhaseWrapCycles = 0.0f;
+                layer.fromWrapped = false;
+                layer.fromPhaseWrapCycles = 0.0f;
+            }
+
+            if(advance && (!layer.transitioning || layer.transitionCanInterrupt)){
+                i32 bestPriority = i32.min;
+                u32 bestTransitionIdx = s_AnimationInvalidIndex;
+                Vector<u32> bestTriggers;
+                for(u32 ti = 0u; ti < gLayer.transitionCount; ++ti){
+                    const AnimationGraphTransitionBinary tr = graph.transitions()[cast<usize>(gLayer.transitionOffset + ti)];
+                    if(tr.fromStateIndex != s_AnimationAnyStateIndex && tr.fromStateIndex != layer.currentStateIndex)
+                        continue;
+                    if(tr.fromStateIndex == s_AnimationAnyStateIndex && tr.toStateIndex == layer.currentStateIndex)
+                        continue;
+                    if(tr.exitTime >= 0.0f && !layer.currentWrapped && layer.currentPhase < tr.exitTime)
+                        continue;
+                    Vector<u32> localTriggers;
+                    b8 allMet = true;
+                    for(u32 ci = 0u; ci < tr.conditionCount; ++ci){
+                        const AnimationGraphConditionBinary cond = graph.conditions()[cast<usize>(tr.conditionOffset + ci)];
+                        if(!rt.evaluateCondition(graph, cond, localTriggers)){
+                            allMet = false;
+                            break;
+                        }
+                    }
+                    if(allMet && (bestTransitionIdx == s_AnimationInvalidIndex || tr.priority > bestPriority)){
+                        bestPriority = tr.priority;
+                        bestTransitionIdx = ti;
+                        bestTriggers = localTriggers;
+                    }
+                }
+                if(bestTransitionIdx != s_AnimationInvalidIndex){
+                    const AnimationGraphTransitionBinary tr = graph.transitions()[cast<usize>(gLayer.transitionOffset + bestTransitionIdx)];
+                    for(const u32 trigIdx : bestTriggers)
+                        rt.consumedTriggers.push_back(trigIdx);
+                    layer.fromStateIndex = layer.currentStateIndex;
+                    layer.fromTime = layer.currentTime;
+                    layer.fromPrevTime = layer.prevTime;
+                    layer.fromPhase = layer.currentPhase;
+                    layer.fromPrevPhase = prevPhase;
+                    layer.fromWrapped = layer.currentWrapped;
+                    layer.fromPhaseWrapCycles = layer.currentPhaseWrapCycles;
+                    layer.currentStateIndex = tr.toStateIndex;
+                    layer.currentTime = 0.0;
+                    layer.prevTime = 0.0;
+                    layer.currentPhase = 0.0f;
+                    layer.currentWrapped = false;
+                    layer.currentPhaseWrapCycles = 0.0f;
+                    layer.currentJustStarted = true;
+                    layer.transitionElapsed = 0.0f;
+                    layer.transitionDuration = tr.duration;
+                    layer.transitionCurve = cast<AnimationTransitionCurve>(tr.curve);
+                    layer.transitionCanInterrupt = tr.canInterrupt != 0u;
+                    layer.transitioning = tr.duration > s_AnimationWeightEpsilon;
+                }
+            }
+
+            const AnimationGraphStateBinary activeState = graph.states()[cast<usize>(gLayer.stateOffset + layer.currentStateIndex)];
+            stateDt = effectiveDt * activeState.speed;
+            const b8 activeStartedAtZero = layer.currentJustStarted && Abs(cast<f32>(layer.currentTime)) <= s_AnimationWeightEpsilon;
+            f32 evalPrevPhase = prevPhase;
+            if(layer.currentJustStarted && Abs(cast<f32>(layer.currentTime)) <= s_AnimationWeightEpsilon && Abs(cast<f32>(layer.prevTime)) <= s_AnimationWeightEpsilon)
+                evalPrevPhase = 0.0f;
+            if(advance)
+                layer.currentJustStarted = false;
+            EvaluateAnimationGraphNodePose(graph, activeState.rootNodeIndex, 0u, layer.currentTime, layer.prevTime, layer.currentPhase, evalPrevPhase, stateDt >= 0.0f, layer.currentPhaseWrapCycles, activeStartedAtZero, rt, clips, rt.scratchLayerPose, rt.pendingEvents);
+
+            if(layer.transitioning && layer.transitionDuration > s_AnimationWeightEpsilon){
+                const AnimationGraphStateBinary fromState = graph.states()[cast<usize>(gLayer.stateOffset + layer.fromStateIndex)];
+                const f32 fromStateDt = effectiveDt * fromState.speed;
+                EvaluateAnimationGraphNodePose(graph, fromState.rootNodeIndex, 0u, layer.fromTime, layer.fromPrevTime, layer.fromPhase, layer.fromPrevPhase, fromStateDt >= 0.0f, layer.fromPhaseWrapCycles, false, rt, clips, rt.scratchFromPose, rt.pendingEvents);
+                const f32 alpha = EvaluateAnimationTransitionCurve(layer.transitionCurve, layer.transitionElapsed / layer.transitionDuration);
+                BlendPosesOverride(rt.scratchFromPose, rt.scratchLayerPose, alpha, Optional<const AnimationResolvedMask>(), rt.scratchTempPose);
+                rt.scratchLayerPose = rt.scratchTempPose;
+            }
+
+            Optional<const AnimationResolvedMask> maskOpt;
+            if(layer.hasResolvedMask)
+                maskOpt = Optional<const AnimationResolvedMask>(layer.resolvedMask);
+
+            if(blendMode == AnimationLayerBlendMode::Additive){
+                BlendPosesAdditive(rt.scratchBasePose, rt.scratchLayerPose, rt.bindPose, layerWeight, maskOpt, rt.scratchTempPose);
+                rt.scratchBasePose = rt.scratchTempPose;
+            }
+            else{
+                BlendPosesOverride(rt.scratchBasePose, rt.scratchLayerPose, layerWeight, maskOpt, rt.scratchTempPose);
+                rt.scratchBasePose = rt.scratchTempPose;
+            }
+
+            if(li == 0u){
+                rt.readbackNormalizedTime = layer.currentPhase;
+                rt.readbackActiveStateName = Name(activeState.nameHash);
+                rt.readbackTransitioning = layer.transitioning;
+            }
+        }
+        evaluatedAny = !graphLayers.empty();
+    }
+    else if(rt.loadedClipPath != s_NameNone){
+        const auto clipIt = clips.find(rt.loadedClipPath);
+        const auto bindIt = rt.clipBindings.find(rt.loadedClipPath.hash());
+        if(clipIt != clips.end() && bindIt != rt.clipBindings.end()){
+            const AnimationClip clip = clipIt.value().deref();
+            const f32 dur = clip.duration();
+            rt.clipPrevTime = rt.clipTime;
+            const b8 startedAtZero = rt.clipJustStarted && rt.clipTime <= s_AnimationWeightEpsilon;
+            if(advance){
+                rt.clipTime = WrapOrClampAnimationTime(rt.clipTime + effectiveDt, dur, clip.looping(), rt.clipWrapped);
+                rt.clipJustStarted = false;
+            }
+            else{
+                rt.clipWrapped = false;
+            }
+            SampleAnimationClipPose(clip, bindIt.value(), rt.bindPose, morphCount, rt.clipTime, rt.scratchBasePose);
+            if(hasValidSkeleton && clip.rootMotionMode() != AnimationRootMotionMode::None && advance)
+                ExtractClipRootMotionDelta(clip, bindIt.value(), rt.bindPose, rt.clipPrevTime, rt.clipTime, effectiveDt >= 0.0f, rt.clipWrapped, rt.scratchBasePose);
+            if(advance || startedAtZero)
+                CollectAnimationEventsInInterval(clip, rt.clipPrevTime, rt.clipTime, effectiveDt >= 0.0f, rt.clipWrapped, startedAtZero, entity, rt.pendingEvents);
+            if(dur > s_AnimationWeightEpsilon)
+                rt.readbackNormalizedTime = Clamp(rt.clipTime / dur, 0.0f, 1.0f);
+            else
+                rt.readbackNormalizedTime = 0.0f;
+            rt.readbackActiveStateName = rt.loadedClipPath;
+            rt.readbackTransitioning = false;
+            evaluatedAny = true;
+        }
+    }
+
+    if(!evaluatedAny)
+        return;
+
+    rt.frameEvaluated = true;
+
+    if(rt.scratchBasePose.hasRootMotion){
+        rt.pendingRootMotion.translation = rt.scratchBasePose.rootMotionTranslation;
+        rt.pendingRootMotion.rotation = rt.scratchBasePose.rootMotionRotation;
+        rt.hasPendingRootMotion = true;
+        rt.hasLastRootMotion = true;
+        rt.readbackHasRootMotionDelta = true;
+    }
+}
+
+[system("animation")]
+class AnimationSystem{
+    private mut World m_world;
+    private mut AssetManager m_assetManager;
+    private HashMap<Name, UniquePtr<AnimationGraph>> m_graphs;
+    private HashMap<Name, UniquePtr<AnimationClip>> m_clips;
+    private HashMap<Name, UniquePtr<AnimationMask>> m_masks;
+    private Vector<AnimatorRuntimeState> m_runtimes;
+    private HashMap<EntityID, usize> m_runtimeIndexByEntity;
+    private Vector<usize> m_activeRuntimeIndices;
+    private Vector<AnimationEventMessage> m_eventQueue;
+    private SceneEntityNameIndex m_sceneNameIndex;
+    private b8 m_sceneNameIndexBuilt = false;
+
+    public AnimationSystem(mut World world, mut AssetManager assetManager){
+        this.m_world = world;
+        this.m_assetManager = assetManager;
+        this.writeAccess<AnimatorComponent>();
+        this.writeAccess<SkeletonPoseComponent>();
+        this.writeAccess<MorphTargetWeightComponent>();
+        this.writeAccess<TransformComponent>();
+        this.readAccess<ModelObjectComponent>();
+        this.readAccess<ModelSkeletonComponent>();
+        this.readAccess<SceneEntityNameComponent>();
+        this.readAccess<StaticEntityComponent>();
+    }
+
+    private Optional<usize> findRuntimeIndex(const EntityID entity)const{
+        const auto found = this.m_runtimeIndexByEntity.find(entity);
+        if(found == this.m_runtimeIndexByEntity.end())
+            return Optional<usize>();
+        return Optional<usize>(found.value());
+    }
+
+    private b8 ensureRuntimeExists(const EntityID entity){
+        if(this.m_runtimeIndexByEntity.contains(entity))
+            return true;
+        if(!this.m_world.hasComponent<AnimatorComponent>(entity))
+            return false;
+        const usize idx = this.m_runtimes.size();
+        AnimatorRuntimeState rt = AnimatorRuntimeState();
+        rt.entity = entity;
+        this.m_runtimes.push_back(rt);
+        this.m_runtimeIndexByEntity.emplace(entity, idx);
+        return true;
+    }
+
+    public void setFloat(const EntityID entity, const Name paramName, const f32 value){
+        if(!this.ensureRuntimeExists(entity))
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[this.m_runtimeIndexByEntity.at(entity)];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            rt.floatParams[cast<usize>(idxIt.value())] = value;
+        else
+            rt.pendingFloats.insert_or_assign(paramName.hash(), value);
+    }
+
+    public f32 getFloat(const EntityID entity, const Name paramName)const{
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return 0.0f;
+        const AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            return rt.floatParams[cast<usize>(idxIt.value())];
+        const auto pendingIt = rt.pendingFloats.find(paramName.hash());
+        if(pendingIt != rt.pendingFloats.end())
+            return pendingIt.value();
+        return 0.0f;
+    }
+
+    public void setInt(const EntityID entity, const Name paramName, const i32 value){
+        if(!this.ensureRuntimeExists(entity))
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[this.m_runtimeIndexByEntity.at(entity)];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            rt.intParams[cast<usize>(idxIt.value())] = value;
+        else
+            rt.pendingInts.insert_or_assign(paramName.hash(), value);
+    }
+
+    public i32 getInt(const EntityID entity, const Name paramName)const{
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return 0;
+        const AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            return rt.intParams[cast<usize>(idxIt.value())];
+        const auto pendingIt = rt.pendingInts.find(paramName.hash());
+        if(pendingIt != rt.pendingInts.end())
+            return pendingIt.value();
+        return 0;
+    }
+
+    public void setBool(const EntityID entity, const Name paramName, const b8 value){
+        if(!this.ensureRuntimeExists(entity))
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[this.m_runtimeIndexByEntity.at(entity)];
+        u8 stored = 0u;
+        if(value)
+            stored = 1u;
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            rt.boolParams[cast<usize>(idxIt.value())] = stored;
+        else
+            rt.pendingBools.insert_or_assign(paramName.hash(), stored);
+    }
+
+    public b8 getBool(const EntityID entity, const Name paramName)const{
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return false;
+        const AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            return rt.boolParams[cast<usize>(idxIt.value())] != 0u;
+        const auto pendingIt = rt.pendingBools.find(paramName.hash());
+        if(pendingIt != rt.pendingBools.end())
+            return pendingIt.value() != 0u;
+        return false;
+    }
+
+    public void setTrigger(const EntityID entity, const Name paramName){
+        if(!this.ensureRuntimeExists(entity))
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[this.m_runtimeIndexByEntity.at(entity)];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            rt.triggerParams[cast<usize>(idxIt.value())] = 1u;
+        else
+            rt.pendingTriggers.insert_or_assign(paramName.hash(), 1u);
+    }
+
+    public void resetTrigger(const EntityID entity, const Name paramName){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const auto idxIt = rt.paramIndexByName.find(paramName.hash());
+        if(idxIt != rt.paramIndexByName.end())
+            rt.triggerParams[cast<usize>(idxIt.value())] = 0u;
+        else
+            rt.pendingTriggers.erase(paramName.hash());
+    }
+
+    public void playClip(const EntityID entity, const AssetRef<AnimationClip> clipRef, const f32 speed, const b8 looping){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        rt.hasClipOverride = clipRef.valid();
+        rt.overrideClip = clipRef;
+        rt.overrideSpeed = speed;
+        rt.overrideLooping = looping;
+        rt.clipTime = 0.0f;
+        rt.clipPrevTime = 0.0f;
+        rt.clipJustStarted = true;
+    }
+
+    public void crossfadeToState(const EntityID entity, const u32 layerIndex, const Name stateName, const f32 duration, const AnimationTransitionCurve curve){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        if(rt.loadedGraphPath == s_NameNone)
+            return;
+        const auto graphIt = this.m_graphs.find(rt.loadedGraphPath);
+        if(graphIt == this.m_graphs.end() || cast<usize>(layerIndex) >= rt.layers.size())
+            return;
+        const u32 targetState = graphIt.value().deref().findStateIndex(layerIndex, stateName);
+        if(targetState == s_AnimationInvalidIndex)
+            return;
+        mut AnimatorLayerRuntime layer = rt.layers[cast<usize>(layerIndex)];
+        rt.hasClipOverride = false;
+        layer.fromStateIndex = layer.currentStateIndex;
+        layer.fromTime = layer.currentTime;
+        layer.fromPrevTime = layer.prevTime;
+        layer.fromPhase = layer.currentPhase;
+        layer.fromPrevPhase = layer.currentPhase;
+        layer.fromWrapped = layer.currentWrapped;
+        layer.fromPhaseWrapCycles = layer.currentPhaseWrapCycles;
+        layer.currentStateIndex = targetState;
+        layer.currentTime = 0.0;
+        layer.prevTime = 0.0;
+        layer.currentPhase = 0.0f;
+        layer.currentWrapped = false;
+        layer.currentPhaseWrapCycles = 0.0f;
+        layer.currentJustStarted = true;
+        layer.transitionElapsed = 0.0f;
+        layer.transitionDuration = Max(0.0f, duration);
+        layer.transitionCurve = curve;
+        layer.transitionCanInterrupt = true;
+        layer.transitioning = duration > s_AnimationWeightEpsilon;
+        const AnimationGraph graphRef = graphIt.value().deref();
+        const AnimationGraphLayerBinary gLayer = graphRef.layers()[cast<usize>(layerIndex)];
+        const AnimationGraphStateBinary targetStateData = graphRef.states()[cast<usize>(gLayer.stateOffset + targetState)];
+        f32 targetDur = 0.0f;
+        b8 targetLooping = false;
+        if(ComputeAnimationNodeTiming(graphRef, targetStateData.rootNodeIndex, 0u, rt, this.m_clips, targetDur, targetLooping))
+            layer.lastStateDuration = targetDur;
+        else
+            layer.lastStateDuration = 0.0f;
+    }
+
+    public void setLayerWeight(const EntityID entity, const u32 layerIndex, const f32 weight){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(rtIdx.has_value() && cast<usize>(layerIndex) < this.m_runtimes[rtIdx.value()].layers.size())
+            this.m_runtimes[rtIdx.value()].layers[cast<usize>(layerIndex)].weightOverride = Clamp(weight, 0.0f, 1.0f);
+    }
+
+    public void setLayerBlendMode(const EntityID entity, const u32 layerIndex, const AnimationLayerBlendMode blendMode){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(rtIdx.has_value() && cast<usize>(layerIndex) < this.m_runtimes[rtIdx.value()].layers.size()){
+            mut AnimatorLayerRuntime layer = this.m_runtimes[rtIdx.value()].layers[cast<usize>(layerIndex)];
+            layer.blendModeOverride = blendMode;
+            layer.hasBlendModeOverride = true;
+        }
+    }
+
+    public void setLayerMask(const EntityID entity, const u32 layerIndex, const AssetRef<AnimationMask> maskRef){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(rtIdx.has_value() && cast<usize>(layerIndex) < this.m_runtimes[rtIdx.value()].layers.size()){
+            mut AnimatorLayerRuntime layer = this.m_runtimes[rtIdx.value()].layers[cast<usize>(layerIndex)];
+            layer.maskOverride = maskRef;
+            layer.hasMaskOverride = true;
+            layer.hasResolvedMask = false;
+        }
+    }
+
+    public void setPaused(const EntityID entity, const b8 paused){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(rtIdx.has_value())
+            this.m_runtimes[rtIdx.value()].paused = paused;
+    }
+
+    public void seekNormalizedTime(const EntityID entity, const u32 layerIndex, const f32 normalizedTime){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value())
+            return;
+        mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const f32 clamped = Clamp(normalizedTime, 0.0f, 1.0f);
+        if(cast<usize>(layerIndex) < rt.layers.size()){
+            mut AnimatorLayerRuntime layer = rt.layers[cast<usize>(layerIndex)];
+            f32 stateDur = layer.lastStateDuration;
+            if(rt.loadedGraphPath != s_NameNone){
+                const auto graphIt = this.m_graphs.find(rt.loadedGraphPath);
+                if(graphIt != this.m_graphs.end()){
+                    const AnimationGraph graphRef = graphIt.value().deref();
+                    const AnimationGraphLayerBinary gLayer = graphRef.layers()[cast<usize>(layerIndex)];
+                    const AnimationGraphStateBinary curStateData = graphRef.states()[cast<usize>(gLayer.stateOffset + layer.currentStateIndex)];
+                    f32 computedDur = 0.0f;
+                    b8 computedLooping = false;
+                    if(ComputeAnimationNodeTiming(graphRef, curStateData.rootNodeIndex, 0u, rt, this.m_clips, computedDur, computedLooping)){
+                        stateDur = computedDur;
+                        layer.lastStateDuration = computedDur;
+                    }
+                    else{
+                        stateDur = 0.0f;
+                        layer.lastStateDuration = 0.0f;
+                    }
+                }
+            }
+            layer.currentPhase = clamped;
+            if(stateDur > s_AnimationWeightEpsilon)
+                layer.currentTime = cast<f64>(clamped) * cast<f64>(stateDur);
+            else
+                layer.currentTime = 0.0;
+            layer.prevTime = layer.currentTime;
+            layer.currentWrapped = false;
+            layer.currentPhaseWrapCycles = 0.0f;
+            layer.currentJustStarted = false;
+        }
+        else if(rt.loadedClipPath != s_NameNone){
+            const auto clipIt = this.m_clips.find(rt.loadedClipPath);
+            if(clipIt != this.m_clips.end()){
+                rt.clipTime = clamped * clipIt.value().deref().duration();
+                rt.clipPrevTime = rt.clipTime;
+                rt.clipJustStarted = false;
+            }
+        }
+    }
+
+    public Optional<AnimationRootMotionDelta> consumeRootMotionDelta(const EntityID entity){
+        const Optional<usize> rtIdx = this.findRuntimeIndex(entity);
+        if(!rtIdx.has_value() || !this.m_runtimes[rtIdx.value()].hasPendingRootMotion)
+            return Optional<AnimationRootMotionDelta>();
+        mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx.value()];
+        const AnimationRootMotionDelta delta = rt.pendingRootMotion;
+        rt.hasPendingRootMotion = false;
+        rt.pendingRootMotion = AnimationRootMotionDelta();
+        return Optional<AnimationRootMotionDelta>(delta);
+    }
+
+    public void drainEvents(mut Vector<AnimationEventMessage> outEvents){
+        outEvents.swap(this.m_eventQueue);
+        this.m_eventQueue.clear();
+    }
+
+    private b8 ensureGraphLoaded(const AssetRef<AnimationGraph> ref){
+        if(!ref.valid())
+            return false;
+        if(this.m_graphs.contains(ref.name()))
+            return true;
+        auto loaded = LoadTypedAssetSync<AnimationGraph>(this.m_assetManager, ref.name(), s_AnimationSystemAssetLoadContext);
+        if(!loaded.has_value() || !loaded.value().valid())
+            return false;
+        const auto stored = this.m_graphs.try_emplace(ref.name());
+        mut UniquePtr<AnimationGraph> owned = loaded.value();
+        mut UniquePtr<AnimationGraph> slot = stored.first.value();
+        MoveInto<UniquePtr<AnimationGraph>>(slot, owned);
+        return true;
+    }
+
+    private b8 ensureClipLoaded(const Name clipPath){
+        if(clipPath == s_NameNone)
+            return false;
+        if(this.m_clips.contains(clipPath))
+            return true;
+        auto loaded = LoadTypedAssetSync<AnimationClip>(this.m_assetManager, clipPath, s_AnimationSystemAssetLoadContext);
+        if(!loaded.has_value() || !loaded.value().valid())
+            return false;
+        const auto stored = this.m_clips.try_emplace(clipPath);
+        mut UniquePtr<AnimationClip> owned = loaded.value();
+        mut UniquePtr<AnimationClip> slot = stored.first.value();
+        MoveInto<UniquePtr<AnimationClip>>(slot, owned);
+        return true;
+    }
+
+    private b8 ensureMaskLoaded(const Name maskPath){
+        if(maskPath == s_NameNone)
+            return false;
+        if(this.m_masks.contains(maskPath))
+            return true;
+        auto loaded = LoadTypedAssetSync<AnimationMask>(this.m_assetManager, maskPath, s_AnimationSystemAssetLoadContext);
+        if(!loaded.has_value() || !loaded.value().valid())
+            return false;
+        const auto stored = this.m_masks.try_emplace(maskPath);
+        mut UniquePtr<AnimationMask> owned = loaded.value();
+        mut UniquePtr<AnimationMask> slot = stored.first.value();
+        MoveInto<UniquePtr<AnimationMask>>(slot, owned);
+        return true;
+    }
+
+    private EntityID resolveTargetSkeletonEntity(const EntityID entity, const AnimatorComponent animator){
+        if(this.m_world.hasComponent<SkeletonPoseComponent>(entity))
+            return entity;
+        if(animator.targetSkeletonEntityName != s_NameNone){
+            if(!this.m_sceneNameIndexBuilt){
+                this.m_sceneNameIndex.build(this.m_world);
+                this.m_sceneNameIndexBuilt = true;
+            }
+            const EntityID named = this.m_sceneNameIndex.find(this.m_world, entity, animator.targetSkeletonEntityName);
+            if(named.valid() && this.m_world.hasComponent<SkeletonPoseComponent>(named))
+                return named;
+        }
+        EntityID foundSkeleton = s_InvalidEntityId;
+        this.m_world.view<ModelObjectComponent>().each(lambda[const entity, mut foundSkeleton](const EntityID objEntity, const ModelObjectComponent obj) -> void{
+            if(!foundSkeleton.valid() && obj.owner == entity && obj.kind == ModelObjectKind::Skeleton)
+                foundSkeleton = objEntity;
+        });
+        return foundSkeleton;
+    }
+
+    private void registerMorphTargetsFromClip(const AnimationClip clip, mut AnimatorRuntimeState rt){
+        for(const AnimationMorphTrack track : clip.morphTracks()){
+            const Name targetName(track.targetNameHash);
+            if(targetName == s_NameNone)
+                continue;
+            if(!rt.morphIndexByName.contains(track.targetNameHash)){
+                const u32 idx = cast<u32>(rt.morphTargetNames.size());
+                rt.morphTargetNames.push_back(targetName);
+                rt.morphIndexByName.emplace(track.targetNameHash, idx);
+            }
+        }
+    }
+
+    private void ensureClipBinding(const Name clipPath, mut AnimatorRuntimeState rt){
+        if(rt.clipBindings.contains(clipPath.hash()))
+            return;
+        const auto clipIt = this.m_clips.find(clipPath);
+        if(clipIt == this.m_clips.end())
+            return;
+        AnimationClipBinding binding;
+        binding.build(clipIt.value().deref(), rt.bindPose, rt.morphIndexByName);
+        rt.clipBindings.emplace(clipPath.hash(), binding);
+    }
+
+    public void prepare(mut World world)override{
+        this.m_sceneNameIndexBuilt = false;
+        this.m_activeRuntimeIndices.clear();
+
+        usize writeIdx = 0u;
+        while(writeIdx < this.m_runtimes.size()){
+            const EntityID id = this.m_runtimes[writeIdx].entity;
+            if(!world.alive(id) || !world.hasComponent<AnimatorComponent>(id)){
+                this.m_runtimeIndexByEntity.erase(id);
+                const usize lastIdx = this.m_runtimes.size() - 1u;
+                if(writeIdx != lastIdx){
+                    this.m_runtimes[writeIdx] = this.m_runtimes[lastIdx];
+                    this.m_runtimeIndexByEntity.insert_or_assign(this.m_runtimes[writeIdx].entity, writeIdx);
+                }
+                this.m_runtimes.pop_back();
+            }
+            else{
+                ++writeIdx;
+            }
+        }
+
+        auto view = world.view<AnimatorComponent>();
+        mut AnimationSystem self = this;
+        view.each(lambda[mut self, mut world](const EntityID entity, const AnimatorComponent animator) -> void{
+            usize rtIdx = 0u;
+            const auto existingIdx = self.m_runtimeIndexByEntity.find(entity);
+            if(existingIdx != self.m_runtimeIndexByEntity.end()){
+                rtIdx = existingIdx.value();
+            }
+            else{
+                rtIdx = self.m_runtimes.size();
+                AnimatorRuntimeState created = AnimatorRuntimeState();
+                created.entity = entity;
+                self.m_runtimes.push_back(created);
+                self.m_runtimeIndexByEntity.emplace(entity, rtIdx);
+            }
+            mut AnimatorRuntimeState rt = self.m_runtimes[rtIdx];
+            rt.entity = entity;
+
+            const EntityID targetSkel = self.resolveTargetSkeletonEntity(entity, animator);
+            if(targetSkel != rt.targetSkeletonEntity){
+                rt.targetSkeletonEntity = targetSkel;
+                rt.hasBindPose = false;
+                rt.clipBindings.clear();
+                for(mut AnimatorLayerRuntime layer : rt.layers)
+                    layer.hasResolvedMask = false;
+            }
+            if(!rt.hasBindPose && targetSkel.valid() && world.hasComponent<SkeletonPoseComponent>(targetSkel)){
+                const SkeletonPoseComponent pose = world.getComponent<SkeletonPoseComponent>(targetSkel);
+                b8 loadedSkeleton = false;
+                if(world.hasComponent<ModelSkeletonComponent>(targetSkel)){
+                    const ModelSkeletonComponent modelSkel = world.getComponent<ModelSkeletonComponent>(targetSkel);
+                    if(modelSkel.skeleton.valid()){
+                        auto skelAsset = LoadTypedAssetSync<Skeleton>(self.m_assetManager, modelSkel.skeleton.name(), s_AnimationSystemAssetLoadContext);
+                        if(skelAsset.has_value() && skelAsset.value().valid()){
+                            rt.hasBindPose = rt.bindPose.buildFromPose(pose, Optional<const Skeleton>(skelAsset.value().deref()));
+                            loadedSkeleton = true;
+                        }
+                    }
+                }
+                if(!loadedSkeleton){
+                    error("AnimationSystem: failed to load skeleton asset for skeleton entity {}", targetSkel.id);
+                    rt.hasBindPose = false;
+                }
+            }
+
+            b8 assetsChanged = false;
+            if(animator.graph.valid() && animator.graph.name() != rt.loadedGraphPath){
+                if(self.ensureGraphLoaded(animator.graph)){
+                    rt.loadedGraphPath = animator.graph.name();
+                    const AnimationGraph graph = self.m_graphs.at(rt.loadedGraphPath).deref();
+                    rt.initializeParametersFromGraph(graph);
+                    rt.initializeLayersFromGraph(graph);
+                    rt.clipBindings.clear();
+                    assetsChanged = true;
+                }
+            }
+            else if(!animator.graph.valid() && rt.loadedGraphPath != s_NameNone){
+                rt.loadedGraphPath = s_NameNone;
+                rt.layers.clear();
+                rt.paramIndexByName.clear();
+                assetsChanged = true;
+            }
+
+            if(animator.clip.valid() && animator.clip.name() != rt.loadedClipPath){
+                if(self.ensureClipLoaded(animator.clip.name())){
+                    rt.loadedClipPath = animator.clip.name();
+                    rt.clipTime = 0.0f;
+                    rt.clipPrevTime = 0.0f;
+                    rt.clipJustStarted = true;
+                    assetsChanged = true;
+                }
+            }
+            if(rt.hasClipOverride && rt.overrideClip.valid())
+                self.ensureClipLoaded(rt.overrideClip.name());
+
+            if(rt.loadedGraphPath != s_NameNone){
+                const AnimationGraph graph = self.m_graphs.at(rt.loadedGraphPath).deref();
+                for(const AnimationGraphClipEntryBinary clipEntry : graph.clips()){
+                    const Name clipPath(clipEntry.clipPathHash);
+                    if(self.ensureClipLoaded(clipPath))
+                        self.registerMorphTargetsFromClip(self.m_clips.at(clipPath).deref(), rt);
+                }
+                for(usize li = 0u; li < graph.layers().size() && li < rt.layers.size(); ++li){
+                    Name maskPath(graph.layers()[li].maskPathHash);
+                    if(rt.layers[li].hasMaskOverride)
+                        maskPath = rt.layers[li].maskOverride.name();
+                    if(maskPath != s_NameNone){
+                        if(self.ensureMaskLoaded(maskPath) && (rt.layers[li].cachedMaskPath != maskPath || !rt.layers[li].hasResolvedMask)){
+                            rt.layers[li].resolvedMask.buildFromMask(rt.bindPose, self.m_masks.at(maskPath).deref(), Span<Name>(rt.morphTargetNames));
+                            rt.layers[li].cachedMaskPath = maskPath;
+                            rt.layers[li].hasResolvedMask = true;
+                        }
+                    }
+                    else{
+                        rt.layers[li].hasResolvedMask = false;
+                        rt.layers[li].cachedMaskPath = s_NameNone;
+                    }
+                }
+            }
+            if(rt.loadedClipPath != s_NameNone){
+                const auto clipIt = self.m_clips.find(rt.loadedClipPath);
+                if(clipIt != self.m_clips.end())
+                    self.registerMorphTargetsFromClip(clipIt.value().deref(), rt);
+            }
+            if(rt.hasClipOverride && rt.overrideClip.valid()){
+                const auto clipIt = self.m_clips.find(rt.overrideClip.name());
+                if(clipIt != self.m_clips.end())
+                    self.registerMorphTargetsFromClip(clipIt.value().deref(), rt);
+            }
+
+            if(assetsChanged)
+                rt.clipBindings.clear();
+            if(rt.hasBindPose || !rt.morphTargetNames.empty()){
+                if(rt.loadedGraphPath != s_NameNone){
+                    const AnimationGraph graph = self.m_graphs.at(rt.loadedGraphPath).deref();
+                    for(const AnimationGraphClipEntryBinary clipEntry : graph.clips())
+                        self.ensureClipBinding(Name(clipEntry.clipPathHash), rt);
+                }
+                if(rt.loadedClipPath != s_NameNone)
+                    self.ensureClipBinding(rt.loadedClipPath, rt);
+                if(rt.hasClipOverride && rt.overrideClip.valid())
+                    self.ensureClipBinding(rt.overrideClip.name(), rt);
+            }
+
+            if(!rt.morphTargetNames.empty() && !world.hasComponent<MorphTargetWeightComponent>(entity))
+                world.addComponent<MorphTargetWeightComponent>(entity);
+
+            self.m_activeRuntimeIndices.push_back(rtIdx);
+        });
+    }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override{
+        if(this.m_activeRuntimeIndices.empty())
+            return Expected<void, CpuTaskAdmissionError>();
+
+        for(mut AnimatorRuntimeState rt : this.m_runtimes){
+            rt.frameActive = false;
+            rt.frameEvaluated = false;
+        }
+        for(const usize rtIdx : this.m_activeRuntimeIndices){
+            mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx];
+            const Optional<const AnimatorComponent> animOpt = world.borrowComponent<AnimatorComponent>(rt.entity);
+            if(!animOpt.has_value())
+                continue;
+            const AnimatorComponent animator = animOpt.value();
+            rt.frameActive = true;
+            rt.frameSpeed = animator.speed;
+            rt.framePlaying = animator.playing;
+            rt.frameHasValidSkeleton = rt.hasBindPose && rt.targetSkeletonEntity.valid() && world.hasComponent<SkeletonPoseComponent>(rt.targetSkeletonEntity);
+        }
+
+        const HashMap<Name, UniquePtr<AnimationGraph>> graphs = this.m_graphs;
+        const HashMap<Name, UniquePtr<AnimationClip>> clips = this.m_clips;
+        mut Vector<AnimatorRuntimeState> runtimes = this.m_runtimes;
+        const usize count = runtimes.size();
+        if(count <= 1u){
+            for(usize rtIdx = 0u; rtIdx < count; ++rtIdx)
+                EvaluateSingleAnimatorRuntime(runtimes[rtIdx], delta, graphs, clips);
+        }
+        else{
+            parallel_for(usize rtIdx = 0u; rtIdx < count; ++rtIdx)
+                EvaluateSingleAnimatorRuntime(runtimes[rtIdx], delta, graphs, clips);
+        }
+
+        for(const usize rtIdx : this.m_activeRuntimeIndices){
+            mut AnimatorRuntimeState rt = this.m_runtimes[rtIdx];
+            const EntityID entity = rt.entity;
+            if(rt.frameEvaluated){
+                if(rt.frameHasValidSkeleton && world.hasComponent<SkeletonPoseComponent>(rt.targetSkeletonEntity)){
+                    mut SkeletonPoseComponent outPose = world.getComponent<SkeletonPoseComponent>(rt.targetSkeletonEntity);
+                    WriteAnimationPoseToSkeletonPose(rt.scratchBasePose, rt.bindPose, outPose);
+                }
+                if(!rt.morphTargetNames.empty() && world.hasComponent<MorphTargetWeightComponent>(entity)){
+                    mut MorphTargetWeightComponent morphComp = world.getComponent<MorphTargetWeightComponent>(entity);
+                    for(usize m = 0u; m < rt.morphTargetNames.size(); ++m)
+                        SetMorphTargetWeight(morphComp, rt.morphTargetNames[m], rt.scratchBasePose.morphWeights[m]);
+                }
+            }
+            for(const AnimationEventMessage msg : rt.pendingEvents)
+                this.m_eventQueue.push_back(msg);
+            rt.pendingEvents.clear();
+
+            for(const u32 trigIdx : rt.consumedTriggers){
+                if(cast<usize>(trigIdx) < rt.triggerParams.size())
+                    rt.triggerParams[cast<usize>(trigIdx)] = 0u;
+            }
+            rt.consumedTriggers.clear();
+
+            const Optional<mut AnimatorComponent> animOpt = world.borrowComponent<AnimatorComponent>(entity);
+            if(animOpt.has_value()){
+                mut AnimatorComponent animator = animOpt.value();
+                if(animator.applyRootMotion && rt.hasLastRootMotion && !world.hasComponent<StaticEntityComponent>(entity) && world.hasComponent<TransformComponent>(entity)){
+                    mut TransformComponent xf = world.getComponent<TransformComponent>(entity);
+                    const VectorSingle curPos(xf.position);
+                    const VectorSingle curRot(xf.rotation);
+                    const VectorSingle deltaT = RotateSceneVector3(VectorSingle(rt.pendingRootMotion.translation, 0.0f), curRot);
+                    const VectorSingle newPos = curPos + deltaT;
+                    const VectorSingle newRot = QuaternionNormalize(QuaternionMultiply(curRot, VectorSingle(rt.pendingRootMotion.rotation)));
+                    xf.position = f32x4(newPos, 0.0f);
+                    xf.rotation = f32x4(newRot);
+                    rt.hasPendingRootMotion = false;
+                    rt.readbackHasRootMotionDelta = false;
+                }
+                animator.m_normalizedTime = rt.readbackNormalizedTime;
+                animator.m_activeStateName = rt.readbackActiveStateName;
+                animator.m_transitioning = rt.readbackTransitioning;
+                animator.m_hasRootMotionDelta = rt.readbackHasRootMotionDelta;
+            }
+        }
+        return Expected<void, CpuTaskAdmissionError>();
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

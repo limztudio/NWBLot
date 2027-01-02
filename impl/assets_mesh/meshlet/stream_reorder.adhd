@@ -49,6 +49,58 @@ void CopyReorderedMeshStream<T>(const Vector<T> reordered, mut Vector<T> outStre
     AssignTriviallyCopyableVector(outStream, Span<T>(reordered));
 }
 
+void RemapMorphDeltaRange(const Span<MeshMorphDelta> sourceDeltas, const u32 srcOffset, const u32 srcCount, const Span<u32> streamRemap, mut Vector<MeshMorphDelta> outDeltas, mut u32 outOffset, mut u32 outCount){
+    outOffset = cast<u32>(outDeltas.size());
+    const usize startSize = outDeltas.size();
+    const usize endOffset = cast<usize>(srcOffset) + cast<usize>(srcCount);
+    for(usize i = cast<usize>(srcOffset); i < endOffset; ++i){
+        const MeshMorphDelta src = sourceDeltas[i];
+        if(cast<usize>(src.streamIndex) >= streamRemap.size())
+            continue;
+        const u32 mapped = streamRemap[cast<usize>(src.streamIndex)];
+        if(mapped == s_MeshMissingStreamIndex)
+            continue;
+        MeshMorphDelta remapped;
+        remapped.streamIndex = mapped;
+        remapped.delta = src.delta;
+        outDeltas.push_back(remapped);
+    }
+    const usize deltaCount = outDeltas.size() - startSize;
+    for(usize i = 1u; i < deltaCount; ++i){
+        const MeshMorphDelta key = outDeltas[startSize + i];
+        usize j = i;
+        while(j > 0u && outDeltas[startSize + j - 1u].streamIndex > key.streamIndex){
+            outDeltas[startSize + j] = outDeltas[startSize + j - 1u];
+            --j;
+        }
+        outDeltas[startSize + j] = key;
+    }
+    outCount = cast<u32>(deltaCount);
+}
+
+void RemapMeshMorphTargets(const Span<u32> positionRemap, const Span<u32> normalRemap, mut Vector<MeshMorphTarget> inOutTargets, mut Vector<MeshMorphDelta> inOutPositionDeltas, mut Vector<MeshMorphDelta> inOutNormalDeltas){
+    if(inOutTargets.empty())
+        return;
+    Vector<MeshMorphDelta> remappedPos;
+    Vector<MeshMorphDelta> remappedNorm;
+    remappedPos.reserve(inOutPositionDeltas.size());
+    remappedNorm.reserve(inOutNormalDeltas.size());
+    for(mut MeshMorphTarget target : inOutTargets){
+        u32 newPosOffset = 0u;
+        u32 newPosCount = 0u;
+        RemapMorphDeltaRange(inOutPositionDeltas, target.positionDeltaOffset, target.positionDeltaCount, positionRemap, remappedPos, newPosOffset, newPosCount);
+        u32 newNormOffset = 0u;
+        u32 newNormCount = 0u;
+        RemapMorphDeltaRange(inOutNormalDeltas, target.normalDeltaOffset, target.normalDeltaCount, normalRemap, remappedNorm, newNormOffset, newNormCount);
+        target.positionDeltaOffset = newPosOffset;
+        target.positionDeltaCount = newPosCount;
+        target.normalDeltaOffset = newNormOffset;
+        target.normalDeltaCount = newNormCount;
+    }
+    AssignTriviallyCopyableVector(inOutPositionDeltas, Span<MeshMorphDelta>(remappedPos));
+    AssignTriviallyCopyableVector(inOutNormalDeltas, Span<MeshMorphDelta>(remappedNorm));
+}
+
 b8 ReorderMeshStreamsByMeshletTraversal(
     const Name virtualPath,
     const Span<UnpackedMeshletDesc> meshlets,
@@ -58,7 +110,10 @@ b8 ReorderMeshStreamsByMeshletTraversal(
     mut Vector<f32x2u> inOutUv0,
     mut Vector<f16x4u> inOutColors,
     mut Vector<MeshletPositionStreamRef> inOutPositionRefs,
-    mut Vector<MeshletAttributeStreamRef> inOutAttributeRefs
+    mut Vector<MeshletAttributeStreamRef> inOutAttributeRefs,
+    mut Vector<MeshMorphTarget> inOutMorphTargets,
+    mut Vector<MeshMorphDelta> inOutMorphPositionDeltas,
+    mut Vector<MeshMorphDelta> inOutMorphNormalDeltas
 ){
     Vector<f32x3u> reorderedPositions;
     Vector<f16x4u> reorderedNormals;
@@ -117,6 +172,7 @@ b8 ReorderMeshStreamsByMeshletTraversal(
     CopyReorderedMeshStream(reorderedTangents, inOutTangents);
     CopyReorderedMeshStream(reorderedUv0, inOutUv0);
     CopyReorderedMeshStream(reorderedColors, inOutColors);
+    RemapMeshMorphTargets(Span<u32>(positionRemap), Span<u32>(normalRemap), inOutMorphTargets, inOutMorphPositionDeltas, inOutMorphNormalDeltas);
     return true;
 }
 

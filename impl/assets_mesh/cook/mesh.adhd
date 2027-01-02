@@ -33,6 +33,9 @@ class MeshCookEntry{
     public Vector<u8> meshletAttributeRefDeltas;
     public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
     public Vector<u8> meshletPrimitiveIndices;
+    public Vector<MeshMorphTarget> morphTargets;
+    public Vector<MeshMorphDelta> morphPositionDeltas;
+    public Vector<MeshMorphDelta> morphNormalDeltas;
     public usize sourceIndexCount = 0u;
     public usize sourceVertexRefCount = 0u;
 }
@@ -106,6 +109,9 @@ b8 SerializeMeshAsset(const Mesh mesh, mut Vector<u8> outBinary){
         mesh.meshletLocalVertexRefs(),
         mesh.meshletPrimitiveIndices(),
         mesh.solidTriangleWords(),
+        mesh.morphTargets(),
+        mesh.morphPositionDeltas(),
+        mesh.morphNormalDeltas(),
         outBinary
     );
 }
@@ -169,6 +175,9 @@ b8 BuildSourceMeshStreams(const Path file, const MetascriptValue value, const b8
         return false;
     entry.sourceIndexCount = streams.indices.size();
     entry.sourceVertexRefCount = streams.vertexRefs.size();
+    entry.morphTargets = streams.morphTargets;
+    entry.morphPositionDeltas = streams.morphPositionDeltas;
+    entry.morphNormalDeltas = streams.morphNormalDeltas;
     CopySourceMeshStreamsToCookStreams(streams.positions, streams.normals, streams.tangents, streams.uv0, streams.colors, streams.vertexRefs, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs);
     return BuildCookMeshlets(
         file, streams.indices, parallelEnabled, workers,
@@ -227,7 +236,20 @@ b8 CollectMeshletTriangleIndicesFromStreamRefs(const MeshCookEntry entry, mut Ve
 }
 
 Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
-    if(!ReorderMeshStreamsByMeshletTraversal(entry.virtualPath, entry.unpackedMeshlets, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs))
+    if(!ReorderMeshStreamsByMeshletTraversal(
+        entry.virtualPath,
+        entry.unpackedMeshlets,
+        entry.positions,
+        entry.normals,
+        entry.tangents,
+        entry.uv0,
+        entry.colors,
+        entry.meshletPositionStreamRefs,
+        entry.meshletAttributeStreamRefs,
+        entry.morphTargets,
+        entry.morphPositionDeltas,
+        entry.morphNormalDeltas
+    ))
         return MakeUnexpected(Failure());
     Vector<u32> triangleIndices;
     if(!CollectMeshletTriangleIndicesFromStreamRefs(entry, triangleIndices))
@@ -284,6 +306,7 @@ Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
         entry.meshletPrimitiveIndices,
         solidWords
     );
+    asset.setMorphTargets(entry.morphTargets, entry.morphPositionDeltas, entry.morphNormalDeltas);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;

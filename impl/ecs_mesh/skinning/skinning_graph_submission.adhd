@@ -81,7 +81,6 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(mut MeshSkinning
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<MeshletDesc>(heap, instance.meshletDescBuffer), resources.bindlessHandles.meshletDesc)
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletPositionRefDeltaBuffer), resources.bindlessHandles.positionRefDeltas)
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletAttributeRefDeltaBuffer), resources.bindlessHandles.attributeRefDeltas)
-        && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<u32>(heap, instance.attributeSkinBuffer), resources.bindlessHandles.attributeSkins)
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<u32>(heap, instance.meshletLocalVertexRefBuffer), resources.bindlessHandles.localVertexRefs)
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletPrimitiveIndexBuffer), resources.bindlessHandles.primitiveIndices)
         && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerRWBuffer<MeshletBounds>(heap, instance.meshletBoundsBuffer), resources.bindlessHandles.meshletBounds)
@@ -95,8 +94,23 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(mut MeshSkinning
             error("MeshSkinningSystem: runtime mesh '{}' has incomplete persistent skinning payload buffers", instance.handle.value);
             return false;
         }
+        ok = AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<u32>(heap, instance.attributeSkinBuffer), resources.bindlessHandles.attributeSkins);
         resources.bindlessHandles.skinInfluences = resources.skinBuffer.handle();
         resources.bindlessHandles.jointPalette = resources.jointPaletteBuffer.handle();
+    }
+    if(ok && resources.morphTargetCount != 0u){
+        if(!resources.morphWeightsBuffer.valid()){
+            this.releaseRuntimeResourceBindlessHeapHandles(resources);
+            error("MeshSkinningSystem: runtime mesh '{}' has incomplete persistent morph weights buffer", instance.handle.value);
+            return false;
+        }
+        ok =
+            AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<MeshMorphDeltaRangeGpu>(heap, instance.positionMorphRangeBuffer), resources.bindlessHandles.positionMorphRanges)
+            && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<MeshMorphDeltaGpu>(heap, instance.positionMorphDeltaBuffer), resources.bindlessHandles.positionMorphDeltas)
+            && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<MeshMorphDeltaRangeGpu>(heap, instance.attributeMorphRangeBuffer), resources.bindlessHandles.attributeMorphRanges)
+            && AssignRuntimeMeshDescriptorHandle(resources.descriptors.registerBuffer<MeshMorphDeltaGpu>(heap, instance.attributeMorphDeltaBuffer), resources.bindlessHandles.attributeMorphDeltas)
+        ;
+        resources.bindlessHandles.morphWeights = resources.morphWeightsBuffer.handle();
     }
 
     if(ok && instance.attributeBuffer.valid())
@@ -141,7 +155,14 @@ b8 DeclareSkinningRuntimeInitialUploads(const MeshSkinningRuntimeInstance instan
         graph,
         outTasks
     );
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel, instance.attributeSkins, ResourceStates::Common, emptyHooks, graph, outTasks);
+    if(!instance.skin.empty())
+        ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel, instance.attributeSkins, ResourceStates::Common, emptyHooks, graph, outTasks);
+    if(!instance.morphTargetNames.empty()){
+        ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshMorphDeltaRangeGpu>(instance.positionMorphRangeBuffer, s_RuntimeCachePositionMorphRangeLabel, instance.positionMorphRanges, ResourceStates::Common, emptyHooks, graph, outTasks);
+        ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshMorphDeltaGpu>(instance.positionMorphDeltaBuffer, s_RuntimeCachePositionMorphDeltaLabel, instance.positionMorphDeltas, ResourceStates::Common, emptyHooks, graph, outTasks);
+        ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshMorphDeltaRangeGpu>(instance.attributeMorphRangeBuffer, s_RuntimeCacheAttributeMorphRangeLabel, instance.attributeMorphRanges, ResourceStates::Common, emptyHooks, graph, outTasks);
+        ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshMorphDeltaGpu>(instance.attributeMorphDeltaBuffer, s_RuntimeCacheAttributeMorphDeltaLabel, instance.attributeMorphDeltas, ResourceStates::Common, emptyHooks, graph, outTasks);
+    }
     ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(instance.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, Span<AttribGpu>(instance.pendingTraceAttributes), ResourceStates::ShaderResource, finalHooks, graph, outTasks);
     return ok;
 }
@@ -250,7 +271,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         deformationPlans.clear();
         deformationPlans.reserve(dispatchPlans.size());
         for(const MeshSkinningGraphDispatchPlan plan : dispatchPlans){
-            if(plan.hasActiveSkin)
+            if(plan.hasActiveSkin || plan.hasActiveMorph)
                 deformationPlans.push_back(plan);
         }
 
@@ -341,6 +362,7 @@ b8 MeshSkinningSystem::submitStandaloneSkinningGraph(){
 
 Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeInstance instance){
     const b8 hasSkinPayload = !instance.skin.empty();
+    const b8 hasMorphPayload = !instance.morphTargetNames.empty();
     if(!ValidateMeshSkinningRuntimeResourceCounts(instance.handle.value, instance.skin.size(), instance.skeletonJointCount))
         return MakeUnexpected(Failure());
 
@@ -352,6 +374,7 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
     const u32 meshletCount = cast<u32>(instance.meshlets.size());
     const u32 skinCount = cast<u32>(instance.skin.size());
     const u32 jointCount = ResolveRuntimeSkinningJointCount(hasSkinPayload, instance.skeletonJointCount);
+    const u32 morphTargetCount = cast<u32>(instance.morphTargetNames.size());
     const b8 rebuild = NeedsMeshSkinningRuntimeResourcesRebuild(
         entry.second,
         resources.buffers == buffers,
@@ -367,9 +390,13 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
         skinCount,
         resources.jointCount,
         jointCount,
-        resources.hasPersistentHeapDescriptors(hasSkinPayload, instance.attributeBuffer.valid()),
+        resources.morphTargetCount,
+        morphTargetCount,
+        resources.hasPersistentHeapDescriptors(hasSkinPayload, hasMorphPayload, instance.attributeBuffer.valid()),
         hasSkinPayload,
-        resources.skinBuffer.valid() && resources.jointPaletteBuffer.valid()
+        resources.skinBuffer.valid() && resources.jointPaletteBuffer.valid(),
+        hasMorphPayload,
+        resources.morphWeightsBuffer.valid()
     );
     if(!rebuild)
         return false;
@@ -390,6 +417,7 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
     rebuilt.meshletCount = meshletCount;
     rebuilt.skinCount = skinCount;
     rebuilt.jointCount = jointCount;
+    rebuilt.morphTargetCount = morphTargetCount;
 
     if(hasSkinPayload){
         const auto skinInfluences = BuildSkinInfluences(instance);
@@ -430,6 +458,27 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
         if(!jointPaletteBufferResult.has_value())
             return MakeUnexpected(Failure());
         rebuilt.jointPaletteBuffer = jointPaletteBufferResult.value();
+    }
+    if(hasMorphPayload){
+        const auto morphWeightsBufferName = DeriveRuntimeResourceName(instance.sourceName, instance.handle.value, instance.editRevision, s_MorphWeightsBufferSuffix);
+        if(morphWeightsBufferName == s_NameNone){
+            error("MeshSkinningSystem: failed to derive morph weights buffer name for runtime mesh '{}'", instance.handle.value);
+            return MakeUnexpected(Failure());
+        }
+        BufferDesc morphWeightsDesc = BufferDesc();
+        morphWeightsDesc
+            .setByteSize(cast<u64>(morphTargetCount) * cast<u64>(size_of<f32>()))
+            .setStructStride(cast<u32>(size_of<f32>()))
+            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
+            .setDebugName(morphWeightsBufferName)
+            .setInitialState(ResourceStates::Common)
+        ;
+        const Expected<GpuOwnedBuffer<GpuBuffer<f32>>> morphWeightsBufferResult = CreateOwnedGpuBuffer<f32>(this.m_graphics.getDevice(), morphWeightsDesc);
+        if(!morphWeightsBufferResult.has_value()){
+            error("MeshSkinningSystem: failed to create morph weights buffer for runtime mesh '{}'", instance.handle.value);
+            return MakeUnexpected(Failure());
+        }
+        rebuilt.morphWeightsBuffer = morphWeightsBufferResult.value();
     }
 
     if(!this.createRuntimeResourceBindlessHeapHandles(instance, rebuilt))

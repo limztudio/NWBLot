@@ -22,6 +22,9 @@ class MeshBinaryCodec{
         const Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
         const Span<u8> meshletPrimitiveIndices,
         const Span<u32> solidTriangleWords,
+        const Span<MeshMorphTarget> morphTargets,
+        const Span<MeshMorphDelta> morphPositionDeltas,
+        const Span<MeshMorphDelta> morphNormalDeltas,
         mut Vector<u8> outBinary
     )const{
         const MeshBinaryHeader header = MakeMeshBinaryHeader(
@@ -35,7 +38,10 @@ class MeshBinaryCodec{
             meshletPositionRefDeltas.size(),
             meshletAttributeRefDeltas.size(),
             meshletLocalVertexRefs.size(),
-            meshletPrimitiveIndices.size()
+            meshletPrimitiveIndices.size(),
+            morphTargets.size(),
+            morphPositionDeltas.size(),
+            morphNormalDeltas.size()
         );
         AppendPOD(outBinary, header);
         return
@@ -51,6 +57,9 @@ class MeshBinaryCodec{
             && AppendBinaryVectorPayload(outBinary, meshletLocalVertexRefs).has_value()
             && AppendBinaryVectorPayload(outBinary, meshletPrimitiveIndices).has_value()
             && AppendBinaryVectorPayload(outBinary, solidTriangleWords).has_value()
+            && (morphTargets.empty() || AppendBinaryVectorPayload(outBinary, morphTargets).has_value())
+            && (morphPositionDeltas.empty() || AppendBinaryVectorPayload(outBinary, morphPositionDeltas).has_value())
+            && (morphNormalDeltas.empty() || AppendBinaryVectorPayload(outBinary, morphNormalDeltas).has_value())
         ;
     }
 
@@ -67,7 +76,10 @@ class MeshBinaryCodec{
         mut Vector<u8> outMeshletAttributeRefDeltas,
         mut Vector<MeshletLocalVertexRef> outMeshletLocalVertexRefs,
         mut Vector<u8> outMeshletPrimitiveIndices,
-        mut Vector<u32> outSolidTriangleWords
+        mut Vector<u32> outSolidTriangleWords,
+        mut Vector<MeshMorphTarget> outMorphTargets,
+        mut Vector<MeshMorphDelta> outMorphPositionDeltas,
+        mut Vector<MeshMorphDelta> outMorphNormalDeltas
     )const{
         usize cursor = 0u;
         const Expected<MeshBinaryHeader> headerResult = ReadMagicHeaderPayload<MeshBinaryHeader>(binary, s_MeshBinaryMagic, "Mesh::loadBinary", "mesh", cursor);
@@ -93,6 +105,16 @@ class MeshBinaryCodec{
         )
             return false;
 
+        outMorphTargets.clear();
+        outMorphPositionDeltas.clear();
+        outMorphNormalDeltas.clear();
+        if(header.morphTargetCount != 0u && !ReadVectorPayload(binary, header.morphTargetCount, "Mesh::loadBinary", "morph targets", cursor, outMorphTargets))
+            return false;
+        if(header.morphPositionDeltaCount != 0u && !ReadVectorPayload(binary, header.morphPositionDeltaCount, "Mesh::loadBinary", "morph position deltas", cursor, outMorphPositionDeltas))
+            return false;
+        if(header.morphNormalDeltaCount != 0u && !ReadVectorPayload(binary, header.morphNormalDeltaCount, "Mesh::loadBinary", "morph normal deltas", cursor, outMorphNormalDeltas))
+            return false;
+
         return ReadCompletePayload(binary, cursor, "Mesh::loadBinary");
     }
 
@@ -109,6 +131,9 @@ class MeshBinaryCodec{
         const Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
         const Span<u8> meshletPrimitiveIndices,
         const Span<u32> solidTriangleWords,
+        const Span<MeshMorphTarget> morphTargets,
+        const Span<MeshMorphDelta> morphPositionDeltas,
+        const Span<MeshMorphDelta> morphNormalDeltas,
         mut Vector<u8> outBinary
     )const{
         usize reserveBytes = s_MeshBinaryHeaderBytes;
@@ -125,6 +150,9 @@ class MeshBinaryCodec{
             && AddBinaryRepeatedReserveBytes(reserveBytes, meshletLocalVertexRefs.size(), s_MeshletLocalVertexRefElementBytes)
             && AddBinaryReserveBytes(reserveBytes, meshletPrimitiveIndices.size())
             && AddBinaryRepeatedReserveBytes(reserveBytes, solidTriangleWords.size(), s_MeshSolidTriangleWordElementBytes)
+            && AddBinaryRepeatedReserveBytes(reserveBytes, morphTargets.size(), s_MeshMorphTargetElementBytes)
+            && AddBinaryRepeatedReserveBytes(reserveBytes, morphPositionDeltas.size(), s_MeshMorphDeltaElementBytes)
+            && AddBinaryRepeatedReserveBytes(reserveBytes, morphNormalDeltas.size(), s_MeshMorphDeltaElementBytes)
             && CanStoreValueCount(outBinary, reserveBytes)
         ;
         if(!canReserve){
@@ -134,7 +162,7 @@ class MeshBinaryCodec{
 
         outBinary.clear();
         outBinary.reserve(reserveBytes);
-        return this.appendStreams(positions, normals, tangents, uv0, colors, meshlets, meshletBounds, meshletPositionRefDeltas, meshletAttributeRefDeltas, meshletLocalVertexRefs, meshletPrimitiveIndices, solidTriangleWords, outBinary);
+        return this.appendStreams(positions, normals, tangents, uv0, colors, meshlets, meshletBounds, meshletPositionRefDeltas, meshletAttributeRefDeltas, meshletLocalVertexRefs, meshletPrimitiveIndices, solidTriangleWords, morphTargets, morphPositionDeltas, morphNormalDeltas, outBinary);
     }
 }
 

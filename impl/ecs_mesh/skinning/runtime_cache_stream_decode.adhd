@@ -21,7 +21,8 @@ Expected<MeshletRefTotalCounts> TrySumRuntimeMeshletRefCounts(const Span<Meshlet
 
 Expected<MeshletPositionStreamRef> TryDecodeSourceMeshletPositionRef(const Span<u8> positionRefDeltas, const MeshletDesc sourceMeshlet, const usize meshletIndex, const u32 localPositionIndex, const usize positionCount, const usize skinCount){
     const Expected<MeshletPositionStreamRef> sourceRef = TryDecodeMeshletPositionRef(positionRefDeltas, sourceMeshlet, localPositionIndex, false);
-    if(!sourceRef.has_value() || !MeshletPositionRefInRange(sourceRef.value(), positionCount, skinCount, false) || cast<usize>(sourceRef.value().position) >= skinCount){
+    const b8 hasSkin = skinCount != 0u;
+    if(!sourceRef.has_value() || !MeshletPositionRefInRange(sourceRef.value(), positionCount, skinCount, false) || (hasSkin && cast<usize>(sourceRef.value().position) >= skinCount)){
         error("MeshSkinningRuntimeCache: source meshlet {} position ref {} is invalid", meshletIndex, localPositionIndex);
         return MakeUnexpected(Failure());
     }
@@ -46,10 +47,13 @@ Expected<MeshletAttributeStreamRef> TryDecodeSourceMeshletAttributeRef(
     return sourceRef.value();
 }
 
-MeshletPositionStreamRef MakeRuntimeMeshletPositionStreamRef(const MeshletPositionStreamRef sourceRef, const usize runtimePositionIndex){
+MeshletPositionStreamRef MakeRuntimeMeshletPositionStreamRef(const MeshletPositionStreamRef sourceRef, const usize runtimePositionIndex, const b8 hasSkin){
     MeshletPositionStreamRef runtimeRef = sourceRef;
     runtimeRef.position = cast<u32>(runtimePositionIndex);
-    runtimeRef.skin = sourceRef.position;
+    if(hasSkin)
+        runtimeRef.skin = sourceRef.position;
+    else
+        runtimeRef.skin = s_MeshMissingStreamIndex;
     return runtimeRef;
 }
 
@@ -73,6 +77,8 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
     mut Vector<f32x3u> outRestPositions,
     mut Vector<f16x4u> outRestNormals,
     mut Vector<f16x4u> outRestTangents,
+    mut Vector<u32> outSourcePositionIndices,
+    mut Vector<u32> outSourceNormalIndices,
     mut Vector<UnpackedMeshletDesc> outMeshlets,
     mut Span<MeshletPositionStreamRef> outPositionRefs,
     mut Span<MeshletAttributeStreamRef> outAttributeRefs
@@ -85,14 +91,19 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
     if(outPositionRefs.size() < positionRefCount || outAttributeRefs.size() < attributeRefCount)
         return false;
 
+    const b8 hasSkin = skinStreamCount != 0u;
     outRestPositions.clear();
     outRestNormals.clear();
     outRestTangents.clear();
+    outSourcePositionIndices.clear();
+    outSourceNormalIndices.clear();
     outMeshlets.clear();
     outMeshlets.reserve(sourceMeshlets.size());
     outRestPositions.reserve(positionRefCount);
     outRestNormals.reserve(attributeRefCount);
     outRestTangents.reserve(attributeRefCount);
+    outSourcePositionIndices.reserve(positionRefCount);
+    outSourceNormalIndices.reserve(attributeRefCount);
 
     usize writtenPositionRefCount = 0u;
     usize writtenAttributeRefCount = 0u;
@@ -111,8 +122,9 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
             if(!sourceRef.has_value())
                 return false;
 
-            const MeshletPositionStreamRef runtimeRef = MakeRuntimeMeshletPositionStreamRef(sourceRef.value(), writtenPositionRefCount);
+            const MeshletPositionStreamRef runtimeRef = MakeRuntimeMeshletPositionStreamRef(sourceRef.value(), writtenPositionRefCount, hasSkin);
             outRestPositions.push_back(sourcePositions[cast<usize>(sourceRef.value().position)]);
+            outSourcePositionIndices.push_back(sourceRef.value().position);
             outPositionRefs[writtenPositionRefCount] = runtimeRef;
             ++writtenPositionRefCount;
         }
@@ -124,6 +136,7 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
 
             outRestNormals.push_back(sourceNormals[cast<usize>(sourceRef.value().normal)]);
             outRestTangents.push_back(sourceTangents[cast<usize>(sourceRef.value().tangent)]);
+            outSourceNormalIndices.push_back(sourceRef.value().normal);
 
             const MeshletAttributeStreamRef runtimeRef = MakeRuntimeMeshletAttributeStreamRef(sourceRef.value(), writtenAttributeRefCount);
             outAttributeRefs[writtenAttributeRefCount] = runtimeRef;

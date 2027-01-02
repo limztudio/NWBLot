@@ -1,0 +1,77 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 QuaternionNear(const VectorSingle lhs, const VectorSingle rhs, const f32 epsilon){
+    return Vector4LessOrEqual(Abs(lhs - rhs), VectorSingle(epsilon));
+}
+
+b8 QuaternionSameRotation(const VectorSingle lhs, const VectorSingle rhs, const f32 epsilon){
+    return QuaternionNear(lhs, rhs, epsilon) || QuaternionNear(lhs, -rhs, epsilon);
+}
+
+void VerifyQuaternionSingle_DotInverseLnAndExp(){
+    const VectorSingle identity = QuaternionIdentity();
+    const VectorSingle qAxis = QuaternionRotationNormal(Normalize(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 1.0f);
+    const VectorSingle qAlt = QuaternionRotationNormal(Normalize(VectorSingle(1.0f, 2.0f, -1.0f, 0.0f)), 1.35f);
+
+    EXPECT_NEAR(QuaternionDot(identity, identity).x, 1.0f, 1.0e-6f);
+    EXPECT_NEAR(QuaternionDot(qAxis, -qAxis).x, -1.0f, 1.0e-6f);
+    EXPECT_NEAR(QuaternionDot(qAxis, qAlt).x, Dot(qAxis, qAlt), 1.0e-6f);
+
+    const VectorSingle invAxis = QuaternionInverse(qAxis);
+    EXPECT_TRUE(QuaternionNear(QuaternionMultiply(qAxis, invAxis), identity, 1.0e-5f));
+    EXPECT_TRUE(QuaternionNear(QuaternionMultiply(invAxis, qAxis), identity, 1.0e-5f));
+
+    const VectorSingle scaled = qAlt * 2.0f;
+    const VectorSingle scaledInv = QuaternionInverse(scaled);
+    EXPECT_TRUE(QuaternionNear(QuaternionMultiply(scaled, scaledInv), identity, 1.0e-5f));
+
+    EXPECT_TRUE(QuaternionNear(QuaternionInverse(VectorSingle(0.0f)), VectorSingle(0.0f), 1.0e-6f));
+
+    const VectorSingle lnRoundTrip = QuaternionExp(QuaternionLn(qAlt));
+    EXPECT_TRUE(QuaternionSameRotation(lnRoundTrip, qAlt, 1.0e-5f));
+
+    const VectorSingle lnIdentity = QuaternionLn(identity);
+    EXPECT_TRUE(QuaternionNear(lnIdentity, VectorSingle(0.0f), 1.0e-6f));
+    EXPECT_TRUE(QuaternionNear(QuaternionExp(lnIdentity), identity, 1.0e-6f));
+}
+
+void VerifyQuaternionSingle_SlerpAndNlerp(){
+    const f32 pi = 3.1415926535f;
+    const VectorSingle identity = QuaternionIdentity();
+    const VectorSingle rotY90 = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pi * 0.5f);
+    const VectorSingle rotY45 = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), pi * 0.25f);
+
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionSlerp(identity, rotY90, 0.0f), identity, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionSlerp(identity, rotY90, 1.0f), rotY90, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionSlerp(identity, rotY90, 0.5f), rotY45, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionSlerp(identity, -rotY90, 0.5f), rotY45, 1.0e-5f));
+
+    const VectorSingle nearA = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.1f);
+    const VectorSingle nearB = QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.100001f);
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionSlerp(nearA, nearB, 0.5f), nearA, 1.0e-4f));
+
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionNlerp(identity, rotY90, 0.0f), identity, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionNlerp(identity, rotY90, 1.0f), rotY90, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionNlerp(identity, rotY90, 0.5f), rotY45, 1.0e-5f));
+    EXPECT_TRUE(QuaternionSameRotation(QuaternionNlerp(identity, -rotY90, 0.5f), rotY45, 1.0e-5f));
+    EXPECT_NEAR(Length(QuaternionNlerp(identity, rotY90, 0.3f)), 1.0f, 1.0e-5f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(Math, SingleQuaternionDotInverseLnAndExp, VerifyQuaternionSingle_DotInverseLnAndExp)
+NWB_ADHD_GTEST(Math, SingleQuaternionSlerpAndNlerp, VerifyQuaternionSingle_SlerpAndNlerp)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

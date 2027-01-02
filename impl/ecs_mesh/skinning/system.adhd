@@ -5,6 +5,7 @@
 #include <impl/assets_scene/asset.adhd>
 #include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
+#include <impl/ecs_model/components.adhd>
 #include <impl/ecs_skeleton/components.adhd>
 #include <impl/ecs_mesh/runtime/mesh.adhd>
 #include <impl/ecs_mesh/skinning/graph_dispatch_plan.adhd>
@@ -31,10 +32,13 @@ class CachedSkinningPoseBucket{
     public RuntimeMeshHandle leaderHandle;
     public usize jointOffset = 0u;
     public usize jointCount = 0u;
+    public usize morphOffset = 0u;
+    public usize morphCount = 0u;
     public usize poseHash = 0u;
     public usize nextBucket = usize.max;
     public u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
     public b8 hasActiveSkin = false;
+    public b8 hasActiveMorph = false;
     public b8 hasAttributeBuffer = false;
 }
 
@@ -82,11 +86,14 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public Vector<CachedSkinningPoseBucket> m_framePoseBuckets;
     public HashMap<usize, usize> m_framePoseBucketHead;
     public Vector<SkeletonJointMatrix> m_framePoseBucketJoints;
+    public Vector<f32> m_framePoseBucketMorphWeights;
+    public Vector<f32> m_frameMorphWeightsScratch;
     public SceneEntityNameIndex m_frameSceneNameIndex;
     public b8 m_frameSceneNameIndexBuilt = false;
     public u64 m_lastSceneNamePoolVersion = 0u;
     public HashSet<SceneEntityNameQueryKey> m_unresolvedSkeletonQueries;
     public Vector<SkeletonJointMatrix> m_frameUploadJoints;
+    public Vector<f32> m_frameUploadMorphWeights;
     private Vector<GpuTaskId> m_frameUploadTasks;
     private b8 m_runtimeSetupReady = false;
 
@@ -99,6 +106,9 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_runtimeMeshCache = MeshSkinningRuntimeCache(graphics, assetManager);
         this.writeAccess<SkinnedMeshBindingComponent>();
+        this.readAccess<MeshComponent>();
+        this.readAccess<MorphTargetWeightComponent>();
+        this.readAccess<ModelObjectComponent>();
         this.readAccess<SkeletonJointPaletteComponent>();
         this.readAccess<SkeletonPoseComponent>();
         this.readAccess<SceneEntityNameComponent>();
@@ -151,7 +161,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
 
     public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(const EntityID entity)override;
     public b8 hasRuntimeMeshBinding(const EntityID entity)const override{
-        return this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity);
+        return this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity) || this.m_runtimeMeshCache.findInstanceByEntity(entity).has_value();
     }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override;
     public b8 prepareFrameGraphWork()override;
@@ -184,7 +194,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public b8 skinningPipelineReady()const;
     public b8 boundsPipelinesReady()const;
     public b8 repackPipelineReady()const;
-    private b8 collectFrameSkinningPlan(const EntityID entity, const SkinnedMeshBindingComponent binding);
+    private b8 collectFrameSkinningPlan(const EntityID entity, const Optional<SkinnedMeshBindingComponent> binding);
     private b8 collectFrameSkinningPlans();
     private b8 hasPendingFrameGraphWork()const;
     private b8 submitStandaloneSkinningGraph();
@@ -236,11 +246,13 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public void releaseRuntimeResourceBindlessHeapHandles(mut MeshSkinningRuntimeResources resources){
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
         if(heap.isInitialized()){
+            resources.morphWeightsBuffer.release(heap);
             resources.jointPaletteBuffer.release(heap);
             resources.skinBuffer.release(heap);
             resources.descriptors.releaseAll(heap);
         }
         else{
+            ResetOwnedSkinningBufferWithoutHeapFree(resources.morphWeightsBuffer);
             ResetOwnedSkinningBufferWithoutHeapFree(resources.jointPaletteBuffer);
             ResetOwnedSkinningBufferWithoutHeapFree(resources.skinBuffer);
             resources.descriptors = GpuDescriptorTracker();
@@ -255,9 +267,12 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_framePoseBuckets.clear();
         this.m_framePoseBucketHead.clear();
         this.m_framePoseBucketJoints.clear();
+        this.m_framePoseBucketMorphWeights.clear();
+        this.m_frameMorphWeightsScratch.clear();
         this.m_frameSceneNameIndex.clear();
         this.m_frameSceneNameIndexBuilt = false;
         this.m_frameUploadJoints.clear();
+        this.m_frameUploadMorphWeights.clear();
         this.m_frameDispatchPlans.clear();
         this.m_frameDeformationPlans.clear();
         this.m_frameLocalBoundsDispatches.clear();

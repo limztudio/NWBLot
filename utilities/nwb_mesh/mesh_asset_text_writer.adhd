@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <utilities/nwb_mesh/animation_asset_text_writer.adhd>
 #include <utilities/nwb_mesh/text_write.adhd>
 
 
@@ -26,6 +27,7 @@ void AppendMeshAssetBodyText(
     const Span<Vec4> colors,
     const Span<SourceVertexRef> vertexRefs,
     const Span<u32> indices,
+    const Span<SourceMeshMorphTarget> morphTargets,
     const StringView variableName,
     const StringView indent,
     mut String out
@@ -44,6 +46,10 @@ void AppendMeshAssetBodyText(
     AppendMeshTriangleRows(indices, indent, out);
     out.append(indent);
     out.append(s_FormatListCloseText);
+    if(!morphTargets.empty()){
+        out.append("\n");
+        AppendMorphTargetsFieldText(morphTargets, variableName, indent, out);
+    }
 }
 
 

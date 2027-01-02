@@ -16,8 +16,12 @@ const u32 s_SkinnedMeshSkinJointMask = 0xffffu;
 const u32 s_ShaderSkinnedMeshSkinWeightByteOffset = 8u;
 const u32 s_ShaderSkinnedMeshSkinInfluenceByteSize = 24u;
 const u32 s_ShaderSkinnedMeshSkinInfluenceAlignment = 8u;
+const u32 s_MeshMorphDeltaRangeByteSize = 8u;
+const u32 s_MeshMorphDeltaRangeAlignment = 8u;
+const u32 s_MeshMorphDeltaGpuByteSize = 16u;
+const u32 s_MeshMorphDeltaGpuAlignment = 16u;
 
-const u32 s_ShaderSkinnedMeshPushConstantByteSize = 64u;
+const u32 s_ShaderSkinnedMeshPushConstantByteSize = 88u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

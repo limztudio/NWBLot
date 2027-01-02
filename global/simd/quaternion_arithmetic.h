@@ -20,6 +20,8 @@ namespace SIMDQuaternionDetail{
 static const SIMDVectorConstF s_SIMDQuaternionControlWZYX = { { { 1.0f, -1.0f, 1.0f, -1.0f } } };
 static const SIMDVectorConstF s_SIMDQuaternionControlZWXY = { { { 1.0f, 1.0f, -1.0f, -1.0f } } };
 static const SIMDVectorConstF s_SIMDQuaternionControlYXWZ = { { { -1.0f, 1.0f, 1.0f, -1.0f } } };
+inline constexpr f32 s_QuaternionInterpolationEpsilon = 1.0e-6f;
+inline constexpr f32 s_QuaternionLengthEpsilon = 1.0e-12f;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,6 +65,8 @@ FOUNDATION_INLINE b8 FOUNDATION_SIMD_CALL QuaternionDoubleIsInfinite(SIMDVectorD
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL QuaternionDot(SIMDVectorSingle q0, SIMDVectorSingle q1)noexcept{ return Vector4Dot(q0, q1); }
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleDot(SIMDVectorDouble q0, SIMDVectorDouble q1)noexcept{ return VectorDouble4Dot(q0, q1); }
 
@@ -169,12 +173,32 @@ FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL QuaternionConjugate(SIMD
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleConjugate(SIMDVectorDouble q)noexcept{ return VectorDoubleXorInt(q, s_DoubleSIMDNegate3); }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL QuaternionInverse(SIMDVectorSingle q)noexcept{
+    const SIMDVectorSingle lengthSq = QuaternionLengthSq(q);
+    const SIMDVectorSingle conjugate = QuaternionConjugate(q);
+    const SIMDVectorSingle control = VectorLessOrEqual(lengthSq, VectorReplicate(SIMDQuaternionDetail::s_QuaternionLengthEpsilon));
+    const SIMDVectorSingle result = VectorDivide(conjugate, lengthSq);
+    return VectorSelect(result, VectorZero(), control);
+}
+
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleInverse(SIMDVectorDouble q)noexcept{
     const SIMDVectorDouble lengthSq = QuaternionDoubleLengthSq(q);
     const SIMDVectorDouble conjugate = QuaternionDoubleConjugate(q);
     const SIMDVectorDouble control = VectorDoubleLessOrEqual(lengthSq, s_DoubleSIMDEpsilon);
     const SIMDVectorDouble result = VectorDoubleDivide(conjugate, lengthSq);
     return VectorDoubleSelect(result, VectorDoubleZero(), control);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL QuaternionLn(SIMDVectorSingle q)noexcept{
+    const SIMDVectorSingle oneMinusEpsilon = VectorReplicate(1.0f - SIMDQuaternionDetail::s_QuaternionInterpolationEpsilon);
+    const SIMDVectorSingle qw = VectorSplatW(q);
+    const SIMDVectorSingle q0 = VectorAndInt(q, s_SIMDMask3);
+    const SIMDVectorSingle controlW = VectorInBounds(qw, oneMinusEpsilon);
+    const SIMDVectorSingle theta = VectorACos(qw);
+    const SIMDVectorSingle sinTheta = VectorSin(theta);
+    const SIMDVectorSingle scale = VectorDivide(theta, sinTheta);
+    const SIMDVectorSingle result = VectorMultiply(q0, scale);
+    return VectorSelect(q0, result, controlW);
 }
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleLn(SIMDVectorDouble q)noexcept{
@@ -187,6 +211,18 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleLn(SIMDV
     const SIMDVectorDouble scale = VectorDoubleDivide(theta, sinTheta);
     const SIMDVectorDouble result = VectorDoubleMultiply(q0, scale);
     return VectorDoubleSelect(q0, result, controlW);
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL QuaternionExp(SIMDVectorSingle q)noexcept{
+    const SIMDVectorSingle theta = Vector3Length(q);
+    SIMDVectorSingle sinTheta{};
+    SIMDVectorSingle cosTheta{};
+    VectorSinCos(sinTheta, cosTheta, theta);
+
+    const SIMDVectorSingle scale = VectorDivide(sinTheta, theta);
+    SIMDVectorSingle result = VectorMultiply(q, scale);
+    result = VectorSelect(result, q, VectorNearEqual(theta, VectorZero(), VectorReplicate(SIMDQuaternionDetail::s_QuaternionInterpolationEpsilon)));
+    return VectorSelect(cosTheta, result, s_SIMDSelect1110);
 }
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL QuaternionDoubleExp(SIMDVectorDouble q)noexcept{

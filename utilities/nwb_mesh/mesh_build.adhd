@@ -162,7 +162,36 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, cons
     return outNormals;
 }
 
-b8 AppendSourceTriangle(const NormalMode normalMode, const b8 wantsSkinning, const f64 epsilon, const PositionNormalMap positionNormals, mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners, mut SourceMeshBuildContext inOutMesh){
+class MeshLogicalVertexStreamTracker{
+    public Vector<Vector<u32>> positionStreamsByVertex;
+    public Vector<Vector<u32>> normalStreamsByVertex;
+}
+
+void RecordLogicalVertexStreamMapping(const u32 logicalVertex, const u32 posIdx, const u32 normIdx, mut MeshLogicalVertexStreamTracker tracker){
+    const usize idx = cast<usize>(logicalVertex);
+    if(idx >= tracker.positionStreamsByVertex.size())
+        return;
+    b8 hasPos = false;
+    for(const u32 existing : tracker.positionStreamsByVertex[idx]){
+        if(existing == posIdx){
+            hasPos = true;
+            break;
+        }
+    }
+    if(!hasPos)
+        tracker.positionStreamsByVertex[idx].push_back(posIdx);
+    b8 hasNorm = false;
+    for(const u32 existing : tracker.normalStreamsByVertex[idx]){
+        if(existing == normIdx){
+            hasNorm = true;
+            break;
+        }
+    }
+    if(!hasNorm)
+        tracker.normalStreamsByVertex[idx].push_back(normIdx);
+}
+
+b8 AppendSourceTriangle(const NormalMode normalMode, const b8 wantsSkinning, const f64 epsilon, const PositionNormalMap positionNormals, mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners, const b8 trackLogicalStreams, const Array<u32, s_MeshletTriangleIndexCount> logicalVertices, mut MeshLogicalVertexStreamTracker tracker, mut SourceMeshBuildContext inOutMesh){
     const VectorSingle p0(triangleCorners[0u].position, 0.0f);
     const VectorSingle p1(triangleCorners[1u].position, 0.0f);
     const VectorSingle p2(triangleCorners[2u].position, 0.0f);
@@ -201,9 +230,134 @@ b8 AppendSourceTriangle(const NormalMode normalMode, const b8 wantsSkinning, con
         const auto vertexRefIndex = InternSourceCorner(corner, wantsSkinning, inOutMesh);
         if(!vertexRefIndex.has_value())
             return false;
+        if(trackLogicalStreams){
+            const SourceVertexRef ref = inOutMesh.mesh.vertexRefs[cast<usize>(vertexRefIndex.value())];
+            RecordLogicalVertexStreamMapping(logicalVertices[triangleCornerIndex], ref.position, ref.normal, tracker);
+        }
         inOutMesh.mesh.indices.push_back(vertexRefIndex.value());
     }
     return true;
+}
+
+b8 AppendSourceTriangle(const NormalMode normalMode, const b8 wantsSkinning, const f64 epsilon, const PositionNormalMap positionNormals, mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners, mut SourceMeshBuildContext inOutMesh){
+    MeshLogicalVertexStreamTracker unusedTracker;
+    const Array<u32, s_MeshletTriangleIndexCount> unusedVerts(0u, 0u, 0u);
+    return AppendSourceTriangle(normalMode, wantsSkinning, epsilon, positionNormals, triangleCorners, false, unusedVerts, unusedTracker, inOutMesh);
+}
+
+b8 LessBuildMorphDelta(const SourceMeshMorphDelta lhs, const SourceMeshMorphDelta rhs){
+    return lhs.streamIndex < rhs.streamIndex;
+}
+
+void FinalizeMorphDeltaList(mut Vector<SourceMeshMorphDelta> deltas){
+    if(deltas.size() <= 1u)
+        return;
+    SortSequence<SourceMeshMorphDelta>(deltas, LessBuildMorphDelta);
+    usize writeIdx = 0u;
+    for(usize i = 0u; i < deltas.size(); ++i){
+        if(writeIdx > 0u && deltas[writeIdx - 1u].streamIndex == deltas[i].streamIndex)
+            continue;
+        if(writeIdx != i)
+            deltas[writeIdx] = deltas[i];
+        ++writeIdx;
+    }
+    deltas.resize(writeIdx);
+}
+
+void ExtractFbxBlendShapeMorphTargets(
+    const UfbxMesh mesh,
+    const UfbxNode node,
+    const UfbxMatrix normalToWorld,
+    const ImportOptions options,
+    const MeshLogicalVertexStreamTracker tracker,
+    mut Vector<SourceMeshMorphTarget> outMorphTargets
+){
+    const usize deformerCount = mesh.blendDeformerCount();
+    if(deformerCount == 0u)
+        return;
+    const f32 scaleF = cast<f32>(options.scale);
+    for(usize di = 0u; di < deformerCount; ++di){
+        const UfbxBlendDeformer deformer = mesh.blendDeformer(di);
+        if(!deformer.valid())
+            continue;
+        for(usize ci = 0u; ci < deformer.channelCount(); ++ci){
+            const UfbxBlendChannel channel = deformer.channel(ci);
+            if(!channel.valid())
+                continue;
+            const UfbxBlendShape shape = channel.targetShape();
+            if(!shape.valid() || shape.offsetCount() == 0u)
+                continue;
+            String targetName;
+            if(!shape.name().empty())
+                targetName.assign(shape.name());
+            else if(!channel.name().empty())
+                targetName.assign(channel.name());
+            else
+                targetName = StringFormat("morph_{}_{}", di, ci);
+
+            usize outIdx = outMorphTargets.size();
+            b8 foundExisting = false;
+            for(usize ei = 0u; ei < outMorphTargets.size(); ++ei){
+                if(outMorphTargets[ei].name == targetName){
+                    outIdx = ei;
+                    foundExisting = true;
+                    break;
+                }
+            }
+            if(!foundExisting){
+                outMorphTargets.emplace_back();
+                outMorphTargets.back().name = targetName;
+            }
+            mut SourceMeshMorphTarget dstTarget = outMorphTargets[outIdx];
+            const usize offsetCount = shape.offsetCount();
+            const usize posOffCount = shape.positionOffsetCount();
+            const usize normOffCount = shape.normalOffsetCount();
+            for(usize oi = 0u; oi < offsetCount; ++oi){
+                const u32 logicalVertex = shape.offsetVertex(oi);
+                if(cast<usize>(logicalVertex) >= tracker.positionStreamsByVertex.size())
+                    continue;
+                if(oi < posOffCount){
+                    UfbxVec3 dPos = shape.positionOffset(oi);
+                    if(options.bakeTransforms)
+                        dPos = UfbxTransformDirection(node.geometryToWorld(), dPos);
+                    const VectorSingle deltaVec = LoadUfbxVector(dPos) * VectorSingle(scaleF);
+                    if(IsFinite(deltaVec.xyz) && Dot(deltaVec.xyz, deltaVec.xyz) > 1.0e-12f){
+                        for(const u32 streamIdx : tracker.positionStreamsByVertex[cast<usize>(logicalVertex)]){
+                            SourceMeshMorphDelta entry;
+                            entry.streamIndex = streamIdx;
+                            entry.delta = Vec3(deltaVec);
+                            dstTarget.positionDeltas.push_back(entry);
+                        }
+                    }
+                }
+                if(oi < normOffCount){
+                    UfbxVec3 dNorm = shape.normalOffset(oi);
+                    if(options.bakeTransforms)
+                        dNorm = UfbxTransformDirection(normalToWorld, dNorm);
+                    const VectorSingle deltaVec = LoadUfbxVector(dNorm);
+                    if(IsFinite(deltaVec.xyz) && Dot(deltaVec.xyz, deltaVec.xyz) > 1.0e-12f){
+                        for(const u32 streamIdx : tracker.normalStreamsByVertex[cast<usize>(logicalVertex)]){
+                            SourceMeshMorphDelta entry;
+                            entry.streamIndex = streamIdx;
+                            entry.delta = Vec3(deltaVec);
+                            dstTarget.normalDeltas.push_back(entry);
+                        }
+                    }
+                }
+            }
+            FinalizeMorphDeltaList(dstTarget.positionDeltas);
+            FinalizeMorphDeltaList(dstTarget.normalDeltas);
+        }
+    }
+    usize writeCount = 0u;
+    for(usize i = 0u; i < outMorphTargets.size(); ++i){
+        if(outMorphTargets[i].positionDeltas.empty() && outMorphTargets[i].normalDeltas.empty())
+            continue;
+        if(writeCount != i)
+            outMorphTargets[writeCount] = outMorphTargets[i];
+        ++writeCount;
+    }
+    outMorphTargets.resize(writeCount);
 }
 
 b8 AppendInstanceMesh(
@@ -256,14 +410,22 @@ b8 AppendInstanceMesh(
         smoothNormals.swap(normals.value());
     }
 
+    const b8 hasBlendShapes = mesh.blendDeformerCount() > 0u;
+    MeshLogicalVertexStreamTracker logicalTracker;
+    if(hasBlendShapes){
+        logicalTracker.positionStreamsByVertex.resize(mesh.vertexCount());
+        logicalTracker.normalStreamsByVertex.resize(mesh.vertexCount());
+    }
     const borrow ImportOptions importOptions = options;
     const Span<u16> clusterIndices = Span<u16>(clusterJoints);
     const borrow PositionNormalMap positionNormals = smoothNormals;
-    return VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const normalToWorld, const importOptions, const wantsSkinning, const normalMode, const defaultColor, const importUvs, const importColors, const importTangents, const skin, const clusterIndices, const positionNormals, mut inOutMesh, mut inOutSawVertexColors, mut inOutSawVertexUvs, mut inOutUsedDefaultUvs](const TriangleCornerIndices cornerIndices) -> b8{
+    const b8 ok = VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const normalToWorld, const importOptions, const wantsSkinning, const normalMode, const defaultColor, const importUvs, const importColors, const importTangents, const skin, const clusterIndices, const positionNormals, const hasBlendShapes, mut logicalTracker, mut inOutMesh, mut inOutSawVertexColors, mut inOutSawVertexUvs, mut inOutUsedDefaultUvs](const TriangleCornerIndices cornerIndices) -> b8{
         Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners;
+        Array<u32, s_MeshletTriangleIndexCount> logicalVertices;
         for(usize triangleCornerIndex = 0u; triangleCornerIndex < s_MeshletTriangleIndexCount; ++triangleCornerIndex){
             const u32 cornerIndex = cornerIndices[triangleCornerIndex];
             const u32 logicalVertex = mesh.vertexIndex(cornerIndex);
+            logicalVertices[triangleCornerIndex] = logicalVertex;
 
             SourceTriangleCorner corner;
             const VectorSingle position = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndex);
@@ -315,8 +477,13 @@ b8 AppendInstanceMesh(
             triangleCorners[triangleCornerIndex] = corner;
         }
 
-        return AppendSourceTriangle(normalMode, wantsSkinning, importOptions.triangleAreaLengthSquaredEpsilon, positionNormals, triangleCorners, inOutMesh);
+        return AppendSourceTriangle(normalMode, wantsSkinning, importOptions.triangleAreaLengthSquaredEpsilon, positionNormals, triangleCorners, hasBlendShapes, logicalVertices, logicalTracker, inOutMesh);
     }, inOutTriangleIndices);
+    if(!ok)
+        return false;
+    if(hasBlendShapes)
+        ExtractFbxBlendShapeMorphTargets(mesh, node, normalToWorld, options, logicalTracker, inOutMesh.mesh.morphTargets);
+    return true;
 }
 
 Expected<usize> EstimateSelectedTriangleCorners(const Span<MeshInstance> instances, const Span<usize> selection){
@@ -350,7 +517,10 @@ b8 FinalizeMeshStreams(const NormalMode normalMode, const b8 usedDefaultUvs, con
             return false;
         result.tangentReport = tangentReport.value();
     }
-    const auto canonicalized = CanonicalizeMeshStreams(result.mesh.positions, result.mesh.normals, result.mesh.tangents, result.mesh.uv0, result.mesh.colors, result.mesh.skin, result.mesh.indices.size(), PositionSkinRemap::Deduplicate, result.mesh.vertexRefs);
+    PositionSkinRemap remapMode = PositionSkinRemap::Deduplicate;
+    if(!result.mesh.morphTargets.empty())
+        remapMode = PositionSkinRemap::PreserveMorphIndices;
+    const auto canonicalized = CanonicalizeMeshStreams(result.mesh.positions, result.mesh.normals, result.mesh.tangents, result.mesh.uv0, result.mesh.colors, result.mesh.skin, result.mesh.indices.size(), remapMode, result.mesh.vertexRefs);
     if(!canonicalized.has_value())
         return false;
     ApplyCanonicalizedStreams(canonicalized.value(), result.mesh);

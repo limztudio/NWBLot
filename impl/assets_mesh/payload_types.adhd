@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_MeshBinaryMagic = 0x4D534838u;
+const u32 s_MeshBinaryMagic = 0x4D534839u;
 const u32 s_MeshletSolidTriangleWordBits = 32u;
 const u32 s_MeshletSolidTriangleWordRoundUp = 31u;
 const u32 s_MeshletPackedByte2Shift = s_MeshletPackedByteBits * 2u;
@@ -22,6 +22,24 @@ enum<u32> MeshletRefDeltaWidth{
     U16 = 1u,
     U32 = 2u
 }
+
+[align(4), serialize]
+class MeshMorphDelta{
+    public u32 streamIndex = 0u;
+    public f32x3u delta(0.0f, 0.0f, 0.0f);
+}
+
+[align(8), serialize]
+class MeshMorphTarget{
+    public NameHash nameHash;
+    public u32 positionDeltaOffset = 0u;
+    public u32 positionDeltaCount = 0u;
+    public u32 normalDeltaOffset = 0u;
+    public u32 normalDeltaCount = 0u;
+}
+
+static_assert(size_of<MeshMorphDelta>() == 16u && align_of<MeshMorphDelta>() >= align_of<f32x3u>());
+static_assert(size_of<MeshMorphTarget>() == size_of<NameHash>() + 16u && align_of<MeshMorphTarget>() >= align_of<NameHash>());
 
 [serialize]
 class MeshBinaryHeader{
@@ -37,9 +55,12 @@ class MeshBinaryHeader{
     public u64 meshletAttributeRefDeltaByteCount = 0u;
     public u64 meshletLocalVertexRefCount = 0u;
     public u64 meshletPrimitiveIndexCount = 0u;
+    public u64 morphTargetCount = 0u;
+    public u64 morphPositionDeltaCount = 0u;
+    public u64 morphNormalDeltaCount = 0u;
 }
 
-static_assert(size_of<MeshBinaryHeader>() == size_of<u32>() + size_of<u64>() * 11u, "MeshBinaryHeader layout drifted");
+static_assert(size_of<MeshBinaryHeader>() == size_of<u32>() + size_of<u64>() * 14u, "MeshBinaryHeader layout drifted");
 static_assert(align_of<MeshBinaryHeader>() == 1u, "MeshBinaryHeader must stay packed");
 
 [serialize]
@@ -150,7 +171,10 @@ MeshBinaryHeader MakeMeshBinaryHeader(
     const usize meshletPositionRefDeltaByteCount,
     const usize meshletAttributeRefDeltaByteCount,
     const usize meshletLocalVertexRefCount,
-    const usize meshletPrimitiveIndexCount
+    const usize meshletPrimitiveIndexCount,
+    const usize morphTargetCount,
+    const usize morphPositionDeltaCount,
+    const usize morphNormalDeltaCount
 ){
     MeshBinaryHeader outHeader;
     outHeader.positionCount = cast<u64>(positionCount);
@@ -164,6 +188,9 @@ MeshBinaryHeader MakeMeshBinaryHeader(
     outHeader.meshletAttributeRefDeltaByteCount = cast<u64>(meshletAttributeRefDeltaByteCount);
     outHeader.meshletLocalVertexRefCount = cast<u64>(meshletLocalVertexRefCount);
     outHeader.meshletPrimitiveIndexCount = cast<u64>(meshletPrimitiveIndexCount);
+    outHeader.morphTargetCount = cast<u64>(morphTargetCount);
+    outHeader.morphPositionDeltaCount = cast<u64>(morphPositionDeltaCount);
+    outHeader.morphNormalDeltaCount = cast<u64>(morphNormalDeltaCount);
     return outHeader;
 }
 

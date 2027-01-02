@@ -141,8 +141,29 @@ b8 WriteMeshAsset(const Path outputPath, const SourceMeshStreams mesh){
     if(!ValidatePlainMeshSourceSkin(CountSourceMeshStreams(mesh), mesh.vertexRefs, mesh.indices))
         return false;
 
-    const String doc = BuildMeshAssetDocumentText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices);
+    const String doc = BuildMeshAssetDocumentText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices, Span<SourceMeshMorphTarget>(mesh.morphTargets));
     return WriteNwbTextFile(outputPath, s_MeshAssetTypeText, doc);
+}
+
+b8 WriteAnimationClipAsset(const Path outputPath, const SourceAnimationClip clip){
+    const String doc = BuildAnimationClipDocumentText(clip);
+    return WriteNwbTextFile(outputPath, s_AnimationAssetTypeText, doc);
+}
+
+b8 WriteAnimationClipsOutput(const Path outputPath, const Span<SourceAnimationClip> clips){
+    if(clips.empty()){
+        error("Failed to write NWB animation: no animation clips were extracted");
+        return false;
+    }
+    if(clips.size() == 1u)
+        return WriteAnimationClipAsset(outputPath, clips[0u]);
+    const Path dir = outputPath.parentPath() / outputPath.stem();
+    for(usize i = 0u; i < clips.size(); ++i){
+        const String fileName = StringFormat("{}.nwb", SanitizeAnimationIdentifier(clips[i].name, i));
+        if(!WriteAnimationClipAsset(dir / fileName, clips[i]))
+            return false;
+    }
+    return true;
 }
 
 b8 WriteSkeletonAsset(const Path outputPath, const Span<UfbxNode> joints, const Span<JointMatrix> bindPoseMatrices){
@@ -187,12 +208,13 @@ b8 WriteAssetBunch(
     const Span<UfbxNode> skeletonJoints,
     const Span<JointMatrix> skeletonBindPoseMatrices,
     const Span<MeshSkinInfluence> skinInfluences,
-    const Span<JointMatrix> inverseBindMatrices
+    const Span<JointMatrix> inverseBindMatrices,
+    const Span<SourceAnimationClip> animations
 ){
     String doc;
     doc.reserve(1024u + mesh.vertexRefs.size() * 48u + mesh.indices.size() * 8u);
     doc.append("mesh mesh;\n\n");
-    AppendMeshAssetBodyText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices, s_MeshAssetTypeText, "", doc);
+    AppendMeshAssetBodyText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices, Span<SourceMeshMorphTarget>(mesh.morphTargets), s_MeshAssetTypeText, "", doc);
 
     const b8 skinnedBunch = IsSkinnedAssetBunch(skinName.has_value(), skeletonName.has_value(), !skinInfluences.empty());
     if(skinnedBunch){
@@ -206,7 +228,23 @@ b8 WriteAssetBunch(
         AppendSkinBodyToString(s_SkinAssetTypeText, s_MeshAssetTypeText, s_SkeletonAssetTypeText, skinInfluences, inverseBindMatrices, false, doc);
     }
 
-    AppendAssetBunchModelAndFooterText(skinnedBunch, doc);
+    Vector<String> animVars;
+    HashSet<String> seenVars;
+    animVars.reserve(animations.size());
+    for(usize i = 0u; i < animations.size(); ++i){
+        String varName = SanitizeAnimationIdentifier(animations[i].name, i);
+        if(varName == "mesh" || varName == "skeleton" || varName == "skin" || varName == "model" || varName == "bunch" || seenVars.contains(varName))
+            varName = StringFormat("anim_{}", i);
+        seenVars.insert(varName);
+        doc.append(s_AssetSectionSeparatorText);
+        doc.append("animation ");
+        doc.append(varName);
+        doc.append(";\n\n");
+        AppendAnimationClipBodyText(animations[i], varName, doc);
+        animVars.push_back(varName);
+    }
+
+    AppendAssetBunchModelAndFooterText(skinnedBunch, Span<String>(animVars), doc);
     return WriteNwbTextFile(outputPath, s_AssetBunchDisplayName, doc);
 }
 
@@ -226,7 +264,8 @@ b8 WriteNwbAsset(
     const b8 separateAssets,
     const Span<UfbxNode> skeletonJoints,
     const Span<JointMatrix> skeletonBindPoseMatrices,
-    const Span<JointMatrix> inverseBindMatrices
+    const Span<JointMatrix> inverseBindMatrices,
+    const Span<SourceAnimationClip> animations
 ){
 
     const auto assetTypeResult = ParseAssetTypeText(assetTypeText);
@@ -237,6 +276,8 @@ b8 WriteNwbAsset(
     }
 
     const OutputAssetType assetType = assetTypeResult.value();
+    if(assetType == OutputAssetType::Animation)
+        return WriteAnimationClipsOutput(outputPath, animations);
     if(!ValidateFbxOutputMode(assetType, separateAssets, !mesh.skin.empty(), !skeletonJoints.empty(), !skeletonBindPoseMatrices.empty(), !inverseBindMatrices.empty()))
         return false;
 
@@ -260,10 +301,17 @@ b8 WriteNwbAsset(
 
     if(!skinnedModel){
         if(assetType == OutputAssetType::Bunch && !separateAssets)
-            return WriteAssetBunch(outputPath, mesh, Optional<StringView>(), Optional<StringView>(), skeletonJoints, skeletonBindPoseMatrices, Span<MeshSkinInfluence>(), inverseBindMatrices);
+            return WriteAssetBunch(outputPath, mesh, Optional<StringView>(), Optional<StringView>(), skeletonJoints, skeletonBindPoseMatrices, Span<MeshSkinInfluence>(), inverseBindMatrices, animations);
 
         if(!WriteMeshAsset(meshPath, mesh))
             return false;
+        if(!animations.empty()){
+            for(usize i = 0u; i < animations.size(); ++i){
+                const String animFile = StringFormat("{}.nwb", SanitizeAnimationIdentifier(animations[i].name, i));
+                if(!WriteAnimationClipAsset(packageDirectory / animFile, animations[i]))
+                    return false;
+            }
+        }
         return WriteModelAsset(outputPath, StringView(meshName), Optional<StringView>(), Optional<StringView>());
     }
 
@@ -295,14 +343,22 @@ b8 WriteNwbAsset(
     if(assetType == OutputAssetType::Skin)
         return WriteSkinAsset(outputPath, StringView(meshName), StringView(skeletonName), positionSkin, skeletonOutput.inverseBindMatrices);
     if(assetType == OutputAssetType::Bunch && !separateAssets)
-        return WriteAssetBunch(outputPath, splitMesh, StringView(skinName), StringView(skeletonName), skeletonOutput.joints, skeletonOutput.bindPoseMatrices, positionSkin, skeletonOutput.inverseBindMatrices);
+        return WriteAssetBunch(outputPath, splitMesh, StringView(skinName), StringView(skeletonName), skeletonOutput.joints, skeletonOutput.bindPoseMatrices, positionSkin, skeletonOutput.inverseBindMatrices, animations);
 
-    return
+    b8 ok =
         WriteMeshAsset(meshPath, splitMesh)
         && WriteSkeletonAsset(skeletonPath, skeletonOutput.joints, skeletonOutput.bindPoseMatrices)
         && WriteSkinAsset(skinPath, StringView(meshName), StringView(skeletonName), positionSkin, skeletonOutput.inverseBindMatrices)
         && WriteModelAsset(outputPath, StringView(meshName), StringView(skinName), StringView(skeletonName))
     ;
+    if(ok && !animations.empty()){
+        for(usize i = 0u; i < animations.size(); ++i){
+            const String animFile = StringFormat("{}.nwb", SanitizeAnimationIdentifier(animations[i].name, i));
+            if(!WriteAnimationClipAsset(packageDirectory / animFile, animations[i]))
+                return false;
+        }
+    }
+    return ok;
 }
 
 

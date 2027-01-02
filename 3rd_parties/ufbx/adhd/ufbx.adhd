@@ -23,6 +23,49 @@ extern class UfbxVec4{
     f64 w;
 };
 
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_quat")]
+extern class UfbxQuat{
+    f64 x;
+    f64 y;
+    f64 z;
+    f64 w;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_transform")]
+extern class UfbxTransform{
+    UfbxVec3 translation;
+    UfbxQuat rotation;
+    UfbxVec3 scale;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_baked_vec3")]
+extern class UfbxBakedVec3{
+    f64 time;
+    UfbxVec3 value;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_baked_quat")]
+extern class UfbxBakedQuat{
+    f64 time;
+    UfbxQuat value;
+};
+
+[cpp_header("<ufbx.h>"), cpp_name("::ufbx_bake_opts")]
+extern class UfbxBakeOptions{
+    b8 trim_start_time;
+    f64 resample_rate;
+    f64 minimum_sample_rate;
+    f64 maximum_sample_rate;
+    b8 bake_transform_props;
+    b8 skip_node_transforms;
+    b8 no_resample_rotation;
+    b8 ignore_layer_weight_animation;
+    b8 key_reduction_enabled;
+    b8 key_reduction_rotation;
+    f64 key_reduction_threshold;
+    usize key_reduction_passes;
+};
+
 [cpp_header("<ufbx.h>"), cpp_name("::ufbx_matrix")]
 extern class UfbxMatrix{
     f64 m00;
@@ -60,11 +103,98 @@ extern class UfbxSkinWeight{
 extern class UfbxNode{
     b8 valid()const;
     usize identity()const;
+    u32 elementId()const;
+    u32 typedId()const;
     StringView name()const;
     UfbxNode parent()const;
     Optional<u32> materialId(const usize index)const;
     b8 visible()const;
     const UfbxMatrix geometryToWorld()const;
+    const UfbxTransform localTransform()const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BlendShape")]
+extern class UfbxBlendShape{
+    b8 valid()const;
+    StringView name()const;
+    usize offsetCount()const;
+    u32 offsetVertex(const usize index)const;
+    usize positionOffsetCount()const;
+    UfbxVec3 positionOffset(const usize index)const;
+    usize normalOffsetCount()const;
+    UfbxVec3 normalOffset(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BlendChannel")]
+extern class UfbxBlendChannel{
+    b8 valid()const;
+    u32 elementId()const;
+    u32 typedId()const;
+    StringView name()const;
+    f64 weight()const;
+    UfbxBlendShape targetShape()const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BlendDeformer")]
+extern class UfbxBlendDeformer{
+    b8 valid()const;
+    StringView name()const;
+    usize channelCount()const;
+    UfbxBlendChannel channel(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::AnimStack")]
+extern class UfbxAnimStack{
+    b8 valid()const;
+    StringView name()const;
+    f64 timeBegin()const;
+    f64 timeEnd()const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BakedNode")]
+extern class UfbxBakedNode{
+    b8 valid()const;
+    u32 typedId()const;
+    u32 elementId()const;
+    b8 constantTranslation()const;
+    b8 constantRotation()const;
+    b8 constantScale()const;
+    usize translationKeyCount()const;
+    UfbxBakedVec3 translationKey(const usize index)const;
+    usize rotationKeyCount()const;
+    UfbxBakedQuat rotationKey(const usize index)const;
+    usize scaleKeyCount()const;
+    UfbxBakedVec3 scaleKey(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BakedProp")]
+extern class UfbxBakedProp{
+    b8 valid()const;
+    StringView name()const;
+    b8 constantValue()const;
+    usize keyCount()const;
+    UfbxBakedVec3 key(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BakedElement")]
+extern class UfbxBakedElement{
+    b8 valid()const;
+    u32 elementId()const;
+    usize propCount()const;
+    UfbxBakedProp prop(const usize index)const;
+};
+
+[cpp_name("::NWB::Bindings::Ufbx::BakedAnim")]
+extern class UfbxBakedAnim{
+    b8 bake(const UfbxDocument doc, const usize stackIndex, const UfbxBakeOptions opts, mut UfbxError error);
+    b8 valid()const;
+    f64 playbackDuration()const;
+    f64 playbackTimeBegin()const;
+    f64 playbackTimeEnd()const;
+    usize nodeCount()const;
+    UfbxBakedNode node(const usize index)const;
+    usize elementCount()const;
+    UfbxBakedElement element(const usize index)const;
 };
 
 [cpp_name("::NWB::Bindings::Ufbx::Cluster")]
@@ -101,6 +231,8 @@ extern class UfbxMesh{
     usize vertexCount()const;
     usize skinCount()const;
     UfbxSkin skin(const usize index)const;
+    usize blendDeformerCount()const;
+    UfbxBlendDeformer blendDeformer(const usize index)const;
     u32 vertexIndex(const usize corner)const;
     UfbxFace face(const usize index)const;
     u32 triangulate(mut Span<u32> indices, const UfbxFace face)const;
@@ -163,6 +295,10 @@ extern class UfbxDocument{
     b8 load(const StringView path, const UfbxLoadOptions options, mut UfbxError error);
     usize nodeCount()const;
     UfbxNode node(const usize index)const;
+    usize animStackCount()const;
+    UfbxAnimStack animStack(const usize index)const;
+    usize blendChannelCount()const;
+    UfbxBlendChannel blendChannel(const usize index)const;
 };
 
 [cpp_name("::NWB::Bindings::Ufbx::NodeMesh")]

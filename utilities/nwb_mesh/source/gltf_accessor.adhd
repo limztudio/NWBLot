@@ -223,6 +223,126 @@ b8 ReadGltfPositions(const GltfData data, const JsonValue reference, mut Vector<
     return true;
 }
 
+usize GltfShapeComponentCount(const StringView shape){
+    if(shape == "SCALAR")
+        return 1u;
+    if(shape == "VEC2")
+        return 2u;
+    if(shape == "VEC3")
+        return 3u;
+    if(shape == "VEC4")
+        return 4u;
+    if(shape == "MAT4")
+        return 16u;
+    return 0u;
+}
+
+f32 NormalizeGltfComponentValue(const f32 raw, const u32 component, const b8 normalized){
+    if(!normalized || component == s_GltfFloat)
+        return raw;
+    f32 limit = 65535.0f;
+    if(component == s_GltfByte)
+        limit = 127.0f;
+    else if(component == s_GltfUbyte)
+        limit = 255.0f;
+    else if(component == s_GltfShort)
+        limit = 32767.0f;
+    const f32 scaled = raw / limit;
+    if(scaled < -1.0f)
+        return -1.0f;
+    return scaled;
+}
+
+b8 ResolveGltfTypedAccessor(const GltfData data, const JsonValue reference, const StringView expectedShape, mut GltfAccessor result, mut usize outComponents){
+    usize index = 0u;
+    if(!GltfUnsigned(reference, index))
+        return false;
+    const JsonValue accessor = data.root.field("accessors").at(index);
+    const StringView shape = accessor.field("type").text();
+    if(shape != expectedShape)
+        return false;
+    outComponents = GltfShapeComponentCount(shape);
+    if(outComponents == 0u || !GltfUnsigned(accessor.field("count"), result.count) || result.count > u32.max)
+        return false;
+    const JsonValue kind = accessor.field("componentType");
+    if(!kind.unsignedInteger() || kind.asUint() > u32.max)
+        return false;
+    result.component = cast<u32>(kind.asUint());
+    if(result.component == s_GltfByte || result.component == s_GltfUbyte)
+        result.width = 1u;
+    else if(result.component == s_GltfShort || result.component == s_GltfUshort)
+        result.width = 2u;
+    else if(result.component == s_GltfFloat)
+        result.width = 4u;
+    else
+        return false;
+    if(result.count == 0u)
+        return true;
+    const JsonValue normalized = accessor.field("normalized");
+    if(normalized.present() && !normalized.boolean())
+        return false;
+    result.normalized = normalized.present() && normalized.asBool();
+    const usize elementBytes = result.width * outComponents;
+    const JsonValue sparse = accessor.field("sparse");
+    if(accessor.field("bufferView").present()){
+        if(!ResolveGltfView(data, accessor, elementBytes, result.count, true, result.base))
+            return false;
+    }
+    else if(!sparse.present())
+        return false;
+    if(sparse.present()){
+        const JsonValue indices = sparse.field("indices");
+        u32 indexKind = 0u;
+        usize indexSize = 0u;
+        if(
+            !GltfUnsigned(sparse.field("count"), result.patchCount)
+            || result.patchCount > result.count
+            || !GltfComponent(indices, true, indexKind, indexSize)
+            || !ResolveGltfView(data, indices, indexSize, result.patchCount, false, result.indices)
+            || !ResolveGltfView(data, sparse.field("values"), elementBytes, result.patchCount, false, result.values)
+        )
+            return false;
+    }
+    return true;
+}
+
+b8 ReadGltfFloats(const GltfData data, const JsonValue reference, const StringView expectedShape, mut Vector<f32> outValues, mut usize outCount){
+    GltfAccessor accessor;
+    usize components = 0u;
+    if(!ResolveGltfTypedAccessor(data, reference, expectedShape, accessor, components))
+        return false;
+    outCount = accessor.count;
+    outValues.assign(accessor.count * components, 0.0f);
+    if(accessor.base.stride != 0u){
+        for(usize i = 0u; i < accessor.count; ++i){
+            const usize srcStart = i * accessor.base.stride;
+            const usize dstStart = i * components;
+            for(usize c = 0u; c < components; ++c){
+                const f32 raw = GltfCoordinate(accessor.base.bytes, srcStart + c * accessor.width, accessor.component);
+                const f32 val = NormalizeGltfComponentValue(raw, accessor.component, accessor.normalized);
+                if(!IsFinite(VectorSingle(val)))
+                    return false;
+                outValues[dstStart + c] = val;
+            }
+        }
+    }
+    for(usize i = 0u; i < accessor.patchCount; ++i){
+        const usize target = GltfIndex(accessor.indices, i, accessor.indices.stride);
+        if(target >= accessor.count)
+            return false;
+        const usize srcStart = i * accessor.values.stride;
+        const usize dstStart = target * components;
+        for(usize c = 0u; c < components; ++c){
+            const f32 raw = GltfCoordinate(accessor.values.bytes, srcStart + c * accessor.width, accessor.component);
+            const f32 val = NormalizeGltfComponentValue(raw, accessor.component, accessor.normalized);
+            if(!IsFinite(VectorSingle(val)))
+                return false;
+            outValues[dstStart + c] = val;
+        }
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

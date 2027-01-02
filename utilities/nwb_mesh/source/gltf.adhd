@@ -101,11 +101,22 @@ b8 EmitGltfTriangles(const Span<u32> raw, const i64 mode, const b8 flipped, mut 
     return true;
 }
 
+class GltfSourceMorphDelta{
+    public u32 vertexIndex = 0u;
+    public f32x3u delta;
+}
+
+class GltfSourceMorphTarget{
+    public String name;
+    public Vector<GltfSourceMorphDelta> positionDeltas;
+    public Vector<GltfSourceMorphDelta> normalDeltas;
+}
+
 class GltfMeshPart{
     public Vector<f32x4> positions;
     public Vector<u32> indices;
 
-    public b8 append(const GltfData data, const JsonValue primitive, const JsonValue weights, const MatrixSingle world, const b8 flipped, mut SourceMesh mesh, mut b8 hasMaterials){
+    public b8 append(const GltfData data, const JsonValue primitive, const JsonValue weights, const JsonValue targetNames, const b8 preserveMorphTargets, const MatrixSingle world, const b8 flipped, mut SourceMesh mesh, mut Vector<GltfSourceMorphTarget> outMorphTargets, mut b8 hasMaterials){
         if(!primitive.object())
             return false;
         const JsonValue extensions = primitive.field("extensions");
@@ -128,9 +139,77 @@ class GltfMeshPart{
             return true;
         if(!ReadGltfPositions(data, position, this.positions) || this.positions.size() > u32.max - mesh.vertices.size())
             return false;
+        const u32 base = cast<u32>(mesh.vertices.size());
         const JsonValue targets = primitive.field("targets");
-        if(targets.present() && !ApplyGltfMorphs(data, targets, weights, this.positions))
-            return false;
+        if(targets.present()){
+            if(preserveMorphTargets){
+                if(!targets.array())
+                    return false;
+                Vector<f32x4> posDeltas;
+                Vector<f32x4> normDeltas;
+                const MatrixSingle normalMat = MatrixTranspose(Inverse(world));
+                if(!IsFinite(normalMat[0u]) || !IsFinite(normalMat[1u]) || !IsFinite(normalMat[2u]))
+                    return false;
+                for(usize ti = 0u; ti < targets.size(); ++ti){
+                    const JsonValue target = targets.at(ti);
+                    if(!target.object())
+                        return false;
+                    String tName;
+                    if(targetNames.array() && ti < targetNames.size() && !targetNames.at(ti).text().empty())
+                        tName.assign(targetNames.at(ti).text());
+                    else
+                        tName = StringFormat("target_{}", ti);
+                    usize outIdx = outMorphTargets.size();
+                    b8 foundExisting = false;
+                    for(usize existing = 0u; existing < outMorphTargets.size(); ++existing){
+                        if(outMorphTargets[existing].name == tName){
+                            outIdx = existing;
+                            foundExisting = true;
+                            break;
+                        }
+                    }
+                    if(!foundExisting){
+                        outMorphTargets.emplace_back();
+                        outMorphTargets.back().name = tName;
+                    }
+                    const JsonValue posRef = target.field("POSITION");
+                    if(posRef.present()){
+                        if(!ReadGltfPositions(data, posRef, posDeltas) || posDeltas.size() != this.positions.size())
+                            return false;
+                        for(usize k = 0u; k < posDeltas.size(); ++k){
+                            const VectorSingle d = Vector3TransformNormal(VectorSingle(posDeltas[k]), world);
+                            if(!IsFinite(d.xyz))
+                                return false;
+                            if(Dot(d.xyz, d.xyz) > 1.0e-12f){
+                                GltfSourceMorphDelta entry;
+                                entry.vertexIndex = base + cast<u32>(k);
+                                entry.delta = f32x3u(d.x, d.y, d.z);
+                                outMorphTargets[outIdx].positionDeltas.push_back(entry);
+                            }
+                        }
+                    }
+                    const JsonValue normRef = target.field("NORMAL");
+                    if(normRef.present()){
+                        if(!ReadGltfPositions(data, normRef, normDeltas) || normDeltas.size() != this.positions.size())
+                            return false;
+                        for(usize k = 0u; k < normDeltas.size(); ++k){
+                            const VectorSingle d = Vector3TransformNormal(VectorSingle(normDeltas[k]), normalMat);
+                            if(!IsFinite(d.xyz))
+                                return false;
+                            if(Dot(d.xyz, d.xyz) > 1.0e-12f){
+                                GltfSourceMorphDelta entry;
+                                entry.vertexIndex = base + cast<u32>(k);
+                                entry.delta = f32x3u(d.x, d.y, d.z);
+                                outMorphTargets[outIdx].normalDeltas.push_back(entry);
+                            }
+                        }
+                    }
+                }
+            }
+            else if(!ApplyGltfMorphs(data, targets, weights, this.positions)){
+                return false;
+            }
+        }
 
         const JsonValue material = primitive.field("material");
         u16 slot = 0u;
@@ -140,7 +219,6 @@ class GltfMeshPart{
             slot = cast<u16>(material.asUint());
             hasMaterials = true;
         }
-        const u32 base = cast<u32>(mesh.vertices.size());
         for(usize i = 0u; i < this.positions.size(); ++i){
             const VectorSingle point = VectorSetW(Vector3Transform(VectorSetW(VectorSingle(this.positions[i]), 1.0f), world), 0.0f);
             if(!IsFinite(point))
@@ -175,7 +253,7 @@ class GltfMeshPart{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AppendGltfMesh(const GltfData data, const usize index, const JsonValue nodeWeights, const MatrixSingle world, const StringView name, const b8 selected, mut SourceMesh mesh, mut b8 hasMaterials){
+b8 AppendGltfMesh(const GltfData data, const usize index, const JsonValue nodeWeights, const b8 preserveMorphTargets, const MatrixSingle world, const StringView name, const b8 selected, mut SourceMesh mesh, mut Vector<GltfSourceMorphTarget> outMorphTargets, mut b8 hasMaterials){
     const JsonValue entry = data.root.field("meshes").at(index);
     const JsonValue primitives = entry.field("primitives");
     if(!primitives.array())
@@ -185,12 +263,13 @@ b8 AppendGltfMesh(const GltfData data, const usize index, const JsonValue nodeWe
     JsonValue weights = nodeWeights;
     if(weights.size() == 0u)
         weights = entry.field("weights");
+    const JsonValue targetNames = entry.field("extras").field("targetNames");
     const f32 det = Dot(world[0u].xyz, Cross(world[1u], world[2u]).xyz);
-    if(!IsFinite(VectorSingle(det)))
+    if(!IsFinite(VectorSingle(det)) || (preserveMorphTargets && Abs(det) <= 1.0e-12f))
         return false;
     GltfMeshPart part;
     for(usize i = 0u; i < primitives.size(); ++i){
-        if(!part.append(data, primitives.at(i), weights, world, det < 0.0f, mesh, hasMaterials))
+        if(!part.append(data, primitives.at(i), weights, targetNames, preserveMorphTargets, world, det < 0.0f, mesh, outMorphTargets, hasMaterials))
             return false;
     }
     return true;
@@ -237,7 +316,8 @@ b8 GltfRoots(const JsonValue doc, const JsonValue nodes, mut Vector<GltfNodeVisi
     return true;
 }
 
-b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+b8 LoadGltfMeshInternal(const Path path, const Span<u8> bytes, const StringView name, const b8 preserveMorphTargets, mut SourceMesh mesh, mut Vector<GltfSourceMorphTarget> outMorphTargets){
+    outMorphTargets.clear();
     JsonDocument document;
     GlbBuffer binary;
     if(!ReadGltfDocument(bytes, document, binary))
@@ -255,7 +335,7 @@ b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mu
     b8 hasMaterials = false;
     if(nodes.size() == 0u){
         for(usize i = 0u; i < entries.size(); ++i){
-            if(!AppendGltfMesh(data, i, JsonValue(), MatrixIdentity(), name, false, mesh, hasMaterials))
+            if(!AppendGltfMesh(data, i, JsonValue(), preserveMorphTargets, MatrixIdentity(), name, false, mesh, outMorphTargets, hasMaterials))
                 return false;
         }
     }
@@ -281,7 +361,7 @@ b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mu
             if(reference.present()){
                 usize index = 0u;
                 const JsonValue weights = node.field("weights");
-                if(!GltfUnsigned(reference, index) || (weights.present() && !weights.array()) || !AppendGltfMesh(data, index, weights, world, name, selected, mesh, hasMaterials))
+                if(!GltfUnsigned(reference, index) || (weights.present() && !weights.array()) || !AppendGltfMesh(data, index, weights, preserveMorphTargets, world, name, selected, mesh, outMorphTargets, hasMaterials))
                     return false;
             }
             const JsonValue children = node.field("children");
@@ -296,7 +376,43 @@ b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mu
             }
         }
     }
-    return name.empty() || mesh.compact();
+    if(name.empty())
+        return true;
+    Vector<u32> remap;
+    if(!mesh.compact(remap))
+        return false;
+    if(preserveMorphTargets && !outMorphTargets.empty() && !remap.empty()){
+        for(mut GltfSourceMorphTarget target : outMorphTargets){
+            Vector<GltfSourceMorphDelta> mappedPos;
+            for(const GltfSourceMorphDelta d : target.positionDeltas){
+                if(cast<usize>(d.vertexIndex) < remap.size() && remap[cast<usize>(d.vertexIndex)] != u32.max){
+                    GltfSourceMorphDelta entry = d;
+                    entry.vertexIndex = remap[cast<usize>(d.vertexIndex)];
+                    mappedPos.push_back(entry);
+                }
+            }
+            target.positionDeltas = mappedPos;
+            Vector<GltfSourceMorphDelta> mappedNorm;
+            for(const GltfSourceMorphDelta d : target.normalDeltas){
+                if(cast<usize>(d.vertexIndex) < remap.size() && remap[cast<usize>(d.vertexIndex)] != u32.max){
+                    GltfSourceMorphDelta entry = d;
+                    entry.vertexIndex = remap[cast<usize>(d.vertexIndex)];
+                    mappedNorm.push_back(entry);
+                }
+            }
+            target.normalDeltas = mappedNorm;
+        }
+    }
+    return true;
+}
+
+b8 LoadGltfMesh(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh){
+    Vector<GltfSourceMorphTarget> unusedMorphs;
+    return LoadGltfMeshInternal(path, bytes, name, false, mesh, unusedMorphs);
+}
+
+b8 LoadGltfMeshWithMorphs(const Path path, const Span<u8> bytes, const StringView name, mut SourceMesh mesh, mut Vector<GltfSourceMorphTarget> outMorphTargets){
+    return LoadGltfMeshInternal(path, bytes, name, true, mesh, outMorphTargets);
 }
 
 

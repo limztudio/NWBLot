@@ -9,4 +9,4 @@ nwb_target_adhd_sources(nwb_ecs_mesh_skinning
         ${_nwb_ecs_mesh_skinning_adhd_sources}
 )
 unset(_nwb_ecs_mesh_skinning_adhd_sources)
-target_link_libraries(nwb_ecs_mesh_skinning PUBLIC nwb_impl_graphics_common nwb_ecs_mesh nwb_ecs_mesh_runtime_shaders nwb_ecs_skeleton nwb_graphics nwb_assets_mesh nwb_assets_scene nwb_gpu_dispatch)
+target_link_libraries(nwb_ecs_mesh_skinning PUBLIC nwb_impl_graphics_common nwb_ecs_mesh nwb_ecs_mesh_runtime_shaders nwb_ecs_model_components nwb_ecs_skeleton nwb_graphics nwb_assets_mesh nwb_assets_scene nwb_gpu_dispatch)

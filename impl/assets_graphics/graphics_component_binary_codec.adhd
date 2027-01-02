@@ -15,6 +15,8 @@ const usize s_MaterialInstanceComponentHeaderBinaryBytes = 80u;
 const usize s_SkeletonComponentHeaderBinaryBytes = 8u;
 const usize s_SkeletonPoseJointBinaryStrideBytes = 52u;
 const usize s_SkinnedMeshBindingComponentPayloadBinaryBytes = 128u;
+const usize s_MorphTargetWeightComponentHeaderBinaryBytes = 8u;
+const usize s_MorphTargetWeightEntryBinaryBytes = 72u;
 const usize s_CsgMeshReceiverPayloadBinaryBytes = 72u;
 const usize s_CsgCutterComponentHeaderBinaryBytes = 240u;
 
@@ -25,6 +27,8 @@ static_assert(size_of<SkeletonComponentHeaderBinary>() == s_SkeletonComponentHea
 static_assert(size_of<SkeletonJointMatrix>() == s_SkeletonJointMatrixBinaryBytes, "SkeletonJointMatrix size mismatch");
 static_assert(size_of<u32>() + size_of<SkeletonJointMatrix>() == s_SkeletonPoseJointBinaryStrideBytes, "SkeletonPose joint stride size mismatch");
 static_assert(size_of<SkinnedMeshBindingComponentPayloadBinary>() == s_SkinnedMeshBindingComponentPayloadBinaryBytes, "SkinnedMeshBindingComponentPayloadBinary size mismatch");
+static_assert(size_of<MorphTargetWeightComponentHeaderBinary>() == s_MorphTargetWeightComponentHeaderBinaryBytes, "MorphTargetWeightComponentHeaderBinary size mismatch");
+static_assert(size_of<MorphTargetWeightEntryBinary>() == s_MorphTargetWeightEntryBinaryBytes, "MorphTargetWeightEntryBinary size mismatch");
 static_assert(size_of<CsgMeshReceiverPayloadBinary>() == s_CsgMeshReceiverPayloadBinaryBytes, "CsgMeshReceiverPayloadBinary size mismatch");
 static_assert(size_of<CsgCutterComponentHeaderBinary>() == s_CsgCutterComponentHeaderBinaryBytes, "CsgCutterComponentHeaderBinary size mismatch");
 static_assert(offset_of<CsgCutterComponentHeaderBinary>(worldToShape) == 128u && offset_of<CsgCutterComponentHeaderBinary>(reserved1) == 232u, "CsgCutterComponentHeaderBinary layout mismatch");
@@ -477,6 +481,112 @@ class GraphicsComponentBinaryCodec{
         outComponent.skeletonEntity = s_InvalidEntityId;
         outComponent.skeletonEntityName = Name(binaryPayload.value().skeletonEntityNameHash);
         outComponent.runtimeMesh = s_InvalidRuntimeMeshHandle;
+        return outComponent;
+    }
+
+    public b8 validateMorphTargetWeights(const MorphTargetWeightComponent component, const Name virtualPath, const StringView context)const{
+        if(component.weights.size() > cast<usize>(u32.max)){
+            error("{} failed: morph_target_weights_component '{}' weight count overflows", context, virtualPath.resolvedText());
+            return false;
+        }
+        HashSet<NameHash> seenNames;
+        seenNames.reserve(component.weights.size());
+        for(const MorphTargetWeightEntry entry : component.weights){
+            if(entry.targetName == s_NameNone){
+                error("{} failed: morph_target_weights_component '{}' contains empty target name", context, virtualPath.resolvedText());
+                return false;
+            }
+            if(!IsFinite(entry.weight)){
+                error("{} failed: morph_target_weights_component '{}' target '{}' has non-finite weight", context, virtualPath.resolvedText(), entry.targetName.resolvedText());
+                return false;
+            }
+            if(!seenNames.insert(entry.targetName.hash()).second){
+                error("{} failed: morph_target_weights_component '{}' contains duplicate target '{}'", context, virtualPath.resolvedText(), entry.targetName.resolvedText());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public b8 appendMorphTargetWeights(const MorphTargetWeightComponent component, mut Vector<u8> outBinary)const{
+        const usize weightCount = component.weights.size();
+        if(weightCount > cast<usize>(u32.max))
+            return false;
+        if(weightCount > (usize.max - s_MorphTargetWeightComponentHeaderBinaryBytes) / s_MorphTargetWeightEntryBinaryBytes)
+            return false;
+        const usize totalBytes = s_MorphTargetWeightComponentHeaderBinaryBytes + weightCount * s_MorphTargetWeightEntryBinaryBytes;
+        if(!CanAppendBytes(outBinary, totalBytes))
+            return false;
+        MorphTargetWeightComponentHeaderBinary header;
+        header.weightCount = cast<u32>(weightCount);
+        header.reserved0 = 0u;
+        const usize startSize = outBinary.size();
+        outBinary.reserve(startSize + totalBytes);
+        AppendPOD(outBinary, header);
+        HashSet<NameHash> seenNames;
+        seenNames.reserve(weightCount);
+        for(const MorphTargetWeightEntry entry : component.weights){
+            if(entry.targetName == s_NameNone || !IsFinite(entry.weight) || !seenNames.insert(entry.targetName.hash()).second){
+                outBinary.resize(startSize);
+                return false;
+            }
+            MorphTargetWeightEntryBinary binaryEntry;
+            binaryEntry.targetNameHash = entry.targetName.hash();
+            binaryEntry.weight = entry.weight;
+            binaryEntry.reserved0 = 0u;
+            AppendPOD(outBinary, binaryEntry);
+        }
+        return true;
+    }
+
+    public b8 serializeMorphTargetWeights(const MorphTargetWeightComponent component, mut Vector<u8> outPayload)const{
+        outPayload.clear();
+        return this.appendMorphTargetWeights(component, outPayload);
+    }
+
+    public Expected<MorphTargetWeightComponent> deserializeMorphTargetWeights(const Span<u8> payload)const{
+        usize cursor = 0u;
+        const Expected<MorphTargetWeightComponentHeaderBinary> headerResult = ReadPOD<MorphTargetWeightComponentHeaderBinary>(payload, cursor);
+        if(!headerResult.has_value()){
+            error("MorphTargetWeightComponentAsset::loadComponentPayload failed: truncated header");
+            return MakeUnexpected(Failure());
+        }
+        const MorphTargetWeightComponentHeaderBinary header = headerResult.value();
+        if(header.reserved0 != 0u){
+            error("MorphTargetWeightComponentAsset::loadComponentPayload failed: non-zero header reserved bytes");
+            return MakeUnexpected(Failure());
+        }
+        const usize weightCount = cast<usize>(header.weightCount);
+        const usize remainingBytes = payload.size() - cursor;
+        if(remainingBytes % s_MorphTargetWeightEntryBinaryBytes != 0u || remainingBytes / s_MorphTargetWeightEntryBinaryBytes != weightCount){
+            error("MorphTargetWeightComponentAsset::loadComponentPayload failed: entry payload size mismatch");
+            return MakeUnexpected(Failure());
+        }
+        MorphTargetWeightComponent outComponent;
+        if(!CanStoreValueCount(outComponent.weights, weightCount)){
+            error("MorphTargetWeightComponentAsset::loadComponentPayload failed: weight count exceeds capacity");
+            return MakeUnexpected(Failure());
+        }
+        outComponent.weights.reserve(weightCount);
+        HashSet<NameHash> seenNames;
+        seenNames.reserve(weightCount);
+        for(usize i = 0u; i < weightCount; ++i){
+            const Expected<MorphTargetWeightEntryBinary> entryResult = ReadPOD<MorphTargetWeightEntryBinary>(payload, cursor);
+            if(!entryResult.has_value()){
+                error("MorphTargetWeightComponentAsset::loadComponentPayload failed: truncated entry");
+                return MakeUnexpected(Failure());
+            }
+            const MorphTargetWeightEntryBinary binaryEntry = entryResult.value();
+            const Name targetName(binaryEntry.targetNameHash);
+            if(binaryEntry.reserved0 != 0u || targetName == s_NameNone || !IsFinite(binaryEntry.weight) || !seenNames.insert(binaryEntry.targetNameHash).second){
+                error("MorphTargetWeightComponentAsset::loadComponentPayload failed: invalid morph weight entry");
+                return MakeUnexpected(Failure());
+            }
+            MorphTargetWeightEntry entry;
+            entry.targetName = targetName;
+            entry.weight = binaryEntry.weight;
+            outComponent.weights.push_back(entry);
+        }
         return outComponent;
     }
 

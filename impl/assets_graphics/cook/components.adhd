@@ -39,6 +39,7 @@ type RendererComponentCookEntry = TypedComponentCookEntry<RendererComponent>;
 type SkeletonJointPaletteComponentCookEntry = TypedComponentCookEntry<SkeletonJointPaletteComponent>;
 type SkeletonPoseComponentCookEntry = TypedComponentCookEntry<SkeletonPoseComponent>;
 type SkinnedMeshBindingComponentCookEntry = TypedComponentCookEntry<SkinnedMeshBindingComponent>;
+type MorphTargetWeightComponentCookEntry = TypedComponentCookEntry<MorphTargetWeightComponent>;
 type StaticCsgMeshComponentCookEntry = TypedComponentCookEntry<StaticCsgMeshComponent>;
 type SkinnedCsgMeshComponentCookEntry = TypedComponentCookEntry<SkinnedCsgMeshComponent>;
 type CsgCutterComponentCookEntry = TypedComponentCookEntry<CsgCutterComponent>;
@@ -50,6 +51,7 @@ type MaterialInstanceComponentCodec = TypedComponentAssetCodec<MaterialInstanceC
 type SkeletonJointPaletteComponentCodec = TypedComponentAssetCodec<SkeletonJointPaletteComponentAsset>;
 type SkeletonPoseComponentCodec = TypedComponentAssetCodec<SkeletonPoseComponentAsset>;
 type SkinnedMeshBindingComponentCodec = TypedComponentAssetCodec<SkinnedMeshBindingComponentAsset>;
+type MorphTargetWeightComponentCodec = TypedComponentAssetCodec<MorphTargetWeightComponentAsset>;
 type StaticCsgMeshComponentCodec = TypedComponentAssetCodec<StaticCsgMeshComponentAsset>;
 type SkinnedCsgMeshComponentCodec = TypedComponentAssetCodec<SkinnedCsgMeshComponentAsset>;
 type CsgCutterComponentCodec = TypedComponentAssetCodec<CsgCutterComponentAsset>;
@@ -534,6 +536,63 @@ Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentC
         return MakeUnexpected(Failure());
     entry.component.skeletonEntityName = skeletonEntityName.value();
     if(!BuildComponentAssetFromEntry<SkinnedMeshBindingComponentAsset, SkinnedMeshBindingComponentCookEntry>(entry).has_value())
+        return MakeUnexpected(Failure());
+    return entry;
+}
+
+b8 LessMorphTargetWeightEntry(const MorphTargetWeightEntry lhs, const MorphTargetWeightEntry rhs){
+    return lhs.targetName.resolvedText() < rhs.targetName.resolvedText();
+}
+
+Expected<MorphTargetWeightComponentCookEntry> ParseMorphTargetWeightComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
+    MorphTargetWeightComponentCookEntry entry;
+    if(
+        !CheckMetadataAssetMap(file, asset, s_MorphTargetWeightComponentDiagnosticPrefix)
+        || !AssignCookEntryVirtualPath(virtualPath, file, s_MorphTargetWeightComponentDiagnosticPrefix, entry)
+        || !ValidateMetadataAssetFields(file, asset, s_MorphTargetWeightComponentDiagnosticPrefix, IsAllowedMorphTargetWeightComponentMetadataField)
+    )
+        return MakeUnexpected(Failure());
+
+    const Optional<const MetascriptValue> weightsField = asset.borrowField(s_MorphTargetWeightsField);
+    if(!weightsField.has_value())
+        return entry;
+    if(!weightsField.value().isMap()){
+        error("{} '{}': field '{}' must be a map", s_MorphTargetWeightComponentDiagnosticPrefix, file, s_MorphTargetWeightsField);
+        return MakeUnexpected(Failure());
+    }
+    const String fileText = PathToString(file);
+    const StringView fileTextRef = fileText;
+    HashSet<NameHash> seenNames;
+    if(!weightsField.value().forEachMapEntry(
+        lambda[const fileTextRef, mut entry, mut seenNames](const StringView rawKey, const MetascriptValue rawVal) -> b8{
+            const StringView trimmedKey = TrimView(rawKey);
+            if(trimmedKey.empty() || trimmedKey != rawKey){
+                error("{} '{}': weight target '{}' must not be empty or padded", s_MorphTargetWeightComponentDiagnosticPrefix, fileTextRef, rawKey);
+                return false;
+            }
+            const Expected<Name> parsedName = ParseName(trimmedKey);
+            if(!parsedName.has_value() || parsedName.value() == s_NameNone){
+                error("{} '{}': weight target '{}' is invalid", s_MorphTargetWeightComponentDiagnosticPrefix, fileTextRef, rawKey);
+                return false;
+            }
+            if(!seenNames.insert(parsedName.value().hash()).second){
+                error("{} '{}': duplicate weight target '{}'", s_MorphTargetWeightComponentDiagnosticPrefix, fileTextRef, rawKey);
+                return false;
+            }
+            const Expected<f32> weight = ReadMetadataFiniteF32Value(Path(fileTextRef), rawVal, s_MorphTargetWeightComponentDiagnosticPrefix, s_MorphTargetWeightsField);
+            if(!weight.has_value())
+                return false;
+            MorphTargetWeightEntry item;
+            item.targetName = parsedName.value();
+            item.weight = weight.value();
+            entry.component.weights.push_back(item);
+            return true;
+        }
+    ))
+        return MakeUnexpected(Failure());
+    if(entry.component.weights.size() > 1u)
+        SortSequence<MorphTargetWeightEntry>(entry.component.weights, LessMorphTargetWeightEntry);
+    if(!BuildComponentAssetFromEntry<MorphTargetWeightComponentAsset, MorphTargetWeightComponentCookEntry>(entry).has_value())
         return MakeUnexpected(Failure());
     return entry;
 }

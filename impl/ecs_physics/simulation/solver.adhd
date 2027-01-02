@@ -95,6 +95,15 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     world.flushDirtyBodyMasses();
     world.ensureCpuBroadphaseSynced();
 
+    if(world.awakeBodyCount() == 0u && world.m_broadPhase.moveArray.empty() && world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands.empty() && !world.m_def.enableStaticStaticSensorEvents){
+        world.m_cpuScratch.parEnlargeAnyMoved = false;
+        if(dt > 0.0f && subStepCount > 0u)
+            world.dispatchEventListeners();
+        RecordWorldStepStats(world, 0u, 0u, 0u, 0u, 0u, ExecutionBackendUsed::Cpu);
+        world.m_inStep = false;
+        return;
+    }
+
     const Timer tBroadStart = TimerNow();
     WakeJointConnectedIslands(world);
     EnlargeFastAndBulletBroadphaseBounds(world, dt);

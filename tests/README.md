@@ -33,6 +33,18 @@ ctest --preset linux-clang-dbg --output-on-failure
 
 On Windows use `python`, the target architecture and its matching [test preset](../CMakePresets.json). For a focused capture, build `testbed`, `nwb_testbed_smoke_assets` and `nwb_logserver`, then select `^nwb_testbed_window_capture_smoke$` with `ctest -R`. Reserve `tooldbg` for debugging pipeline and utility tools.
 
+## Measure CPU physics
+
+Build the opt-in [physics benchmark](performance/physics/benchmark.adhd) in `fin`. On Linux x64 with a configured full build, run all scenarios or pass one name to isolate a workload.
+
+```sh
+cmake --build __cmake/build/linux-clang-x64 --config fin --target nwb_physics_benchmark
+__exec/linux/x64/full/fin/physics_benchmark
+__exec/linux/x64/full/fin/physics_benchmark stacks
+```
+
+Each JSON line reports the median nanoseconds per world step or query batch over nine samples after 24 warm-up iterations. Simulation runs at 60 Hz with four substeps. The parallel cases allow the shared CPU scheduler to distribute work. Scene construction, validation and checksums run outside the timed loop. Compare matching names and checksums with the same build settings, worker configuration and system load. Simulation checksums cover the final world snapshot payload. Query checksums cover the ordered hit shapes, fractions, points and normals after checking the hit and miss pattern.
+
 ## Interpret a smoke result
 
 The [shared smoke runner](smoke/capture/outcome.py) reports an unmet prerequisite as `SmokePrerequisiteError` and returns 77. A validation failure raises `SmokeTestError`. Check the skip reason before counting coverage. A test that needs a dedicated compute queue can skip on a device that successfully renders using its graphics queue.

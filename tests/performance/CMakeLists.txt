@@ -1,5 +1,11 @@
 add_subdirectory(particles)
 
+nwb_declare_executable(nwb_physics_benchmark)
+set_target_properties(nwb_physics_benchmark PROPERTIES EXCLUDE_FROM_ALL TRUE)
+nwb_target_adhd_sources(nwb_physics_benchmark NAMESPACE "NWB::Tests::PhysicsPerformance" SOURCES "${CMAKE_CURRENT_LIST_DIR}/physics/benchmark.adhd")
+target_link_libraries(nwb_physics_benchmark PRIVATE nwb_physics nwb_tool_cli)
+nwb_target_console_entry(nwb_physics_benchmark "tests/performance/physics/benchmark.adhd.h" "NWB::Tests::PhysicsPerformance::RunConsole" "physics_benchmark" "1")
+
 nwb_declare_executable(nwb_audio_benchmark)
 set_target_properties(nwb_audio_benchmark PROPERTIES EXCLUDE_FROM_ALL TRUE)
 nwb_target_adhd_sources(nwb_audio_benchmark NAMESPACE "NWB::Tests::AudioCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio/benchmark.adhd")

@@ -1,0 +1,277 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <utilities/cli/tool_cli.adhd>
+
+#include <impl/ecs_physics/simulation/snapshot_restore.adhd>
+#include <impl/ecs_physics/simulation/solver.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_Samples = 9u;
+const f32 s_StepSeconds = 1.0f / 60.0f;
+
+
+enum<u8> Workload{
+    Free,
+    Sleeping,
+    Spinning,
+    Bullets,
+    Spheres,
+    Boxes,
+    Stacks,
+    Joints,
+    Rays,
+    Sweeps,
+    kCount
+}
+
+class Scenario{
+    public StringView label;
+    public Workload mode;
+    public u32 bodies;
+    public u32 repeats;
+    public b8 parallel;
+
+
+    public Scenario(const StringView label, const Workload mode, const u32 bodies, const u32 repeats, const b8 parallel){
+        this.label = label;
+        this.mode = mode;
+        this.bodies = bodies;
+        this.repeats = repeats;
+        this.parallel = parallel;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class PhysicsWorkload{
+    public PhysicsWorld world;
+    public Vector<BodyId> ids;
+    public Vector<RayCastInput> rays;
+    public Vector<RayCastHit> rayHits;
+    public ShapeProxy probe;
+    public Vector<ShapeCastInput> sweeps;
+    public Vector<ShapeCastHit> sweepHits;
+
+
+    public b8 prepare(const Scenario spec){
+        const b8 grounded = spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::Stacks;
+        const b8 queries = spec.mode == Workload::Rays || spec.mode == Workload::Sweeps;
+        WorldDef settings;
+        settings.enableSleep = spec.mode == Workload::Sleeping;
+        if(!grounded)
+            settings.gravity = f32x4(0.0f);
+        if(!this.world.setWorldDef(settings))
+            return false;
+        this.world.setCpuParallelEnabled(spec.parallel);
+        if(grounded){
+            BodyDef ground;
+            ground.position = f32x4(32.0f, -0.5f, 32.0f, 0.0f);
+            const auto floorId = this.world.createBody(ground);
+            const auto slab = MakeBoxHull(40.0f, 0.5f, 40.0f, 0.0f);
+            if(!floorId.has_value() || !slab.has_value() || !this.world.createHullShape(floorId.value(), ShapeDef(), slab.value()).has_value())
+                return false;
+        }
+
+        const auto box = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f);
+        const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+        const auto probe = MakeSphereShape(VectorSingle(0.0f), 0.15f);
+        if(!box.has_value() || !ball.has_value() || !probe.has_value())
+            return false;
+        this.probe = MakeSphereProxy(probe.value());
+        this.ids.reserve(spec.bodies);
+        if(queries){
+            this.rays.reserve(spec.bodies);
+            this.sweeps.reserve(spec.bodies);
+        }
+        for(u32 i = 0u; i < spec.bodies; ++i){
+            BodyDef body;
+            body.type = BodyType::Dynamic;
+            u32 column = i;
+            f32 y = 0.5f;
+            if(spec.mode == Workload::Stacks){
+                column = i / 8u;
+                y += cast<f32>(i % 8u);
+            }
+            const f32 x = cast<f32>(column % 32u) * 2.0f;
+            const f32 z = cast<f32>(column / 32u) * 2.0f;
+            body.position = f32x4(x, y, z, 0.0f);
+            if(queries){
+                body.type = BodyType::Static;
+                f32 offset = 0.0f;
+                if(i % 4u == 0u)
+                    offset = 0.85f;
+                RayCastInput ray;
+                ray.origin = f32x4(x + offset, 4.0f, z, 0.0f);
+                ray.translation = f32x4(0.0f, -8.0f, 0.0f, 0.0f);
+                this.rays.push_back(ray);
+                ShapeCastInput sweep;
+                sweep.originTransform.position = ray.origin;
+                sweep.translation = ray.translation;
+                this.sweeps.push_back(sweep);
+            }
+            else if(spec.mode == Workload::Sleeping)
+                body.isAwake = false;
+            else if(spec.mode == Workload::Bullets){
+                body.isBullet = true;
+                body.linearVelocity = f32x4(0.0f, -24.0f, 0.0f, 0.0f);
+            }
+            else if(!grounded){
+                body.linearVelocity = f32x4(0.25f, -0.125f, 0.0f, 0.0f);
+                if(spec.mode == Workload::Spinning)
+                    body.angularVelocity = f32x4(0.25f, 0.5f, -0.75f, 0.0f);
+            }
+
+            const auto id = this.world.createBody(body);
+            if(!id.has_value())
+                return false;
+            this.ids.push_back(id.value());
+            if(spec.mode == Workload::Boxes || spec.mode == Workload::Stacks){
+                if(!this.world.createHullShape(id.value(), ShapeDef(), box.value()).has_value())
+                    return false;
+            }
+            else if(!this.world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value())
+                return false;
+            if(spec.mode == Workload::Joints && i % 2u != 0u){
+                JointDef joint;
+                joint.bodyIdA = this.ids[i - 1u];
+                joint.bodyIdB = id.value();
+                joint.settings.length = 2.0f;
+                if(!this.world.createJoint(joint).has_value())
+                    return false;
+            }
+        }
+        if(queries)
+            this.world.optimizeBroadPhase(false);
+        return true;
+    }
+
+    public void run(const Workload mode){
+        if(mode == Workload::Rays)
+            this.world.rayCastBatch(Span<RayCastInput>(this.rays), this.rayHits);
+        else if(mode == Workload::Sweeps)
+            this.world.shapeCastBatch(MakeShapeProxyView(this.probe), Span<ShapeCastInput>(this.sweeps), this.sweepHits);
+        else
+            StepPhysicsWorld(this.world, s_StepSeconds, 4u);
+    }
+
+    public Expected<u64> checksum(const Scenario spec)const{
+        if(spec.mode == Workload::Rays)
+            return HitChecksum(Span<RayCastHit>(this.rayHits), spec.bodies);
+        if(spec.mode == Workload::Sweeps)
+            return HitChecksum(Span<ShapeCastHit>(this.sweepHits), spec.bodies);
+        const WorldStepStats stats = this.world.lastStepStats();
+        if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.awakeBodyCount + stats.sleepingBodyCount != spec.bodies)
+            return MakeUnexpected(Failure());
+        if(spec.mode == Workload::Sleeping && stats.sleepingBodyCount != spec.bodies)
+            return MakeUnexpected(Failure());
+        if((spec.mode == Workload::Boxes || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
+            return MakeUnexpected(Failure());
+        for(const BodyId id : this.ids){
+            const auto pose = this.world.tryGetBodyTransform(id);
+            if(!pose.has_value() || !IsFinite(VectorSingle(pose.value().position)) || !IsFinite(VectorSingle(pose.value().rotation)))
+                return MakeUnexpected(Failure());
+        }
+        const u64 hash = ComputePhysicsWorldStateHash(this.world);
+        if(hash == 0u)
+            return MakeUnexpected(Failure());
+        return hash;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<u64> HitChecksum<Hit>(const Span<Hit> hits, const u32 count){
+    if(hits.size() != count)
+        return MakeUnexpected(Failure());
+    SnapshotFnv1a64Sink sink;
+    for(usize i = 0u; i < hits.size(); ++i){
+        if(hits[i].hit != (i % 4u != 0u))
+            return MakeUnexpected(Failure());
+        if(hits[i].hit){
+            if(hits[i].shapeId.index != i)
+                return MakeUnexpected(Failure());
+            sink.writeU32(hits[i].shapeId.index);
+            sink.writeF32(hits[i].fraction);
+            const f32x4 point = hits[i].point;
+            const f32x4 normal = hits[i].normal;
+            SnapWriteVec3(sink, VectorSingle(point));
+            SnapWriteVec3(sink, VectorSingle(normal));
+        }
+    }
+    return sink.hash;
+}
+
+b8 Measure(const Scenario spec){
+    PhysicsWorkload bench;
+    if(!bench.prepare(spec))
+        return false;
+    for(u32 i = 0u; i < 24u; ++i)
+        bench.run(spec.mode);
+    Vector<f64> samples;
+    samples.resize(s_Samples);
+    for(usize sample = 0u; sample < s_Samples; ++sample){
+        const Timer begin = TimerNow();
+        for(u32 i = 0u; i < spec.repeats; ++i)
+            bench.run(spec.mode);
+        samples[sample] = DurationInNS<f64>(TimerNow(), begin) / cast<f64>(spec.repeats);
+    }
+    const auto checksum = bench.checksum(spec);
+    if(!checksum.has_value())
+        return false;
+    SortSequence<f64>(samples, lambda[](const f64 a, const f64 b) -> b8{ return a < b; });
+    const WorldStepStats stats = bench.world.lastStepStats();
+    ConsoleWrite(StringFormat("{{\"name\":\"{}\",\"medianNs\":{:.2f},\"checksum\":{},\"contacts\":{},\"awake\":{}}}\n", spec.label, samples[s_Samples / 2u], checksum.value(), stats.contactCount, stats.awakeBodyCount));
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 RunConsole(const ConsoleArguments args){
+    const Array<Scenario, 15u> scenarios = Array<Scenario, 15u>(
+        Scenario("empty", Workload::Free, 0u, 8192u, false),
+        Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
+        Scenario("single", Workload::Free, 1u, 4096u, false),
+        Scenario("small", Workload::Free, 32u, 1024u, false),
+        Scenario("free", Workload::Free, 1024u, 32u, false),
+        Scenario("spin", Workload::Spinning, 1024u, 32u, false),
+        Scenario("bullets", Workload::Bullets, 256u, 16u, false),
+        Scenario("spheres", Workload::Spheres, 256u, 24u, false),
+        Scenario("boxes", Workload::Boxes, 256u, 12u, false),
+        Scenario("stacks", Workload::Stacks, 256u, 12u, false),
+        Scenario("joints", Workload::Joints, 256u, 32u, false),
+        Scenario("rays", Workload::Rays, 1024u, 32u, false),
+        Scenario("sweeps", Workload::Sweeps, 1024u, 16u, false),
+        Scenario("parallelFree", Workload::Free, 1024u, 32u, true),
+        Scenario("parallelBoxes", Workload::Boxes, 256u, 12u, true)
+    );
+    b8 matched = false;
+    for(const Scenario spec : scenarios){
+        if(args.count == 1 || (args.count == 2 && args.text(1) == spec.label)){
+            if(!Measure(spec)){
+                error("Physics benchmark failed for {}", spec.label);
+                return 1;
+            }
+            matched = true;
+        }
+    }
+    if(!matched){
+        error("Expected an optional physics benchmark case name");
+        return 1;
+    }
+    return 0;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

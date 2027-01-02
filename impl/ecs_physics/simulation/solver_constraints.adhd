@@ -277,7 +277,8 @@ void PrepareJointConstraintsCpu(const PhysicsWorld world, const Vector<u32> join
 void RecordWorldStepStats(mut PhysicsWorld world, const u32 pairCount, const u32 cpuSolvedBodies, const u32 gpuSolvedBodies, const u32 cpuSolvedIslands, const u32 gpuSolvedIslands, const ExecutionBackendUsed backend){
     world.m_lastStats.bodyCount = world.activeBodyCount();
     world.m_lastStats.awakeBodyCount = world.awakeBodyCount();
-    world.m_lastStats.sleepingBodyCount = CountSleepingBodies(world);
+    const usize nonSleepingCount = world.m_solverSets[s_StaticSetIndex].sims.size() + world.m_solverSets[s_DisabledSetIndex].sims.size() + world.m_lastStats.awakeBodyCount;
+    world.m_lastStats.sleepingBodyCount = world.m_lastStats.bodyCount - cast<u32>(nonSleepingCount);
     world.m_lastStats.shapeCount = world.activeShapeCount();
     world.m_lastStats.contactCount = cast<u32>(world.m_pairContactMap.size());
     world.m_lastStats.jointCount = world.activeJointCount();

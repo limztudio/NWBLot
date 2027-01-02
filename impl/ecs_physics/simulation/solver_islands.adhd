@@ -376,13 +376,6 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
     }
 }
 
-u32 CountSleepingBodies(const PhysicsWorld world){
-    u32 count = 0u;
-    for(usize s = 3u; s < world.m_solverSets.size(); ++s)
-        count += cast<u32>(world.m_solverSets[s].sims.size());
-    return count;
-}
-
 void WakeJointConnectedIslands(mut PhysicsWorld world){
     if(world.activeJointCount() == 0u || world.m_solverSets.size() <= 3u + world.m_freeSolverSetIds.size())
         return;

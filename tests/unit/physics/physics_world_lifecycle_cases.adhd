@@ -797,6 +797,49 @@ void VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter(){
     EXPECT_TRUE(world.rayCastClosest(ray).shapeId == shape);
 }
 
+void VerifyPhysicsEdgeCases_SleepingStatsExcludeDisabledAndRecycledBodies(){
+    PhysicsWorld world;
+    BodyDef def;
+    ASSERT_TRUE(world.createBody(def).has_value());
+    def.type = BodyType::Dynamic;
+    def.isAwake = false;
+    const auto sleeperResult = world.createBody(def);
+    ASSERT_TRUE(sleeperResult.has_value());
+    const BodyId sleeper = sleeperResult.value();
+    const auto disabledResult = world.createBody(def);
+    ASSERT_TRUE(disabledResult.has_value());
+    const BodyId disabled = disabledResult.value();
+    const auto removedResult = world.createBody(def);
+    ASSERT_TRUE(removedResult.has_value());
+    const BodyId removed = removedResult.value();
+    ASSERT_TRUE(world.destroyBody(removed));
+    ASSERT_TRUE(world.setBodyEnabled(disabled, false));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    EXPECT_EQ(world.lastStepStats().bodyCount, 3u);
+    EXPECT_EQ(world.lastStepStats().sleepingBodyCount, 1u);
+    EXPECT_EQ(world.lastStepStats().awakeBodyCount, 0u);
+
+    const auto replacementResult = world.createBody(def);
+    ASSERT_TRUE(replacementResult.has_value());
+    const BodyId replacement = replacementResult.value();
+    ASSERT_TRUE(world.setBodyAwake(sleeper, true));
+    ASSERT_TRUE(world.setBodyEnabled(disabled, true));
+    StepPhysicsWorld(world, 0.0f, 0u);
+    EXPECT_EQ(world.lastStepStats().sleepingBodyCount, 1u);
+    EXPECT_EQ(world.lastStepStats().awakeBodyCount, 2u);
+    ASSERT_TRUE(world.setBodyAwake(sleeper, false));
+    ASSERT_TRUE(world.setBodyAwake(disabled, false));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    EXPECT_EQ(world.lastStepStats().sleepingBodyCount, 3u);
+    EXPECT_EQ(world.lastStepStats().cpuSolvedBodyCount, 0u);
+    EXPECT_EQ(world.bodyWakeEvents().size(), 2u);
+    EXPECT_TRUE(world.bodyMoveEvents().empty());
+    ASSERT_TRUE(world.destroyBody(replacement));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+    EXPECT_EQ(world.lastStepStats().sleepingBodyCount, 2u);
+    EXPECT_TRUE(world.bodyWakeEvents().empty());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -805,6 +848,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, BodyComponentCollisionAndDebugDrawParity, Verif
 NWB_ADHD_GTEST(PhysicsEdgeCases, EntityLifecycleOriginShiftsAndContactWarmStarting, VerifyPhysicsEdgeCases_EntityLifecycleOriginShiftsAndContactWarmStarting)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleOriginRebaseRestoresBoundsAndCenter, VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SleepingStatsExcludeDisabledAndRecycledBodies, VerifyPhysicsEdgeCases_SleepingStatsExcludeDisabledAndRecycledBodies)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

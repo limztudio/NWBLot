@@ -227,7 +227,7 @@ void QueryBroadPhaseMovedProxy(const PhysicsWorld worldRef, const usize moveIdx,
                 if(!worldAlias.shouldCollideShapePair(shapeA, shapeB))
                     return true;
                 const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdA), cast<isize>(shapeIdB));
-                if(worldAlias.m_pairContactMap.find(pairKey) != worldAlias.m_pairContactMap.end())
+                if(!worldAlias.m_pairContactMap.empty() && worldAlias.m_pairContactMap.find(ContactPairKey(pairKey)) != worldAlias.m_pairContactMap.end())
                     return true;
                 if(!sensorA && !sensorB && (worldAlias.areBodiesConnectedNonColliding(shapeA.bodyId, shapeB.bodyId) || worldAlias.isBodyPairIgnoredInternal(shapeA.bodyId, shapeB.bodyId)))
                     return true;

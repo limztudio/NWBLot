@@ -412,7 +412,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
 
     const f32 tol = Max(0.0f, fluid.sleepWrenchTolerance);
     u64 staticSig = 0u;
-    if(world.m_solverSets.size() > cast<usize>(s_AwakeSetIndex) + 1u + world.m_freeSolverSetIds.size()){
+    if(world.hasSleepingBodies()){
         const usize needSize = cast<usize>(fluidIndex) + 1u;
         if(reconcileScratch.lastStaticFluidSigs.size() < needSize){
             reconcileScratch.lastStaticFluidSigs.resize(needSize, 0u);
@@ -478,7 +478,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     const usize firstSleepingSet = cast<usize>(s_AwakeSetIndex) + 1u;
-    if(world.m_solverSets.size() <= firstSleepingSet + world.m_freeSolverSetIds.size()){
+    if(!world.hasSleepingBodies()){
         outWorkCount = origAwakeCount;
         return;
     }
@@ -580,7 +580,7 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
 
     const usize origAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     const usize firstSleepingSet = cast<usize>(s_AwakeSetIndex) + 1u;
-    if(world.m_solverSets.size() <= firstSleepingSet + world.m_freeSolverSetIds.size()){
+    if(!world.hasSleepingBodies()){
         outWorkCount = origAwakeCount;
         return;
     }

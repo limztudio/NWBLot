@@ -944,7 +944,7 @@ b8 ApplyPhysicsWorldDeltaPayload(const Span<u8> deltaBytes, const usize payloadE
         return false;
     }
     u32 restoredPoolMask = 0u;
-    if(!ApplyPhysicsWorldDeltaBody(deltaBytes, preserveGeometry, r, backupWorld, restoredPoolMask, tmp) || r.cursor != payloadEnd || !ValidateRestoredPhysicsWorld(tmp) || ComputePhysicsWorldStateHash(tmp) != targetHash){
+    if(!ApplyPhysicsWorldDeltaBody(deltaBytes, preserveGeometry, r, backupWorld, restoredPoolMask, tmp) || r.cursor != payloadEnd || !ValidateAndIndexRestoredPhysicsWorld(tmp) || ComputePhysicsWorldStateHash(tmp) != targetHash){
         if(preserveGeometry)
             RestoreUnchangedPhysicsWorldGeometryPools(tmp, backupWorld, restoredPoolMask);
         return false;

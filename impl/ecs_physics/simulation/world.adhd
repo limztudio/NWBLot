@@ -79,7 +79,7 @@ class PhysicsWorld{
     public f64x4 m_worldOriginOffset = f64x4(0.0, 0.0, 0.0, 0.0);
     public Vector<Contact> m_contacts;
     public Vector<u32> m_freeContactIds;
-    public HashMap<u64, u32> m_pairContactMap;
+    public HashMap<ContactPairKey, u32> m_pairContactMap;
     public HashMap<u32, FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact>> m_extraContactManifolds;
     public HashSet<u64> m_ignoredBodyPairs;
     public Vector<Joint> m_joints;
@@ -290,6 +290,8 @@ class PhysicsWorld{
     public b8 shouldCollideShapePair(const Shape shapeA, const Shape shapeB)const;
 
     private void wakeAllSleepingIslands(){
+        if(!this.hasSleepingBodies())
+            return;
         for(u32 i = 0u; i < this.m_bodies.size(); ++i){
             if(this.m_bodies[i].alive && this.m_bodies[i].type == BodyType::Dynamic && this.m_bodies[i].setIndex >= 3u)
                 this.wakeBody(this.makeBodyId(i));
@@ -566,6 +568,10 @@ class PhysicsWorld{
 
     public u32 awakeBodyCount()const{
         return cast<u32>(this.m_solverSets[s_AwakeSetIndex].sims.size());
+    }
+
+    public b8 hasSleepingBodies()const{
+        return this.m_solverSets.size() > cast<usize>(s_AwakeSetIndex) + 1u + this.m_freeSolverSetIds.size();
     }
 
     public u32 activeJointCount()const{

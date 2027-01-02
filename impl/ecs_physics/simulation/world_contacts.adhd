@@ -58,18 +58,24 @@ void PhysicsWorld::unregisterSensorContactSlot(const u32 contactId){
 }
 
 u32 PhysicsWorld::createContactAllocAndLinkInternal(const u32 orderedA, const u32 orderedB, const u64 pairKey){
-    u32 cId = s_NullIndex;
-    if(!this.m_freeContactIds.empty()){
-        cId = this.m_freeContactIds[this.m_freeContactIds.size() - 1u];
-        this.m_freeContactIds.pop_back();
-    }
-    else{
-        cId = cast<u32>(this.m_contacts.size());
+    const b8 reuseSlot = !this.m_freeContactIds.empty();
+    u32 cId = cast<u32>(this.m_contacts.size());
+    if(reuseSlot)
+        cId = this.m_freeContactIds.back();
+    else
         this.m_contacts.push_back(Contact());
+    const auto inserted = this.m_pairContactMap.try_emplace(ContactPairKey(pairKey), cId);
+    if(!inserted.second){
+        if(!reuseSlot)
+            this.m_contacts.pop_back();
+        return inserted.first.value();
     }
+    if(reuseSlot)
+        this.m_freeContactIds.pop_back();
 
     mut Contact c = this.m_contacts[cId];
-    c = Contact();
+    if(reuseSlot)
+        c = Contact();
     c.contactId = cId;
     c.pairKey = pairKey;
     c.shapeIdA = orderedA;
@@ -115,7 +121,6 @@ u32 PhysicsWorld::createContactAllocAndLinkInternal(const u32 orderedA, const u3
     this.m_bodies[bodyIdB].headContactKey = EncodeContactKey(cId, 1u);
     ++this.m_bodies[bodyIdB].contactCount;
 
-    this.m_pairContactMap.emplace(pairKey, cId);
     if((c.flags & cast<u32>(ContactFlags::Sensor)) != 0u)
         this.registerSensorContactSlot(cId);
     return cId;
@@ -225,7 +230,7 @@ u32 PhysicsWorld::createContactInternal(const u32 shapeIdA, const u32 shapeIdB){
         return s_NullIndex;
 
     const u64 pairKey = PackUnorderedU32Pair(cast<isize>(shapeIdA), cast<isize>(shapeIdB));
-    const auto existing = this.m_pairContactMap.find(pairKey);
+    const auto existing = this.m_pairContactMap.find(ContactPairKey(pairKey));
     if(existing != this.m_pairContactMap.end()){
         if(!this.m_customFilterCallback.has_value())
             return existing.value();
@@ -307,7 +312,7 @@ void PhysicsWorld::destroyContactInternal(const u32 contactId){
 
     if((this.m_contacts[contactId].flags & cast<u32>(ContactFlags::Sensor)) != 0u)
         this.unregisterSensorContactSlot(contactId);
-    this.m_pairContactMap.erase(this.m_contacts[contactId].pairKey);
+    this.m_pairContactMap.erase(ContactPairKey(this.m_contacts[contactId].pairKey));
     this.clearContactExtraManifolds(contactId);
 
     for(u32 edgeIdx = 0u; edgeIdx < 2u; ++edgeIdx){

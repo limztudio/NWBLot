@@ -1169,6 +1169,43 @@ void VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections(){
     }
 }
 
+void VerifyPhysicsEdgeCases_ContactPairIndexRejectsNoncanonicalAndDuplicateRowsBeforeRestore(){
+    PhysicsWorld source;
+    BodyDef body;
+    const auto floor = source.createBody(body);
+    body.type = BodyType::Dynamic;
+    const auto left = source.createBody(body);
+    const auto right = source.createBody(body);
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(floor.has_value() && left.has_value() && right.has_value() && ball.has_value());
+    const auto common = source.createSphereShape(floor.value(), ShapeDef(), ball.value());
+    const auto a = source.createSphereShape(left.value(), ShapeDef(), ball.value());
+    const auto b = source.createSphereShape(right.value(), ShapeDef(), ball.value());
+    ASSERT_TRUE(common.has_value() && a.has_value() && b.has_value());
+    const u32 first = source.createContactInternal(common.value().index, a.value().index);
+    const u32 second = source.createContactInternal(common.value().index, b.value().index);
+    ASSERT_NE(first, s_NullIndex);
+    ASSERT_NE(second, s_NullIndex);
+    ASSERT_NE(first, second);
+    Vector<u8> bytes;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(source, bytes));
+    PhysicsWorld restored;
+    ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), restored));
+    EXPECT_EQ(restored.createContactInternal(b.value().index, common.value().index), second);
+    const u64 previous = ComputePhysicsWorldStateHash(restored);
+
+    source.m_contacts[second].pairKey = source.m_contacts[first].pairKey;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(source, bytes));
+    EXPECT_FALSE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), restored));
+    EXPECT_EQ(ComputePhysicsWorldStateHash(restored), previous);
+    source.m_contacts[second].shapeIdA = source.m_contacts[first].shapeIdA;
+    source.m_contacts[second].shapeIdB = source.m_contacts[first].shapeIdB;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(source, bytes));
+    EXPECT_FALSE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), restored));
+    EXPECT_EQ(ComputePhysicsWorldStateHash(restored), previous);
+    EXPECT_EQ(restored.createContactInternal(common.value().index, b.value().index), second);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1176,6 +1213,7 @@ void VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, HighLevelSubsystemsAndSnapshot, VerifyPhysicsEdgeCases_HighLevelSubsystemsAndSnapshot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, VehicleRagdollCharacterAndArticulationSnapshot, VerifyPhysicsEdgeCases_VehicleRagdollCharacterAndArticulationSnapshot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, StabilityBrakingKeepsLateralGripInBothDirections, VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ContactPairIndexRejectsNoncanonicalAndDuplicateRowsBeforeRestore, VerifyPhysicsEdgeCases_ContactPairIndexRejectsNoncanonicalAndDuplicateRowsBeforeRestore)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

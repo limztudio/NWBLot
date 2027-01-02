@@ -679,6 +679,22 @@ class CpuBucketSolverScratch{
     }
 }
 
+class ContactPairKey{
+    public ContactPairKey(const u64 pair){
+        this.m_pair = pair;
+    }
+
+    public b8 operator==(const ContactPairKey other)const{
+        return this.m_pair == other.m_pair;
+    }
+
+    public usize hash()const{
+        return cast<usize>(PhysicsHashMixU64(0ul, this.m_pair));
+    }
+
+    private u64 m_pair;
+}
+
 class AwakeBroadphaseShapeEntry{
     public f32x4 minBounds = f32x4(0.0f);
     public f32x4 maxBounds = f32x4(0.0f);

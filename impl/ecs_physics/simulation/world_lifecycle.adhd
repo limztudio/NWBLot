@@ -209,6 +209,8 @@ void PhysicsWorld::drainWakeTargetsFrom(const usize baseOffset, const b8 directG
 }
 
 void PhysicsWorld::wakeOverlappingSleepingBodies(const Aabb3D worldBox, const u32 ignoreBodyIdx){
+    if(!this.hasSleepingBodies())
+        return;
     const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
     mut Vector<u32> wakeTargets = this.m_cpuScratch.wakeTargets;
     const borrow PhysicsWorld worldRef = this;
@@ -249,7 +251,7 @@ b8 PhysicsWorld::shouldCollideShapePair(const Shape shapeA, const Shape shapeB)c
 }
 
 void PhysicsWorld::wakeBodyNeighbors(const u32 bodyIdx){
-    if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
+    if(!this.hasSleepingBodies() || bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)
         return;
 
     const usize wakeBase = this.m_cpuScratch.wakeTargets.size();
@@ -281,7 +283,7 @@ void PhysicsWorld::wakeBodyNeighbors(const u32 bodyIdx){
 }
 
 void PhysicsWorld::wakeShapeNeighbors(const u32 shapeIdx){
-    if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
+    if(!this.hasSleepingBodies() || shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
         return;
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
     if(bodyIdx >= this.m_bodies.size() || !this.m_bodies[bodyIdx].alive)

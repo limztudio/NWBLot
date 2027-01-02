@@ -116,7 +116,7 @@ void SoftBody::applyEnvironment(const PhysicsWorld world, const VectorSingle wor
     }
     b8 localGravInitialized = false;
     for(usize fi = 0u; fi < env.forceFields.size(); ++fi){
-        const ForceField field = env.forceFields[fi];
+        const borrow ForceField field = env.forceFields[fi];
         if(field.enabled && field.type == ForceFieldType::LocalGravityOverride && !localGravInitialized){
             this.m_envLocalGravScratch.assign(this.particles.size(), 0u);
             localGravInitialized = true;

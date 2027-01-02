@@ -2501,7 +2501,7 @@ class RagdollInstance{
         const f32 invDt = 1.0f / Max(1.0e-5f, dt);
         b8 anyBoneSubmerged = false;
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-            const FluidVolume fl = env.fluids[fi];
+            const borrow FluidVolume fl = env.fluids[fi];
             if(!fl.enabled)
                 continue;
             const VectorSingle surfNorm = fl.normalizedSurfaceNormal();
@@ -2554,7 +2554,7 @@ class RagdollInstance{
         VectorSingle hoistedDir(0.0f);
         Aabb3D unusedBox;
         for(usize fi = 0u; fi < env.forceFields.size(); ++fi){
-            const ForceField ff = env.forceFields[fi];
+            const borrow ForceField ff = env.forceFields[fi];
             if(!ff.enabled)
                 continue;
             ResolveForceFieldDirectionAndQueryBox(ff, hoistedDir, unusedBox);

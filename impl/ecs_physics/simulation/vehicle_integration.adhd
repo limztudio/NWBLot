@@ -247,7 +247,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
         b8 anyWheelSubmerged = false;
 
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-            const FluidVolume fv = env.fluids[fi];
+            const borrow FluidVolume fv = env.fluids[fi];
             if(!fv.enabled || !ShouldCollideFilters(this.queryFilter, fv.filter))
                 continue;
             const VectorSingle n = fv.normalizedSurfaceNormal();
@@ -338,7 +338,7 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
     const f32 invDt = 1.0f / Max(1.0e-5f, dt);
     const usize chainCount = this.trailerChainBodyIds.size();
     for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-        const FluidVolume fl = env.fluids[fi];
+        const borrow FluidVolume fl = env.fluids[fi];
         if(!fl.enabled)
             continue;
         const VectorSingle surfNorm = fl.normalizedSurfaceNormal();
@@ -365,7 +365,7 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
     VectorSingle hoistedDir(0.0f);
     Aabb3D unusedBox;
     for(usize ffi = 0u; ffi < env.forceFields.size(); ++ffi){
-        const ForceField ff = env.forceFields[ffi];
+        const borrow ForceField ff = env.forceFields[ffi];
         if(!ff.enabled)
             continue;
         ResolveForceFieldDirectionAndQueryBox(ff, hoistedDir, unusedBox);

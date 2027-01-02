@@ -263,7 +263,7 @@ void CharacterController::applyEnvironment(const PhysicsWorld world, const f32 d
     const VectorSingle charMax = charCenterW + charHeW;
 
     for(usize fi = 0u; fi < env.fluids.size(); ++fi){
-        const FluidVolume fv = env.fluids[fi];
+        const borrow FluidVolume fv = env.fluids[fi];
         if(!fv.enabled || !ShouldCollideFilters(this.def.filter, fv.filter))
             continue;
         const VectorSingle n = fv.normalizedSurfaceNormal();

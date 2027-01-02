@@ -5,8 +5,10 @@
 #include <utilities/cli/tool_cli.adhd>
 
 #include <impl/ecs_physics/simulation/buoyancy.adhd>
+#include <impl/ecs_physics/simulation/character_controller.adhd>
 #include <impl/ecs_physics/simulation/snapshot_restore.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
+#include <impl/ecs_physics/simulation/vehicle.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,6 +26,8 @@ enum<u8> Workload{
     Fluid,
     Immersed,
     River,
+    Swimmers,
+    Crosswind,
     SensorFirst,
     SensorLast,
     IgnoreFirst,
@@ -71,6 +75,8 @@ class Scenario{
 class PhysicsWorkload{
     public PhysicsWorld world;
     public PhysicsEnvironment environment;
+    public Vector<CharacterController> characters;
+    public Vector<VehicleController> vehicles;
     public BodyId sharedBody;
     public Vector<BodyId> ids;
     public Vector<RayCastInput> rays;
@@ -118,6 +124,24 @@ class PhysicsWorkload{
         if(!this.world.setWorldDef(settings))
             return false;
         this.world.setCpuParallelEnabled(spec.parallel);
+        if(spec.mode == Workload::Swimmers){
+            FluidVolume pool;
+            const f32 centerZ = 0.5f * cast<f32>((spec.bodies - 1u) / 32u);
+            pool.initDynamicWaveGrid(VectorSingle(15.5f, 0.0f, centerZ, 0.0f), 128u, 128u, Max(0.5f, (centerZ + 1.0f) / 62.0f));
+            this.environment.fluids.push_back(pool);
+            CharacterControllerDef character;
+            character.shapeType = CharacterShapeType::Sphere;
+            character.radius = 0.35f;
+            this.characters.resize(spec.bodies);
+            for(u32 i = 0u; i < spec.bodies; ++i){
+                f32 y = -0.5f;
+                if(i % 4u == 0u)
+                    y = 1.5f;
+                const VectorSingle position(cast<f32>(i % 32u), y, cast<f32>(i / 32u), 0.0f);
+                this.characters[i].init(character, position, QuaternionIdentity());
+            }
+            return true;
+        }
         if(spec.mode == Workload::Impacts){
             BodyDef wall;
             wall.position = f32x4(32.0f, 0.0f, 0.0f, 0.0f);
@@ -213,7 +237,7 @@ class PhysicsWorkload{
                 body.isBullet = true;
                 body.linearVelocity = f32x4(0.0f, -24.0f, 0.0f, 0.0f);
             }
-            else if(!grounded){
+            else if(!grounded && spec.mode != Workload::Crosswind){
                 body.linearVelocity = f32x4(0.25f, -0.125f, 0.0f, 0.0f);
                 if(spec.mode == Workload::Spinning)
                     body.angularVelocity = f32x4(0.25f, 0.5f, -0.75f, 0.0f);
@@ -242,6 +266,19 @@ class PhysicsWorkload{
             return false;
         if(queries)
             this.world.optimizeBroadPhase(false);
+        if(spec.mode == Workload::Crosswind){
+            ForceField wind;
+            wind.initVectorFieldGrid(Aabb3D(VectorSingle(-8.0f, -8.0f, -8.0f, 0.0f), VectorSingle(80.0f, 8.0f, 520.0f, 0.0f)), 32u, 8u, 32u);
+            wind.strength = 1.0f;
+            for(mut f32x4 sample : wind.vectorFieldSamples)
+                sample = f32x4(2.0f, 0.0f, -1.0f, 0.0f);
+            wind.markVectorFieldDirty();
+            this.environment.forceFields.push_back(wind);
+            Array<VehicleWheelDef, 4u> wheels;
+            this.vehicles.resize(spec.bodies);
+            for(u32 i = 0u; i < spec.bodies; ++i)
+                this.vehicles[i].init(this.ids[i], VehicleEngineDef(), Span<VehicleWheelDef>(wheels.data(), wheels.size()));
+        }
         if(spec.mode == Workload::Immersed)
             this.environment.fluids.push_back(FluidVolume());
         if(spec.mode == Workload::River){
@@ -275,6 +312,16 @@ class PhysicsWorkload{
     }
 
     public b8 run(const Workload mode){
+        if(mode == Workload::Swimmers){
+            for(mut CharacterController character : this.characters)
+                character.applyEnvironment(this.world, s_StepSeconds, this.environment);
+            return true;
+        }
+        if(mode == Workload::Crosswind){
+            for(mut VehicleController vehicle : this.vehicles)
+                vehicle.applyEnvironment(this.world, this.environment, s_StepSeconds);
+            return true;
+        }
         if(mode == Workload::IgnoreFirst || mode == Workload::IgnoreLast){
             for(const BodyId id : this.ids){
                 if(!this.world.addIgnoreCollisionPair(this.sharedBody, id))
@@ -366,6 +413,12 @@ class PhysicsWorkload{
 
     public Expected<u64> motionChecksum()const{
         SnapshotFnv1a64Sink sink;
+        for(const CharacterController character : this.characters){
+            SnapWriteVec3(sink, VectorSingle(character.position));
+            SnapWriteVec4(sink, VectorSingle(character.rotation));
+            SnapWriteVec3(sink, VectorSingle(character.linearVelocity));
+            SnapWriteVec3(sink, VectorSingle(character.angularVelocity));
+        }
         for(const BodyId id : this.ids){
             const auto pose = this.world.tryGetBodyTransform(id);
             const auto linear = this.world.tryGetLinearVelocity(id);
@@ -387,6 +440,28 @@ class PhysicsWorkload{
     }
 
     public Expected<u64> checksum(const Scenario spec)const{
+        if(spec.mode == Workload::Swimmers){
+            SnapshotFnv1a64Sink sink;
+            for(usize i = 0u; i < this.characters.size(); ++i){
+                const CharacterController character = this.characters[i];
+                if(character.isInWater != (i % 4u != 0u) || character.isSwimming != character.isInWater || !IsFinite(VectorSingle(character.submergedFraction)))
+                    return MakeUnexpected(Failure());
+                sink.writeF32(character.submergedFraction);
+                SnapWriteVec3(sink, VectorSingle(character.waterSurfaceNormal));
+                SnapWriteVec3(sink, VectorSingle(character.waterFlowVelocity));
+            }
+            return sink.hash;
+        }
+        if(spec.mode == Workload::Crosswind){
+            SnapshotFnv1a64Sink sink;
+            for(const VehicleController vehicle : this.vehicles){
+                const VectorSingle wind = vehicle.snapshotEnvWindVelocity();
+                if(!IsFinite(wind) || wind.x <= 0.0f || wind.z >= 0.0f)
+                    return MakeUnexpected(Failure());
+                SnapWriteVec3(sink, wind);
+            }
+            return sink.hash;
+        }
         if(spec.mode == Workload::Rays || spec.mode == Workload::ObliqueRays)
             return HitChecksum(Span<RayCastHit>(this.rayHits), spec.bodies, lambda[](const RayCastHit hit) -> f32{ return hit.fraction; });
         if(spec.mode == Workload::Sweeps || spec.mode == Workload::ObliqueSweeps)
@@ -515,7 +590,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 39u> scenarios = Array<Scenario, 39u>(
+    const Array<Scenario, 41u> scenarios = Array<Scenario, 41u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -525,6 +600,8 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("river", Workload::River, 64u, 48u, false),
         Scenario("ignoreFirst", Workload::IgnoreFirst, 512u, 6u, false),
         Scenario("ignoreLast", Workload::IgnoreLast, 512u, 6u, false),
+        Scenario("swimmers", Workload::Swimmers, 128u, 8u, false),
+        Scenario("crosswind", Workload::Crosswind, 128u, 8u, false),
         Scenario("sensorFirst", Workload::SensorFirst, 512u, 8u, false),
         Scenario("sensorLast", Workload::SensorLast, 512u, 8u, false),
         Scenario("moving", Workload::Moving, 512u, 8u, false),

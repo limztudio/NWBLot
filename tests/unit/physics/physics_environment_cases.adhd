@@ -5,7 +5,9 @@
 #include <tests/common/gtest_macros.adhd>
 
 #include <impl/ecs_physics/simulation/buoyancy.adhd>
+#include <impl/ecs_physics/simulation/character_controller.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
+#include <impl/ecs_physics/simulation/vehicle.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -226,6 +228,72 @@ void VerifyPhysicsEdgeCases_ChangeableFilterCanWakeAPreviouslyExcludedSubmergedB
     EXPECT_TRUE(env.activeImmersions()[0u].bodyId == id.value());
 }
 
+void VerifyPhysicsEdgeCases_VehicleWindTracksReplacedAndDisabledFieldGrids(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    const auto chassis = world.createBody(body);
+    const auto box = MakeBoxHull(1.0f, 0.5f, 1.5f, 0.0f);
+    ASSERT_TRUE(chassis.has_value() && box.has_value());
+    ASSERT_TRUE(world.createHullShape(chassis.value(), ShapeDef(), box.value()).has_value());
+    Array<VehicleWheelDef, 4u> wheels;
+    VehicleController vehicle;
+    vehicle.init(chassis.value(), VehicleEngineDef(), Span<VehicleWheelDef>(wheels.data(), wheels.size()));
+    const Aabb3D bounds(VectorSingle(-4.0f), VectorSingle(4.0f));
+    PhysicsEnvironment env;
+    env.forceFields.push_back(ForceField());
+    for(u32 i = 0u; i < 3u; ++i){
+        const u32 size = 2u + i * 4u;
+        env.forceFields[0u].initVectorFieldGrid(bounds, size, size, size);
+        env.forceFields[0u].strength = 1.0f;
+        const f32 speed = 3.0f - 4.0f * cast<f32>(i);
+        for(mut f32x4 sample : env.forceFields[0u].vectorFieldSamples)
+            sample = f32x4(speed, 0.0f, 0.0f, 0.0f);
+        env.forceFields[0u].markVectorFieldDirty();
+        vehicle.applyEnvironment(world, env, 1.0f / 60.0f);
+        EXPECT_NEAR(vehicle.snapshotEnvWindVelocity().x, speed, 1.0e-5f);
+    }
+    env.forceFields[0u].enabled = false;
+    vehicle.applyEnvironment(world, env, 1.0f / 60.0f);
+    EXPECT_EQ(vehicle.snapshotEnvWindVelocity().x, 0.0f);
+}
+
+void VerifyPhysicsEdgeCases_SharedWaveGridDropsOldImmersionWhenTheSurfaceMoves(){
+    WorldDef settings;
+    settings.gravity = f32x4(0.0f);
+    PhysicsWorld world(settings);
+    PhysicsEnvironment env;
+    FluidVolume pool;
+    pool.shape = FluidVolumeShape::HalfSpacePlane;
+    pool.surfaceNormalOffset = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    pool.initDynamicWaveGrid(VectorZero(), 17u, 17u, 0.5f);
+    env.fluids.push_back(pool);
+    CharacterControllerDef def;
+    def.shapeType = CharacterShapeType::Sphere;
+    def.radius = 0.2f;
+    CharacterController first;
+    CharacterController second;
+    first.init(def, VectorSingle(0.0f, -0.25f, 0.0f, 0.0f), QuaternionIdentity());
+    second.init(def, VectorSingle(0.0f, 0.25f, 0.0f, 0.0f), QuaternionIdentity());
+    const f32 dt = 1.0f / 60.0f;
+    first.applyEnvironment(world, dt, env);
+    second.applyEnvironment(world, dt, env);
+    ASSERT_TRUE(first.isSwimming);
+    ASSERT_FALSE(second.isInWater);
+    for(mut f32 height : env.fluids[0u].waveHeights)
+        height = 0.65f;
+    second.applyEnvironment(world, dt, env);
+    EXPECT_TRUE(second.isSwimming);
+    for(mut f32 height : env.fluids[0u].waveHeights)
+        height = -0.65f;
+    first.applyEnvironment(world, dt, env);
+    second.applyEnvironment(world, dt, env);
+    EXPECT_FALSE(first.isInWater);
+    EXPECT_FALSE(second.isSwimming);
+    EXPECT_EQ(first.submergedFraction, 0.0f);
+    EXPECT_EQ(second.submergedFraction, 0.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -236,6 +304,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SettledFluidRechecksDensityLimitsAndStepDepende
 NWB_ADHD_GTEST(PhysicsEdgeCases, OverlappingFluidsRestoreIndexOrderAfterPriorityTie, VerifyPhysicsEdgeCases_OverlappingFluidsRestoreIndexOrderAfterPriorityTie)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RiverBoundsFollowInPlaceEditsAtTheSamePointCount, VerifyPhysicsEdgeCases_RiverBoundsFollowInPlaceEditsAtTheSamePointCount)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ChangeableFilterCanWakeAPreviouslyExcludedSubmergedBody, VerifyPhysicsEdgeCases_ChangeableFilterCanWakeAPreviouslyExcludedSubmergedBody)
+NWB_ADHD_GTEST(PhysicsEdgeCases, VehicleWindTracksReplacedAndDisabledFieldGrids, VerifyPhysicsEdgeCases_VehicleWindTracksReplacedAndDisabledFieldGrids)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SharedWaveGridDropsOldImmersionWhenTheSurfaceMoves, VerifyPhysicsEdgeCases_SharedWaveGridDropsOldImmersionWhenTheSurfaceMoves)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1257,6 +1257,83 @@ void VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForce
     EXPECT_NEAR(continued.value().y, first.value().y * 2.0f, 1.0e-6f);
 }
 
+void VerifyPhysicsEdgeCases_FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds(){
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    ASSERT_TRUE(ball.has_value());
+    for(u32 count = 8u; count <= 9u; ++count){
+        PhysicsEnvironment env;
+        env.fluids.push_back(FluidVolume());
+        PhysicsWorld world;
+        for(u32 pass = 0u; pass < 2u; ++pass){
+            if(pass != 0u)
+                world.clear();
+            BodyDef body;
+            body.type = BodyType::Dynamic;
+            for(u32 i = 0u; i < count; ++i){
+                body.position = f32x4(2.0f * cast<f32>(i), -2.0f, 0.0f, 0.0f);
+                const auto id = world.createBody(body);
+                ASSERT_TRUE(id.has_value());
+                ASSERT_TRUE(world.createSphereShape(id.value(), ShapeDef(), ball.value()).has_value());
+            }
+            env.step(world, 1.0f / 60.0f);
+            ASSERT_EQ(env.activeImmersions().size(), count);
+            for(const FluidImmersionRecord record : env.activeImmersions())
+                EXPECT_TRUE(world.isValidBody(record.bodyId));
+            if(pass == 0u)
+                continue;
+            u32 entered = 0u;
+            u32 exited = 0u;
+            for(const FluidSplashEvent event : env.stepSplashEvents){
+                if(event.type == FluidSplashEventType::EnteredFluid){
+                    EXPECT_TRUE(world.isValidBody(event.bodyId));
+                    ++entered;
+                }
+                else if(event.type == FluidSplashEventType::ExitedFluid){
+                    EXPECT_FALSE(world.isValidBody(event.bodyId));
+                    ++exited;
+                }
+            }
+            EXPECT_EQ(entered, count);
+            EXPECT_EQ(exited, count);
+        }
+    }
+}
+
+void VerifyPhysicsEdgeCases_FractureLookupSeparatesWorldsAndKeepsSharedClusterOwnership(){
+    PhysicsWorld first;
+    PhysicsWorld second;
+    const auto ball = MakeSphereShape(VectorSingle(0.0f), 0.5f);
+    const auto a = first.createBody(BodyDef());
+    const auto b = second.createBody(BodyDef());
+    ASSERT_TRUE(a.has_value() && b.has_value() && ball.has_value());
+    const auto shapeA = first.createSphereShape(a.value(), ShapeDef(), ball.value());
+    const auto shapeB = second.createSphereShape(b.value(), ShapeDef(), ball.value());
+    const auto sibling = first.createSphereShape(a.value(), ShapeDef(), ball.value());
+    ASSERT_TRUE(shapeA.has_value() && shapeB.has_value() && sibling.has_value());
+    ASSERT_EQ(shapeA.value().index, shapeB.value().index);
+    ASSERT_EQ(shapeA.value().generation, shapeB.value().generation);
+    ASSERT_NE(shapeA.value().worldIndex, shapeB.value().worldIndex);
+
+    FractureClusterBody cluster;
+    cluster.detachedShapes.push_back(shapeA.value());
+    cluster.detachedBodies.push_back(a.value());
+    cluster.detachedShapes.push_back(shapeB.value());
+    cluster.detachedBodies.push_back(b.value());
+    FractureSubCluster part;
+    part.shapeId = shapeA.value();
+    part.bodyId = a.value();
+    cluster.subClusters.push_back(part);
+    part.shapeId = sibling.value();
+    cluster.subClusters.push_back(part);
+    cluster.rebuildShapeLookupCache();
+    EXPECT_TRUE(cluster.findCachedTargetBodyForShape(sibling.value()) == a.value());
+    EXPECT_FALSE(cluster.findCachedDetachedBodyForShape(shapeA.value()).valid());
+    EXPECT_TRUE(cluster.findCachedDetachedBodyForShape(shapeB.value()) == b.value());
+    const auto index = cluster.resolveDetachedBodyIndex(b.value());
+    ASSERT_TRUE(index.has_value());
+    EXPECT_EQ(index.value(), 1u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1270,6 +1347,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPh
 NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTracksMovingSupports, VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports)
 NWB_ADHD_GTEST(PhysicsEdgeCases, FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice, VerifyPhysicsEdgeCases_FieldCrossingWakesAnIslandWithoutApplyingQueuedForcesTwice)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds, VerifyPhysicsEdgeCases_FluidImmersionDoesNotFollowReusedIndicesAcrossWorlds)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FractureLookupSeparatesWorldsAndKeepsSharedClusterOwnership, VerifyPhysicsEdgeCases_FractureLookupSeparatesWorldsAndKeepsSharedClusterOwnership)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

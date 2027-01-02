@@ -352,7 +352,7 @@ class RagdollInstance{
     private Vector<Transform3D> m_blendCurPoseScratch;
     private Vector<u8> m_envGravSubtractedScratch;
     private BuoyancySubmersionScratch m_buoyancyScratch;
-    private HashMap<u64, u32> m_balanceBoneLookupScratch;
+    private HashSet<BodyId> m_balanceBoneLookupScratch;
     private Vector<f32> m_driveHitScales;
     private Vector<u32> m_hitBfsHopsScratch;
     private Vector<u32> m_hitBfsQueueScratch;
@@ -2314,12 +2314,12 @@ class RagdollInstance{
         const b8 useBoneLookup = (n > 8u);
         if(useBoneLookup){
             this.m_balanceBoneLookupScratch.clear();
+            if(this.m_balanceBoneLookupScratch.bucket_count() < n)
+                this.m_balanceBoneLookupScratch.reserve(n);
             for(usize bi = 0u; bi < n; ++bi){
                 const BodyId bkId = this.boneBodies[bi];
-                if(bkId.valid()){
-                    const u64 bKey = (cast<u64>(bkId.index) << 32u) | cast<u64>(bkId.generation);
-                    this.m_balanceBoneLookupScratch.try_emplace(bKey, cast<u32>(bi));
-                }
+                if(bkId.valid() && !this.m_balanceBoneLookupScratch.insert(bkId).second)
+                    continue;
             }
         }
 
@@ -2340,8 +2340,7 @@ class RagdollInstance{
                 b8 isSelfContact = false;
                 if(pair.otherBodyId.valid()){
                     if(useBoneLookup){
-                        const u64 otherKey = (cast<u64>(pair.otherBodyId.index) << 32u) | cast<u64>(pair.otherBodyId.generation);
-                        isSelfContact = (this.m_balanceBoneLookupScratch.find(otherKey) != this.m_balanceBoneLookupScratch.end());
+                        isSelfContact = this.m_balanceBoneLookupScratch.find(pair.otherBodyId) != this.m_balanceBoneLookupScratch.end();
                     }
                     else{
                         for(usize bi = 0u; bi < n; ++bi){

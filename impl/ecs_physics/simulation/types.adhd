@@ -35,6 +35,11 @@ class BodyId{
     public b8 operator==(const BodyId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
     }
+
+    public usize hash()const{
+        const usize identity = (cast<usize>(this.worldIndex) << 16u) | cast<usize>(this.generation);
+        return HashCombineValue(identity, this.index);
+    }
 }
 
 class ShapeId{
@@ -48,6 +53,11 @@ class ShapeId{
 
     public b8 operator==(const ShapeId rhs)const{
         return this.index == rhs.index && this.generation == rhs.generation && this.worldIndex == rhs.worldIndex;
+    }
+
+    public usize hash()const{
+        const usize identity = (cast<usize>(this.worldIndex) << 16u) | cast<usize>(this.generation);
+        return HashCombineValue(identity, this.index);
     }
 }
 

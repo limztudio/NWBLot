@@ -164,12 +164,12 @@ void FlushEnvironmentWakeQueue(mut PhysicsWorld world){
 }
 
 class FluidReconcileScratch{
-    public HashMap<u64, usize> recordLookup;
+    public HashMap<BodyId, usize> recordLookup;
     public Vector<u8> seenPrev;
     public Vector<FluidCandidateSample> wokenSamples;
     public Vector<u64> lastStaticFluidSigs;
     public Vector<u64> lastStaticFluidWorldGeomStamps;
-    public Vector<HashMap<u64, u64>> settledSleepBodyPoses;
+    public Vector<HashMap<BodyId, u64>> settledSleepBodyPoses;
     public BuoyancySubmersionScratch submersionScratch;
 }
 
@@ -313,11 +313,10 @@ void TryWakeFluidSleepingBody(
 ){
     if(useSubBudget && bIdx < prevClaimed.size() && prevClaimed[bIdx] >= 0.999f)
         return;
-    u64 bodyKey = 0u;
+    BodyId bodyKey;
     u64 poseSig = 0u;
     if(staticSig != 0u){
-        const BodyId bId = world.makeBodyId(bIdx);
-        bodyKey = (cast<u64>(bId.index) << 32u) | cast<u64>(bId.generation);
+        bodyKey = world.makeBodyId(bIdx);
         poseSig = ComputeSleepingBodyFluidPoseSig(body, sSim, sSt);
         const auto cachedIt = reconcileScratch.settledSleepBodyPoses[fluidIndex].find(bodyKey);
         if(cachedIt != reconcileScratch.settledSleepBodyPoses[fluidIndex].end() && cachedIt.value() == poseSig)
@@ -644,15 +643,15 @@ void ReconcileFluidImmersionRecords(
     const usize prevCount = immersionState.size();
     reconcileScratch.seenPrev.assign(prevCount, 0u);
     const f32 safeSplashThr = Max(0.0f, splashThreshold);
-    const b8 useLookupMap = (prevCount > 8u || samples.size() > 8u);
+    const b8 useLookupMap = prevCount != 0u && !samples.empty() && (prevCount > 8u || samples.size() > 8u);
     if(useLookupMap){
         reconcileScratch.recordLookup.clear();
+        if(reconcileScratch.recordLookup.bucket_count() < prevCount)
+            reconcileScratch.recordLookup.reserve(prevCount);
         for(usize ri = 0u; ri < prevCount; ++ri){
             const FluidImmersionRecord rec = immersionState[ri];
-            if(rec.fluidIndex == fluidIndex){
-                const u64 recKey = (cast<u64>(rec.bodyId.index) << 32u) | cast<u64>(rec.bodyId.generation);
-                reconcileScratch.recordLookup.try_emplace(recKey, ri);
-            }
+            if(rec.fluidIndex == fluidIndex && !reconcileScratch.recordLookup.try_emplace(rec.bodyId, ri).second)
+                continue;
         }
     }
 
@@ -665,15 +664,14 @@ void ReconcileFluidImmersionRecords(
             evNormal = ComputeFluidSplashNormal(fluid, surfNorm, VectorSingle(sample.cob), timeSec);
         usize matchIdx = prevCount;
         if(useLookupMap){
-            const u64 sampleKey = (cast<u64>(sample.bodyId.index) << 32u) | cast<u64>(sample.bodyId.generation);
-            const auto foundIt = reconcileScratch.recordLookup.find(sampleKey);
+            const auto foundIt = reconcileScratch.recordLookup.find(sample.bodyId);
             if(foundIt != reconcileScratch.recordLookup.end())
                 matchIdx = foundIt.value();
         }
         else{
             for(usize ri = 0u; ri < prevCount; ++ri){
                 const FluidImmersionRecord rec = immersionState[ri];
-                if(rec.fluidIndex == fluidIndex && rec.bodyId.index == sample.bodyId.index && rec.bodyId.generation == sample.bodyId.generation){
+                if(rec.fluidIndex == fluidIndex && rec.bodyId == sample.bodyId){
                     matchIdx = ri;
                     break;
                 }

@@ -241,14 +241,6 @@ void PropagateFractureBondStressHop(const Vector<FractureClusterBond> bonds, con
     }
 }
 
-u64 PackFractureShapeIdKey(const ShapeId id){
-    return (cast<u64>(id.index) << 32u) | (cast<u64>(id.worldIndex) << 16u) | cast<u64>(id.generation);
-}
-
-u64 PackFractureBodyIdKey(const BodyId id){
-    return (cast<u64>(id.index) << 32u) | (cast<u64>(id.worldIndex) << 16u) | cast<u64>(id.generation);
-}
-
 void MergeFractureChunkMeshes(const Vector<FractureChunkMesh> chunkVisualMeshes, const Span<u32> compChunks, mut FractureChunkMesh outMerged){
     outMerged = FractureChunkMesh();
     for(usize ki = 0u; ki < compChunks.size(); ++ki){
@@ -604,10 +596,10 @@ class FractureClusterBody{
     private Vector<u32> m_compMembers;
     private Vector<CompoundSubShape> m_subShapesScratch;
     private Vector<BodyId> m_anchoredIdsScratch;
-    private HashMap<u64, BodyId> m_targetShapeToBody;
-    private HashMap<u64, BodyId> m_detachedShapeToBody;
-    private HashMap<u64, usize> m_detachedBodyToIndex;
-    private HashMap<u64, u8> m_subClusterBodySetScratch;
+    private HashMap<ShapeId, BodyId> m_targetShapeToBody;
+    private HashMap<ShapeId, BodyId> m_detachedShapeToBody;
+    private HashMap<BodyId, usize> m_detachedBodyToIndex;
+    private HashMap<BodyId, u8> m_subClusterBodySetScratch;
     private usize m_cachedAnchoredShapeCount = 0u;
     private usize m_cachedDetachedShapeCount = 0u;
     private usize m_cachedDetachedBodyCount = 0u;
@@ -623,26 +615,35 @@ class FractureClusterBody{
         this.m_detachedShapeToBody.clear();
         this.m_detachedBodyToIndex.clear();
         this.m_subClusterBodySetScratch.clear();
-        for(usize i = 0u; i < this.anchoredShapes.size() && i < this.anchoredBodies.size(); ++i){
-            const u64 sKey = PackFractureShapeIdKey(this.anchoredShapes[i]);
-            this.m_targetShapeToBody.try_emplace(sKey, this.anchoredBodies[i]);
+        const usize anchoredCount = Min(this.anchoredShapes.size(), this.anchoredBodies.size());
+        const usize detachedCount = Min(this.detachedShapes.size(), this.detachedBodies.size());
+        if(this.m_targetShapeToBody.bucket_count() < anchoredCount + this.subClusters.size())
+            this.m_targetShapeToBody.reserve(anchoredCount + this.subClusters.size());
+        if(this.m_detachedShapeToBody.bucket_count() < detachedCount)
+            this.m_detachedShapeToBody.reserve(detachedCount);
+        if(this.m_detachedBodyToIndex.bucket_count() < this.detachedBodies.size())
+            this.m_detachedBodyToIndex.reserve(this.detachedBodies.size());
+        if(this.m_subClusterBodySetScratch.bucket_count() < this.subClusters.size())
+            this.m_subClusterBodySetScratch.reserve(this.subClusters.size());
+        for(usize i = 0u; i < anchoredCount; ++i){
+            if(!this.m_targetShapeToBody.try_emplace(this.anchoredShapes[i], this.anchoredBodies[i]).second)
+                continue;
         }
-        for(usize i = 0u; i < this.subClusters.size(); ++i){
-            const FractureSubCluster sc = this.subClusters[i];
-            const u64 sKey = PackFractureShapeIdKey(sc.shapeId);
-            this.m_targetShapeToBody.try_emplace(sKey, sc.bodyId);
-            this.m_subClusterBodySetScratch.insert_or_assign(PackFractureBodyIdKey(sc.bodyId), 1u);
+        for(const FractureSubCluster sc : this.subClusters){
+            this.m_subClusterBodySetScratch.insert_or_assign(sc.bodyId, 1u);
+            if(!this.m_targetShapeToBody.try_emplace(sc.shapeId, sc.bodyId).second)
+                continue;
         }
-        for(usize i = 0u; i < this.detachedBodies.size(); ++i)
-            this.m_detachedBodyToIndex.try_emplace(PackFractureBodyIdKey(this.detachedBodies[i]), i);
-        for(usize i = 0u; i < this.detachedShapes.size() && i < this.detachedBodies.size(); ++i){
-            const u64 sKey = PackFractureShapeIdKey(this.detachedShapes[i]);
-            const BodyId candidate = this.detachedBodies[i];
-            const b8 inSub = (this.m_subClusterBodySetScratch.find(PackFractureBodyIdKey(candidate)) != this.m_subClusterBodySetScratch.end());
-            if(!inSub)
-                this.m_detachedShapeToBody.try_emplace(sKey, candidate);
-            else
-                this.m_detachedShapeToBody.try_emplace(sKey, BodyId());
+        for(usize i = 0u; i < this.detachedBodies.size(); ++i){
+            if(!this.m_detachedBodyToIndex.try_emplace(this.detachedBodies[i], i).second)
+                continue;
+        }
+        for(usize i = 0u; i < detachedCount; ++i){
+            BodyId candidate = this.detachedBodies[i];
+            if(this.m_subClusterBodySetScratch.find(candidate) != this.m_subClusterBodySetScratch.end())
+                candidate = BodyId();
+            if(!this.m_detachedShapeToBody.try_emplace(this.detachedShapes[i], candidate).second)
+                continue;
         }
         this.m_cachedAnchoredShapeCount = this.anchoredShapes.size();
         this.m_cachedDetachedShapeCount = this.detachedShapes.size();
@@ -662,21 +663,21 @@ class FractureClusterBody{
     }
 
     public BodyId findCachedTargetBodyForShape(const ShapeId shapeId)const{
-        const auto it = this.m_targetShapeToBody.find(PackFractureShapeIdKey(shapeId));
+        const auto it = this.m_targetShapeToBody.find(shapeId);
         if(it != this.m_targetShapeToBody.end())
             return it.value();
         return BodyId();
     }
 
     public BodyId findCachedDetachedBodyForShape(const ShapeId shapeId)const{
-        const auto it = this.m_detachedShapeToBody.find(PackFractureShapeIdKey(shapeId));
+        const auto it = this.m_detachedShapeToBody.find(shapeId);
         if(it != this.m_detachedShapeToBody.end())
             return it.value();
         return BodyId();
     }
 
     public Optional<usize> findCachedDetachedBodyIndex(const BodyId bodyId)const{
-        const auto it = this.m_detachedBodyToIndex.find(PackFractureBodyIdKey(bodyId));
+        const auto it = this.m_detachedBodyToIndex.find(bodyId);
         if(it != this.m_detachedBodyToIndex.end())
             return Optional<usize>(it.value());
         return Optional<usize>();

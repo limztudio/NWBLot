@@ -40,6 +40,7 @@ enum<u8> Workload{
     ObliqueSweeps,
     Closest,
     Overlap,
+    Moving,
     kCount
 }
 
@@ -78,6 +79,7 @@ class PhysicsWorkload{
     public Vector<Aabb3D> bounds;
     public Vector<ShapeId> overlapping;
     public Vector<u32> overlapIds;
+    public b8 moveRight = true;
     public b8 reverseSliding = false;
 
 
@@ -180,6 +182,8 @@ class PhysicsWorkload{
                 else
                     this.rays.push_back(ray);
             }
+            else if(spec.mode == Workload::Moving)
+                body.type = BodyType::Kinematic;
             else if(spec.mode == Workload::Immersed)
                 body.position.y = -2.0f;
             else if(spec.mode == Workload::River)
@@ -274,6 +278,19 @@ class PhysicsWorkload{
                 if(!this.world.setLinearVelocity(id, velocity))
                     return false;
             }
+        }
+        if(mode == Workload::Moving){
+            f32 offset = 0.0f;
+            if(this.moveRight)
+                offset = 0.75f;
+            this.moveRight = !this.moveRight;
+            for(usize i = 0u; i < this.ids.size(); ++i){
+                const VectorSingle position(2.0f * cast<f32>(i % 32u) + offset, 0.5f, 2.0f * cast<f32>(i / 32u), 0.0f);
+                if(!this.world.setBodyTransform(this.ids[i], position, QuaternionIdentity()))
+                    return false;
+            }
+            StepPhysicsWorld(this.world, 0.0f, 0u);
+            return this.world.lastStepStats().contactCount == 0u;
         }
         if(mode == Workload::Wake){
             for(const BodyId id : this.ids){
@@ -448,7 +465,7 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 35u> scenarios = Array<Scenario, 35u>(
+    const Array<Scenario, 36u> scenarios = Array<Scenario, 36u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
         Scenario("wake", Workload::Wake, 512u, 4u, false),
@@ -458,6 +475,7 @@ i32 RunConsole(const ConsoleArguments args){
         Scenario("river", Workload::River, 64u, 48u, false),
         Scenario("sensorFirst", Workload::SensorFirst, 512u, 8u, false),
         Scenario("sensorLast", Workload::SensorLast, 512u, 8u, false),
+        Scenario("moving", Workload::Moving, 512u, 8u, false),
         Scenario("single", Workload::Free, 1u, 4096u, false),
         Scenario("small", Workload::Free, 32u, 1024u, false),
         Scenario("free", Workload::Free, 1024u, 32u, false),

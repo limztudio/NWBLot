@@ -339,13 +339,18 @@ b8 PhysicsWorld::setBodyTransform(const BodyId bodyId, const VectorSingle positi
     mut Body body = this.m_bodies[idx];
     mut BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     const VectorSingle prevCenter = sim.center();
+    const VectorSingle prevRotation(sim.transform.rotation);
     sim.transform = Transform3D(position, normQ);
     sim.setPositionDoubleValues(ConvertVectorSingleToDouble(position));
-    const VectorSingle newCenter = TransformPointValues(position, normQ, sim.localCenter());
+    const VectorSingle localCenter = sim.localCenter();
+    VectorSingle newCenter(position, 0.0f);
+    if(!Vector3Equal(localCenter, VectorZero()))
+        newCenter = TransformPointValues(position, normQ, localCenter);
     sim.setCenter(newCenter);
     sim.setCenter0(newCenter);
     sim.rotation0 = f32x4(normQ);
-    sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(normQ, Matrix3FromSymMat3(sim.invInertiaLocal)));
+    if((VectorMoveMask(VectorEqualInt(prevRotation, normQ)) & 0xfu) != 0xfu)
+        sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(normQ, Matrix3FromSymMat3(sim.invInertiaLocal)));
 
     const VectorSingle displacement = VectorSingle(newCenter - prevCenter, 0.0f);
     u32 shapeIdx = body.headShapeId;

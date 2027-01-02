@@ -885,6 +885,43 @@ void VerifyPhysicsEdgeCases_IslandSleepRejectionAndImmediateWakeKeepPendingEvent
     EXPECT_TRUE(world.bodyWakeEvents().empty());
 }
 
+void VerifyPhysicsEdgeCases_TranslatingRotatedOffsetBodyKeepsItsAngularResponse(){
+    PhysicsWorld world;
+    BodyDef body;
+    body.type = BodyType::Dynamic;
+    const auto id = world.createBody(body);
+    const auto hull = MakeBoxHull(2.0f, 1.0f, 0.5f, 0.0f);
+    ASSERT_TRUE(id.has_value() && hull.has_value());
+    ShapeDef shape;
+    shape.localTransform.position.x = 1.0f;
+    ASSERT_TRUE(world.createHullShape(id.value(), shape, hull.value()).has_value());
+    StepPhysicsWorld(world, 0.0f, 0u);
+    const VectorSingle impulse(1.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(world.applyAngularImpulse(id.value(), impulse, true));
+    const auto upright = world.tryGetAngularVelocity(id.value());
+    ASSERT_TRUE(upright.has_value());
+    const VectorSingle turn(0.0f, 0.0f, 0.70710678f, 0.70710678f);
+    f32 rotated = 0.0f;
+    for(u32 i = 0u; i < 3u; ++i){
+        const f32 x = 3.5f * cast<f32>(i);
+        ASSERT_TRUE(world.setAngularVelocity(id.value(), VectorZero()));
+        ASSERT_TRUE(world.setBodyTransform(id.value(), VectorSingle(x, 1.0f, 0.0f, 0.0f), turn));
+        const auto center = world.tryGetWorldCenterOfMass(id.value());
+        ASSERT_TRUE(center.has_value());
+        EXPECT_NEAR(center.value().x, x, 1.0e-5f);
+        EXPECT_NEAR(center.value().y, 2.0f, 1.0e-5f);
+        ASSERT_TRUE(world.applyAngularImpulse(id.value(), impulse, true));
+        const auto angular = world.tryGetAngularVelocity(id.value());
+        ASSERT_TRUE(angular.has_value());
+        EXPECT_GT(angular.value().x, 0.0f);
+        EXPECT_LT(angular.value().x, upright.value().x);
+        if(i == 0u)
+            rotated = angular.value().x;
+        else
+            EXPECT_EQ(angular.value().x, rotated);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -895,6 +932,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhy
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleOriginRebaseRestoresBoundsAndCenter, VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SleepingStatsExcludeDisabledAndRecycledBodies, VerifyPhysicsEdgeCases_SleepingStatsExcludeDisabledAndRecycledBodies)
 NWB_ADHD_GTEST(PhysicsEdgeCases, IslandSleepRejectionAndImmediateWakeKeepPendingEventsAtomic, VerifyPhysicsEdgeCases_IslandSleepRejectionAndImmediateWakeKeepPendingEventsAtomic)
+NWB_ADHD_GTEST(PhysicsEdgeCases, TranslatingRotatedOffsetBodyKeepsItsAngularResponse, VerifyPhysicsEdgeCases_TranslatingRotatedOffsetBodyKeepsItsAngularResponse)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

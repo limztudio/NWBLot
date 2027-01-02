@@ -513,43 +513,52 @@ class DynamicTree{
         const VectorSingle leafMin(this.m_nodes[leaf].aabbMinUser, 0.0f);
         const VectorSingle leafMax(this.m_nodes[leaf].aabbMaxLayer, 0.0f);
         u32 index = this.m_root;
+        f32 area = 0.0f;
+        f32 combinedArea = 0.0f;
+        if(!this.m_nodes[index].isLeaf()){
+            const VectorSingle rootMin(this.m_nodes[index].aabbMinUser, 0.0f);
+            const VectorSingle rootMax(this.m_nodes[index].aabbMaxLayer, 0.0f);
+            area = AabbPerimeterValues(rootMin, rootMax);
+            combinedArea = AabbPerimeterValues(Min(rootMin, leafMin), Max(rootMax, leafMax));
+        }
         while(!this.m_nodes[index].isLeaf()){
             const u32 c1 = this.m_nodes[index].child1;
             const u32 c2 = this.m_nodes[index].child2;
-            const VectorSingle idxMin(this.m_nodes[index].aabbMinUser, 0.0f);
-            const VectorSingle idxMax(this.m_nodes[index].aabbMaxLayer, 0.0f);
             const VectorSingle c1Min(this.m_nodes[c1].aabbMinUser, 0.0f);
             const VectorSingle c1Max(this.m_nodes[c1].aabbMaxLayer, 0.0f);
             const VectorSingle c2Min(this.m_nodes[c2].aabbMinUser, 0.0f);
             const VectorSingle c2Max(this.m_nodes[c2].aabbMaxLayer, 0.0f);
-            const f32 area = AabbPerimeterValues(idxMin, idxMax);
-
-            const f32 combinedArea = AabbPerimeterValues(Min(idxMin, leafMin), Max(idxMax, leafMax));
             const f32 cost = 2.0f * combinedArea;
             const f32 inheritanceCost = 2.0f * (combinedArea - area);
-
-            f32 cost1 = AabbPerimeterValues(Min(leafMin, c1Min), Max(leafMax, c1Max)) + inheritanceCost;
+            const VectorSingle combined1 = Max(leafMax, c1Max) - Min(leafMin, c1Min);
+            const VectorSingle combined2 = Max(leafMax, c2Max) - Min(leafMin, c2Min);
+            VectorSingle extent1 = VectorZero();
+            VectorSingle extent2 = VectorZero();
             if(!this.m_nodes[c1].isLeaf())
-                cost1 -= AabbPerimeterValues(c1Min, c1Max);
-
-            f32 cost2 = AabbPerimeterValues(Min(leafMin, c2Min), Max(leafMax, c2Max)) + inheritanceCost;
+                extent1 = c1Max - c1Min;
             if(!this.m_nodes[c2].isLeaf())
-                cost2 -= AabbPerimeterValues(c2Min, c2Max);
-
-            if(cost < cost1 && cost < cost2)
+                extent2 = c2Max - c2Min;
+            const MatrixSingle spans = Transpose(MatrixSingle(combined1, combined2, extent1, extent2));
+            const VectorSingle areas = 2.0f * (spans[0u] * spans[1u] + spans[1u] * spans[2u] + spans[2u] * spans[0u]);
+            const VectorSingle childCosts = areas + inheritanceCost - VectorSingle(areas.zwzw);
+            if(cost < childCosts.x && cost < childCosts.y)
                 break;
-
-            if(cost1 < cost2)
+            if(childCosts.x < childCosts.y){
                 index = c1;
-            else
+                area = areas.z;
+                combinedArea = areas.x;
+            }
+            else{
                 index = c2;
+                area = areas.w;
+                combinedArea = areas.y;
+            }
         }
 
         const u32 sibling = index;
         const u32 oldParent = this.m_nodes[sibling].parentOrNext;
         const u32 newParent = this.allocateNode();
         this.m_nodes[newParent].parentOrNext = oldParent;
-        this.m_nodes[newParent].setAabbValues(Min(leafMin, VectorSingle(this.m_nodes[sibling].aabbMinUser, 0.0f)), Max(leafMax, VectorSingle(this.m_nodes[sibling].aabbMaxLayer, 0.0f)));
         this.m_nodes[newParent].height = cast<i16>(cast<i32>(this.m_nodes[sibling].height) + 1);
 
         if(oldParent != s_NullIndex){
@@ -564,9 +573,6 @@ class DynamicTree{
 
         this.m_nodes[newParent].child1 = sibling;
         this.m_nodes[newParent].child2 = leaf;
-        this.m_nodes[newParent].aabbMaxLayer.w = this.m_nodes[sibling].aabbMaxLayer.w | this.m_nodes[leaf].aabbMaxLayer.w;
-        this.m_nodes[newParent].categoryBits = this.m_nodes[sibling].categoryBits | this.m_nodes[leaf].categoryBits;
-        this.m_nodes[newParent].nodeFlags = this.m_nodes[sibling].nodeFlags | this.m_nodes[leaf].nodeFlags;
         this.m_nodes[sibling].parentOrNext = newParent;
         this.m_nodes[leaf].parentOrNext = newParent;
 
@@ -604,11 +610,10 @@ class DynamicTree{
     private void syncHierarchy(const u32 startNode){
         u32 index = startNode;
         while(index != s_NullIndex){
-            index = this.balance(index);
-            const u32 c1 = this.m_nodes[index].child1;
-            const u32 c2 = this.m_nodes[index].child2;
-            this.syncNodePairBounds(index, c1, c2);
-            index = this.m_nodes[index].parentOrNext;
+            const u32 balanced = this.balance(index);
+            if(balanced == index)
+                this.syncNodePairBounds(index, this.m_nodes[index].child1, this.m_nodes[index].child2);
+            index = this.m_nodes[balanced].parentOrNext;
         }
     }
 

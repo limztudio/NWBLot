@@ -147,6 +147,54 @@ void VerifyPhysicsEdgeCases_DeepTreeSpillSurvivesEarlyStopAndScratchReuse(){
     }
 }
 
+void VerifyPhysicsEdgeCases_TreeRotationsKeepMovedAndReusedLeavesVisibleToTheirOwnFilters(){
+    DynamicTree tree;
+    const auto boxAt = lambda[](const f32 x) -> Aabb3D{
+        const VectorSingle center(x, 0.0f, 0.0f, 0.0f);
+        const VectorSingle halfSize(0.25f, 0.25f, 0.25f, 0.0f);
+        return Aabb3D(center - halfSize, center + halfSize);
+    };
+    Array<u32, 67u> proxies;
+    for(u32 i = 0u; i < proxies.size(); ++i){
+        const f32 x = 4.0f * cast<f32>(i + 1u);
+        proxies[i] = tree.createProxyWithFlags(boxAt(x), 1u, 1u, s_TreeNodeHasNonSensor, i);
+        ASSERT_NE(proxies[i], s_NullIndex);
+    }
+    for(u32 i = 0u; i < proxies.size(); ++i){
+        const f32 x = -4.0f * cast<f32>(i + 1u);
+        if(i % 3u == 0u){
+            tree.destroyProxy(proxies[i]);
+            proxies[i] = tree.createProxyWithFlags(boxAt(x), 2u, 4u, s_TreeNodeHasSensor, i + 100u);
+            ASSERT_NE(proxies[i], s_NullIndex);
+        }
+        else
+            ASSERT_TRUE(tree.moveProxy(proxies[i], boxAt(x), VectorZero()));
+    }
+
+    Vector<u32> matches;
+    const auto collect = lambda[mut matches](const u32 proxyId, const u32 data) -> b8{
+        matches.push_back(data);
+        return true;
+    };
+    tree.queryAabbFiltered(Aabb3D(VectorZero(), VectorSingle(300.0f)), u64.max, u32.max, 0u, collect);
+    EXPECT_TRUE(matches.empty());
+    for(u32 i = 0u; i < proxies.size(); ++i){
+        matches.clear();
+        const Aabb3D query = boxAt(-4.0f * cast<f32>(i + 1u));
+        tree.queryAabbFiltered(query, 2u, 4u, s_TreeNodeHasSensor, collect);
+        if(i % 3u == 0u){
+            ASSERT_EQ(matches.size(), 1u);
+            EXPECT_EQ(matches.front(), i + 100u);
+        }
+        else{
+            EXPECT_TRUE(matches.empty());
+            tree.queryAabbFiltered(query, 1u, 1u, s_TreeNodeHasNonSensor, collect);
+            ASSERT_EQ(matches.size(), 1u);
+            EXPECT_EQ(matches.front(), i);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -154,6 +202,7 @@ void VerifyPhysicsEdgeCases_DeepTreeSpillSurvivesEarlyStopAndScratchReuse(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, BvhStackInterleavesOverflowAndTiedChildrenWithoutReordering, VerifyPhysicsEdgeCases_BvhStackInterleavesOverflowAndTiedChildrenWithoutReordering)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DynamicTreeClipsDeferredChildrenAndVisitsBothSidesOfAnExactTie, VerifyPhysicsEdgeCases_DynamicTreeClipsDeferredChildrenAndVisitsBothSidesOfAnExactTie)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DeepTreeSpillSurvivesEarlyStopAndScratchReuse, VerifyPhysicsEdgeCases_DeepTreeSpillSurvivesEarlyStopAndScratchReuse)
+NWB_ADHD_GTEST(PhysicsEdgeCases, TreeRotationsKeepMovedAndReusedLeavesVisibleToTheirOwnFilters, VerifyPhysicsEdgeCases_TreeRotationsKeepMovedAndReusedLeavesVisibleToTheirOwnFilters)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

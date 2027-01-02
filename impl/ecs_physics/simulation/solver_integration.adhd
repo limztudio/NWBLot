@@ -152,10 +152,7 @@ void IntegrateFreeBodySubSteps(
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);
-    state.setFlags(outFlags);
-    state.setDeltaPosition(deltaP);
-    state.deltaRotation = f32x4(deltaQ);
-    CommitBodyStepTransformAndSleep(dt, VectorSingle(v, 0.0f), VectorSingle(w, 0.0f), outFlags, world.m_def.enableDoublePrecisionPositions, body, sim, state);
+    CommitBodyStepTransformAndSleep(dt, VectorSingle(v, 0.0f), VectorSingle(w, 0.0f), deltaP, deltaQ, outFlags, world.m_def.enableDoublePrecisionPositions, body, sim, state);
 }
 
 void ApplyBodyPoseDelta(const VectorSingle deltaP, const VectorSingle deltaQ, const b8 enableDoublePrecisionPositions, mut BodySim sim){
@@ -192,28 +189,32 @@ void ApplyBodyPoseDelta(const VectorSingle deltaP, const VectorSingle deltaQ, co
     }
 }
 
-void CommitBodyStepTransformAndSleep(const f32 dt, const VectorSingle v, const VectorSingle w, const u32 checkFlags, const b8 enableDoublePrecisionPositions, mut Body body, mut BodySim sim, mut BodyState state){
-    const VectorSingle deltaP = VectorSingle(state.deltaPositionFlags, 0.0f);
-    const VectorSingle deltaQ = VectorSingle(state.deltaRotation);
-
+void CommitBodyStepTransformAndSleep(
+    const f32 dt,
+    const VectorSingle v,
+    const VectorSingle w,
+    const VectorSingle deltaP,
+    const VectorSingle deltaQ,
+    const u32 checkFlags,
+    const b8 enableDoublePrecisionPositions,
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state
+){
     sim.setCenter0(sim.center());
     sim.rotation0 = sim.transform.rotation;
     ApplyBodyPoseDelta(deltaP, deltaQ, enableDoublePrecisionPositions, sim);
     sim.forceLinearDamping = f32x4(0.0f, 0.0f, 0.0f, sim.forceLinearDamping.w);
     sim.torqueAngularDamping = f32x4(0.0f, 0.0f, 0.0f, sim.torqueAngularDamping.w);
 
-    state.setDeltaPosition(VectorSingle(0.0f));
-    state.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-
+    const u32 gpuBit = cast<u32>(BodyFlags::LastStepGpuSolved);
     const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
-    if((checkFlags & speedCapBit) != 0u){
-        body.flags |= speedCapBit;
-        sim.flags |= speedCapBit;
-    }
-    else{
-        body.flags &= ~speedCapBit;
-        sim.flags &= ~speedCapBit;
-    }
+    const u32 keepMask = ~(gpuBit | speedCapBit);
+    const u32 capped = checkFlags & speedCapBit;
+    body.flags = (body.flags & keepMask) | capped;
+    sim.flags = (sim.flags & keepMask) | capped;
+    state.deltaPositionFlags = f32x3_u32(0.0f, 0.0f, 0.0f, checkFlags & ~gpuBit);
+    state.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
 
     const f32 minExt = Max(sim.localCenterMinExtent.w, 1.0e-3f);
     const f32 linSq = LengthSq(v.xyz);
@@ -229,7 +230,7 @@ void FinalizeAwakeBodyAt(mut PhysicsWorld world, const f32 dt, const usize idx){
     mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[idx];
     mut BodyState state = world.m_solverSets[s_AwakeSetIndex].states[idx];
     mut Body body = world.m_bodies[sim.bodyId];
-    CommitBodyStepTransformAndSleep(dt, VectorSingle(state.linearVelocity), VectorSingle(state.angularVelocity), state.flags(), world.m_def.enableDoublePrecisionPositions, body, sim, state);
+    CommitBodyStepTransformAndSleep(dt, VectorSingle(state.linearVelocity), VectorSingle(state.angularVelocity), state.deltaPosition(), VectorSingle(state.deltaRotation), state.flags(), world.m_def.enableDoublePrecisionPositions, body, sim, state);
 }
 
 

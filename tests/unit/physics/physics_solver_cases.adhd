@@ -1471,6 +1471,53 @@ void VerifyPhysicsEdgeCases_UnevenIslandBatchesPublishEveryJointBreakInOrder(){
     EXPECT_TRUE(world.jointBreakEvents().empty());
 }
 
+void VerifyPhysicsEdgeCases_CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange(){
+    for(u32 mixed = 0u; mixed < 2u; ++mixed){
+        u64 referenceBefore = 0u;
+        u64 referenceAfter = 0u;
+        for(u32 gpu = 0u; gpu < 2u; ++gpu){
+            WorldDef settings;
+            settings.gravity = f32x4(0.0f);
+            settings.maxLinearVelocity = 4.0f;
+            settings.enableSleep = false;
+            PhysicsWorld world(settings);
+            BodyDef body;
+            body.type = BodyType::Dynamic;
+            body.linearVelocity = f32x4(12.0f, 0.0f, 0.0f, 0.0f);
+            const auto first = world.createBody(body);
+            body.position.x = 4.0f;
+            body.linearVelocity.x = -0.5f;
+            const auto second = world.createBody(body);
+            const auto sphere = MakeSphereShape(VectorSingle(0.0f), 0.25f);
+            ASSERT_TRUE(first.has_value() && second.has_value() && sphere.has_value());
+            ASSERT_TRUE(world.createSphereShape(first.value(), ShapeDef(), sphere.value()).has_value());
+            ASSERT_TRUE(world.createSphereShape(second.value(), ShapeDef(), sphere.value()).has_value());
+            StepPhysicsWorld(world, 0.0f, 0u);
+            if(gpu != 0u)
+                MarkAwakeDynamicLastStepGpuSolvedFlags(world);
+            ASSERT_TRUE(world.setBodyAllowFastRotation(first.value(), true));
+            if(mixed != 0u)
+                ASSERT_TRUE(world.setBodyType(second.value(), BodyType::Kinematic));
+            const u64 before = ComputePhysicsWorldStateHash(world);
+            StepPhysicsWorld(world, 1.0f / 60.0f, 4u);
+            const u64 after = ComputePhysicsWorldStateHash(world);
+            EXPECT_TRUE(world.isBodySpeedCapped(first.value()));
+            EXPECT_FALSE(world.isBodySpeedCapped(second.value()));
+            const auto velocity = world.tryGetLinearVelocity(first.value());
+            ASSERT_TRUE(velocity.has_value());
+            EXPECT_NEAR(velocity.value().x, 4.0f, 1.0e-4f);
+            if(gpu == 0u){
+                referenceBefore = before;
+                referenceAfter = after;
+            }
+            else{
+                EXPECT_NE(before, referenceBefore);
+                EXPECT_EQ(after, referenceAfter);
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1490,6 +1537,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysic
 NWB_ADHD_GTEST(PhysicsEdgeCases, GearReferencesDoNotFollowReusedHinges, VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ParallelContactTailPreservesTransitionsAndMoves, VerifyPhysicsEdgeCases_ParallelContactTailPreservesTransitionsAndMoves)
 NWB_ADHD_GTEST(PhysicsEdgeCases, UnevenIslandBatchesPublishEveryJointBreakInOrder, VerifyPhysicsEdgeCases_UnevenIslandBatchesPublishEveryJointBreakInOrder)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange, VerifyPhysicsEdgeCases_CpuStepClearsGpuMarkersAfterFlagSyncAndBodyTypeChange)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

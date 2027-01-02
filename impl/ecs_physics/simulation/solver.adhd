@@ -139,7 +139,6 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
         return;
     }
 
-    ClearAwakeLastStepGpuSolvedFlags(world);
     const Timer tSolveStart = TimerNow();
     mut Vector<u32> brokenJointIds = world.m_cpuScratch.brokenJointIds;
     brokenJointIds.clear();

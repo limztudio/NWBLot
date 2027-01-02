@@ -152,9 +152,9 @@ void PhysicsWorld::ensureCpuBroadphaseSynced(){
     if(!this.m_cpuBroadphaseDirty)
         return;
     if(s_AwakeSetIndex < this.m_solverSets.size()){
-        const Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
-        for(usize i = 0u; i < awakeSims.size(); ++i)
-            this.syncBodyBroadphaseProxies(awakeSims[i].bodyId);
+        const Span<BodySim> awakeSims = Span<BodySim>(this.m_solverSets[s_AwakeSetIndex].sims);
+        for(const BodySim sim : awakeSims)
+            this.syncBodyBroadphaseProxies(sim.bodyId);
     }
     this.m_cpuBroadphaseDirty = false;
 }
@@ -164,7 +164,7 @@ void PhysicsWorld::optimizeBroadPhaseTreeInternal(const u32 treeIdx){
         return;
     Vector<u32> oldToNew;
     this.m_broadPhase.optimizeTree(treeIdx, oldToNew);
-    const Vector<TreeNode> nodes = this.m_broadPhase.trees[treeIdx].nodes();
+    const Span<TreeNode> nodes = Span<TreeNode>(this.m_broadPhase.trees[treeIdx].nodes());
     for(usize ni = 0u; ni < nodes.size(); ++ni){
         const TreeNode node = nodes[ni];
         if(node.height == 0 && node.isLeaf()){

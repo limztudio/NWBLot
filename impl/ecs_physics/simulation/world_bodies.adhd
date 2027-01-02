@@ -582,10 +582,9 @@ b8 PhysicsWorld::wakeBody(const BodyId bodyId){
     if(newAwakeCount > prevAwakeCount)
         ++this.m_poseMutationVersion;
     if(!this.m_inStep && oldSet >= 3u && newAwakeCount > prevAwakeCount){
-        const Vector<BodySim> awakeSims = this.m_solverSets[s_AwakeSetIndex].sims;
         const u32 justWokeBit = cast<u32>(BodyFlags::JustWoke);
         for(usize ai = prevAwakeCount; ai < newAwakeCount; ++ai){
-            const u32 wokenId = awakeSims[ai].bodyId;
+            const u32 wokenId = this.m_solverSets[s_AwakeSetIndex].sims[ai].bodyId;
             this.m_bodies[wokenId].flags &= ~justWokeBit;
             this.syncBodyFlagsToSimAndState(wokenId);
             BodyWakeEvent ev;
@@ -1132,19 +1131,15 @@ b8 PhysicsWorld::setBodyAwake(const BodyId bodyId, const b8 awake){
     if(body.setIndex != s_AwakeSetIndex)
         return true;
     if(body.islandId != s_NullIndex){
-        const Island isl = this.m_islands[body.islandId];
-        for(usize i = 0u; i < isl.bodies.size(); ++i){
-            const u32 otherId = isl.bodies[i];
+        const Span<u32> islandBodies = Span<u32>(this.m_islands[body.islandId].bodies);
+        for(const u32 otherId : islandBodies){
             if(otherId < this.m_bodies.size() && this.m_bodies[otherId].alive){
                 if((this.m_bodies[otherId].flags & cast<u32>(BodyFlags::EnableSleep)) == 0u)
                     return false;
             }
         }
-        Vector<BodyWakeEvent> sleepEvents;
-        sleepEvents.reserve(isl.bodies.size());
         const u32 justWokeBit = cast<u32>(BodyFlags::JustWoke);
-        for(usize i = 0u; i < isl.bodies.size(); ++i){
-            const u32 bId = isl.bodies[i];
+        for(const u32 bId : islandBodies){
             if(bId >= this.m_bodies.size() || !this.m_bodies[bId].alive)
                 continue;
             const Body sleepBody = this.m_bodies[bId];
@@ -1170,17 +1165,18 @@ b8 PhysicsWorld::setBodyAwake(const BodyId bodyId, const b8 awake){
             }
             this.m_bodies[bId].flags &= ~(cast<u32>(BodyFlags::HasEnlargedShapeAabb) | justWokeBit);
             this.syncBodyFlagsToSimAndState(bId);
-            BodyWakeEvent ev;
-            ev.bodyId = this.makeBodyId(bId);
-            ev.userData = sleepBody.userData;
-            ev.awake = false;
-            sleepEvents.push_back(ev);
         }
         SleepIslandWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, body.islandId);
-        for(usize i = 0u; i < sleepEvents.size(); ++i){
-            this.m_bodyWakeEvents.push_back(sleepEvents[i]);
+        for(const u32 bId : islandBodies){
+            if(bId >= this.m_bodies.size() || !this.m_bodies[bId].alive)
+                continue;
+            BodyWakeEvent ev;
+            ev.bodyId = this.makeBodyId(bId);
+            ev.userData = this.m_bodies[bId].userData;
+            ev.awake = false;
+            this.m_bodyWakeEvents.push_back(ev);
             if(!this.m_inStep)
-                this.m_pendingBodyWakeEvents.push_back(sleepEvents[i]);
+                this.m_pendingBodyWakeEvents.push_back(ev);
         }
     }
     return true;

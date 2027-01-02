@@ -840,6 +840,51 @@ void VerifyPhysicsEdgeCases_SleepingStatsExcludeDisabledAndRecycledBodies(){
     EXPECT_TRUE(world.bodyWakeEvents().empty());
 }
 
+void VerifyPhysicsEdgeCases_IslandSleepRejectionAndImmediateWakeKeepPendingEventsAtomic(){
+    PhysicsWorld world;
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    def.gravityScale = 0.0f;
+    def.userData = 17u;
+    const auto a = world.createBody(def);
+    def.position.x = 1.0f;
+    def.enableSleep = false;
+    def.userData = 29u;
+    const auto b = world.createBody(def);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    JointDef joint;
+    joint.bodyIdA = a.value();
+    joint.bodyIdB = b.value();
+    ASSERT_TRUE(world.createJoint(joint).has_value());
+    EXPECT_FALSE(world.setBodyAwake(a.value(), false));
+    EXPECT_TRUE(world.isBodyAwake(a.value()));
+    EXPECT_TRUE(world.isBodyAwake(b.value()));
+    EXPECT_TRUE(world.bodyWakeEvents().empty());
+
+    ASSERT_TRUE(world.setBodyEnableSleep(b.value(), true));
+    ASSERT_TRUE(world.setBodyAwake(a.value(), false));
+    ASSERT_FALSE(world.isBodyAwake(b.value()));
+    ASSERT_TRUE(world.setBodyAwake(b.value(), true));
+    StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+    const Span<BodyWakeEvent> events = world.bodyWakeEvents();
+    ASSERT_EQ(events.size(), 4u);
+    EXPECT_FALSE(events[0u].bodyId == events[1u].bodyId);
+    for(usize i = 0u; i < 2u; ++i){
+        EXPECT_FALSE(events[i].awake);
+        EXPECT_TRUE(events[i + 2u].awake);
+        EXPECT_TRUE(events[i].bodyId == events[i + 2u].bodyId);
+        EXPECT_EQ(events[i].userData, events[i + 2u].userData);
+        if(events[i].bodyId == a.value())
+            EXPECT_EQ(events[i].userData, 17u);
+        else{
+            EXPECT_TRUE(events[i].bodyId == b.value());
+            EXPECT_EQ(events[i].userData, 29u);
+        }
+    }
+    StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+    EXPECT_TRUE(world.bodyWakeEvents().empty());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -849,6 +894,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, EntityLifecycleOriginShiftsAndContactWarmStarti
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleOriginRebaseRestoresBoundsAndCenter, VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SleepingStatsExcludeDisabledAndRecycledBodies, VerifyPhysicsEdgeCases_SleepingStatsExcludeDisabledAndRecycledBodies)
+NWB_ADHD_GTEST(PhysicsEdgeCases, IslandSleepRejectionAndImmediateWakeKeepPendingEventsAtomic, VerifyPhysicsEdgeCases_IslandSleepRejectionAndImmediateWakeKeepPendingEventsAtomic)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

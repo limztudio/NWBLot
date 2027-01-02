@@ -18,6 +18,7 @@ const f32 s_StepSeconds = 1.0f / 60.0f;
 enum<u8> Workload{
     Free,
     Sleeping,
+    Wake,
     Spinning,
     Bullets,
     Spheres,
@@ -64,7 +65,7 @@ class PhysicsWorkload{
         const b8 grounded = spec.mode == Workload::Spheres || spec.mode == Workload::Boxes || spec.mode == Workload::Stacks;
         const b8 queries = spec.mode == Workload::Rays || spec.mode == Workload::Sweeps;
         WorldDef settings;
-        settings.enableSleep = spec.mode == Workload::Sleeping;
+        settings.enableSleep = spec.mode == Workload::Sleeping || spec.mode == Workload::Wake;
         if(!grounded)
             settings.gravity = f32x4(0.0f);
         if(!this.world.setWorldDef(settings))
@@ -116,7 +117,7 @@ class PhysicsWorkload{
                 sweep.translation = ray.translation;
                 this.sweeps.push_back(sweep);
             }
-            else if(spec.mode == Workload::Sleeping)
+            else if(settings.enableSleep)
                 body.isAwake = false;
             else if(spec.mode == Workload::Bullets){
                 body.isBullet = true;
@@ -152,13 +153,24 @@ class PhysicsWorkload{
         return true;
     }
 
-    public void run(const Workload mode){
+    public b8 run(const Workload mode){
+        if(mode == Workload::Wake){
+            for(const BodyId id : this.ids){
+                if(!this.world.setBodyAwake(id, true))
+                    return false;
+            }
+            for(const BodyId id : this.ids){
+                if(!this.world.setBodyAwake(id, false))
+                    return false;
+            }
+        }
         if(mode == Workload::Rays)
             this.world.rayCastBatch(Span<RayCastInput>(this.rays), this.rayHits);
         else if(mode == Workload::Sweeps)
             this.world.shapeCastBatch(MakeShapeProxyView(this.probe), Span<ShapeCastInput>(this.sweeps), this.sweepHits);
         else
             StepPhysicsWorld(this.world, s_StepSeconds, 4u);
+        return true;
     }
 
     public Expected<u64> motionChecksum()const{
@@ -191,8 +203,19 @@ class PhysicsWorkload{
         const WorldStepStats stats = this.world.lastStepStats();
         if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.awakeBodyCount + stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
-        if(spec.mode == Workload::Sleeping && stats.sleepingBodyCount != spec.bodies)
+        if((spec.mode == Workload::Sleeping || spec.mode == Workload::Wake) && stats.sleepingBodyCount != spec.bodies)
             return MakeUnexpected(Failure());
+        if(spec.mode == Workload::Wake){
+            const Span<BodyWakeEvent> events = this.world.bodyWakeEvents();
+            if(events.size() != 2u * this.ids.size())
+                return MakeUnexpected(Failure());
+            for(usize i = 0u; i < this.ids.size(); ++i){
+                const BodyWakeEvent wake = events[i];
+                const BodyWakeEvent sleep = events[i + this.ids.size()];
+                if(!wake.awake || sleep.awake || !(wake.bodyId == this.ids[i]) || !(sleep.bodyId == this.ids[i]))
+                    return MakeUnexpected(Failure());
+            }
+        }
         if((spec.mode == Workload::Boxes || spec.mode == Workload::Stacks || spec.mode == Workload::Spheres) && stats.contactCount == 0u)
             return MakeUnexpected(Failure());
         const u64 hash = ComputePhysicsWorldStateHash(this.world);
@@ -231,14 +254,18 @@ b8 Measure(const Scenario spec){
     PhysicsWorkload bench;
     if(!bench.prepare(spec))
         return false;
-    for(u32 i = 0u; i < 24u; ++i)
-        bench.run(spec.mode);
+    for(u32 i = 0u; i < 24u; ++i){
+        if(!bench.run(spec.mode))
+            return false;
+    }
     Vector<f64> samples;
     samples.resize(s_Samples);
     for(usize sample = 0u; sample < s_Samples; ++sample){
         const Timer begin = TimerNow();
-        for(u32 i = 0u; i < spec.repeats; ++i)
-            bench.run(spec.mode);
+        for(u32 i = 0u; i < spec.repeats; ++i){
+            if(!bench.run(spec.mode))
+                return false;
+        }
         samples[sample] = DurationInNS<f64>(TimerNow(), begin) / cast<f64>(spec.repeats);
     }
     const auto checksum = bench.checksum(spec);
@@ -266,9 +293,10 @@ b8 Measure(const Scenario spec){
 
 
 i32 RunConsole(const ConsoleArguments args){
-    const Array<Scenario, 20u> scenarios = Array<Scenario, 20u>(
+    const Array<Scenario, 21u> scenarios = Array<Scenario, 21u>(
         Scenario("empty", Workload::Free, 0u, 8192u, false),
         Scenario("asleep", Workload::Sleeping, 2048u, 4096u, false),
+        Scenario("wake", Workload::Wake, 512u, 4u, false),
         Scenario("single", Workload::Free, 1u, 4096u, false),
         Scenario("small", Workload::Free, 32u, 1024u, false),
         Scenario("free", Workload::Free, 1024u, 32u, false),

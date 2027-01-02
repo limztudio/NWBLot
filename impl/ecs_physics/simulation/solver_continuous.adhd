@@ -12,8 +12,8 @@
 void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Span<u32> filterAwakeIndices){
     const u32 fastOrBulletMask = cast<u32>(BodyFlags::IsBullet) | cast<u32>(BodyFlags::IsFast);
     const b8 globalCcd = world.m_def.enableGlobalCcd;
-    const SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
-    const usize awakeCount = awakeSet.sims.size();
+    const Span<BodySim> awakeSims = Span<BodySim>(world.m_solverSets[s_AwakeSetIndex].sims);
+    const usize awakeCount = awakeSims.size();
     usize scanCount = awakeCount;
     if(!filterAwakeIndices.empty())
         scanCount = filterAwakeIndices.size();
@@ -33,7 +33,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
             idx = cast<usize>(filterAwakeIndices[si]);
         if(idx >= awakeCount)
             continue;
-        const BodySim simA = awakeSet.sims[idx];
+        const BodySim simA = awakeSims[idx];
         const u32 bodyIdA = simA.bodyId;
         const Body bodyA = world.m_bodies[bodyIdA];
         if(!bodyA.alive || bodyA.type == BodyType::Static || ((bodyA.flags & fastOrBulletMask) == 0u && (!globalCcd || bodyA.type != BodyType::Dynamic)))
@@ -680,21 +680,23 @@ void EmitContinuousSensorPassThroughEvents(mut PhysicsWorld world){
 }
 
 void SolveBulletContinuousCpu(mut PhysicsWorld world, const f32 dt){
-    if(!world.m_def.enableContinuous || dt <= 0.0f)
-        return;
-
     const b8 globalCcd = world.m_def.enableGlobalCcd;
     if(world.m_bulletBodyCount > 0u || globalCcd){
         const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
-        const Vector<BodySim> awakeSims = world.m_solverSets[s_AwakeSetIndex].sims;
+        const Span<BodySim> awakeSims = Span<BodySim>(world.m_solverSets[s_AwakeSetIndex].sims);
         const usize awakeCount = awakeSims.size();
         mut Vector<u32> bulletBodyIndices = world.m_cpuScratch.parBulletBodyIndices;
         bulletBodyIndices.clear();
+        if(globalCcd)
+            bulletBodyIndices.reserve(awakeCount);
+        else
+            bulletBodyIndices.reserve(Min(awakeCount, cast<usize>(world.m_bulletBodyCount)));
         for(usize idx = 0u; idx < awakeCount; ++idx){
-            const Body body = world.m_bodies[awakeSims[idx].bodyId];
-            if(!body.alive || body.type == BodyType::Static)
+            const b8 bullet = (awakeSims[idx].flags & bulletBit) != 0u;
+            if(!globalCcd && !bullet)
                 continue;
-            if((awakeSims[idx].flags & bulletBit) != 0u || (globalCcd && body.type == BodyType::Dynamic))
+            const Body body = world.m_bodies[awakeSims[idx].bodyId];
+            if(body.alive && body.type != BodyType::Static && (bullet || body.type == BodyType::Dynamic))
                 bulletBodyIndices.push_back(cast<u32>(idx));
         }
 

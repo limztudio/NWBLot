@@ -656,8 +656,6 @@ void CollideContactsCpu(mut PhysicsWorld world, const f32 dt){
     const usize awakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
     const usize contactCount = world.m_contacts.size();
     const b8 allowStaticStaticSensors = world.m_def.enableStaticStaticSensorEvents;
-    if(world.m_pairContactMap.empty() || (awakeCount == 0u && !allowStaticStaticSensors))
-        return;
 
     const VectorSingle gravity = VectorSingle(world.m_def.gravity);
     const b8 enableContinuous = world.m_def.enableContinuous;

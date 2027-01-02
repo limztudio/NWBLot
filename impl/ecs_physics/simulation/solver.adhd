@@ -113,15 +113,17 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     const Timer tBroadEnd = TimerNow();
     world.m_lastStats.broadphaseMs = DurationInMS<f32>(tBroadEnd, tBroadStart);
 
-    const Timer tNarrowStart = TimerNow();
-    CollideContactsCpu(world, dt);
-    const Timer tNarrowEnd = TimerNow();
-    world.m_lastStats.narrowphaseMs = DurationInMS<f32>(tNarrowEnd, tNarrowStart);
+    if(!world.m_pairContactMap.empty() && (world.awakeBodyCount() != 0u || world.m_def.enableStaticStaticSensorEvents)){
+        const Timer tNarrowStart = TimerNow();
+        CollideContactsCpu(world, dt);
+        world.m_lastStats.narrowphaseMs = DurationInMS<f32>(TimerNow(), tNarrowStart);
+    }
 
-    const Timer tIslandStart = TimerNow();
-    SplitDirtyAwakeIslands(world);
-    const Timer tIslandEnd = TimerNow();
-    world.m_lastStats.islandSplitMs = DurationInMS<f32>(tIslandEnd, tIslandStart);
+    if(!world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands.empty()){
+        const Timer tIslandStart = TimerNow();
+        SplitDirtyAwakeIslands(world);
+        world.m_lastStats.islandSplitMs = DurationInMS<f32>(TimerNow(), tIslandStart);
+    }
 
     const u32 awakeCount = world.awakeBodyCount();
     const u32 awakeIslandCount = cast<u32>(world.m_solverSets[s_AwakeSetIndex].islands.size());
@@ -184,10 +186,12 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
     const Timer tSolveEnd = TimerNow();
     world.m_lastStats.solveMs = DurationInMS<f32>(tSolveEnd, tSolveStart);
 
-    const Timer tCcdStart = TimerNow();
-    SolveBulletContinuousCpu(world, dt);
-    const Timer tCcdEnd = TimerNow();
-    world.m_lastStats.ccdMs = DurationInMS<f32>(tCcdEnd, tCcdStart);
+    const b8 sweepSensors = world.m_sensorEventShapeCount != 0u && world.m_cpuScratch.parEnlargeAnyMoved;
+    if(world.m_def.enableContinuous && (world.m_bulletBodyCount != 0u || world.m_def.enableGlobalCcd || sweepSensors)){
+        const Timer tCcdStart = TimerNow();
+        SolveBulletContinuousCpu(world, dt);
+        world.m_lastStats.ccdMs = DurationInMS<f32>(TimerNow(), tCcdStart);
+    }
 
     FinalizeMovedBodiesBroadphaseAndEvents(world, dt, false);
     EvaluateSleepingIslands(world);

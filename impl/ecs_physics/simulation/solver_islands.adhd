@@ -411,8 +411,6 @@ void WakeJointConnectedIslands(mut PhysicsWorld world){
 
 void SplitDirtyAwakeIslands(mut PhysicsWorld world){
     mut Vector<u32> dirtySplitIslands = world.m_solverSets[s_AwakeSetIndex].dirtySplitIslands;
-    if(dirtySplitIslands.empty())
-        return;
     mut Vector<u32> candidateSplitIslands = world.m_cpuScratch.candidateSplitIslands;
     candidateSplitIslands.clear();
     for(usize i = 0u; i < dirtySplitIslands.size(); ++i){
